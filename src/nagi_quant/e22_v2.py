@@ -60,8 +60,11 @@ def _find_channel_special_ids(gguf_path: Path) -> Dict[str, Any]:
     channel_id: Optional[int] = None
     message_id: Optional[int] = None
     start_id: Optional[int] = None
+    eom_id: Optional[int] = None
+    eot_id: Optional[int] = None
     analysis_ids: List[int] = []
     final_ids: List[int] = []
+    self_ids: List[int] = []
     for idx, s in enumerate(toks):
         if s == "<|channel|>":
             channel_id = idx
@@ -69,17 +72,26 @@ def _find_channel_special_ids(gguf_path: Path) -> Dict[str, Any]:
             message_id = idx
         elif s == "<|start|>":
             start_id = idx
+        elif s == "<|eom|>":
+            eom_id = idx
+        elif s == "<|eot|>":
+            eot_id = idx
         elif s in ("analysis", " analysis", "Ġanalysis", "▁analysis"):
             analysis_ids.append(idx)
         elif s in ("final", " final", "Ġfinal", "▁final"):
             final_ids.append(idx)
+        elif s in ("self", "=self", " self", "Ġself", "▁self") or s.endswith("=self"):
+            self_ids.append(idx)
     return {
         "exit_ids": exit_ids,
+        "eom_id": eom_id,
+        "eot_id": eot_id,
         "channel_id": channel_id,
         "message_id": message_id,
         "start_id": start_id,
         "analysis_ids": analysis_ids,
         "final_ids": final_ids,
+        "self_ids": self_ids,
     }
 
 
@@ -146,9 +158,11 @@ def cmd_e22_hazard_cache(args: argparse.Namespace) -> None:
     bf16_path = _resolve_bf16_gguf(str(getattr(args, "bf16_dir", "/results/cache/glimmer_ggufs")), cache_dir)
     sp = _find_channel_special_ids(bf16_path)
     exit_ids = sp["exit_ids"]
-    assert exit_ids, f"Failed to resolve Harmony exit token IDs from {bf16_path}"
-    assert sp["channel_id"] is not None and sp["analysis_ids"], (
-        f"Failed to resolve Harmony channel/analysis token IDs from {bf16_path}: {sp}"
+    assert exit_ids, f"Failed to resolve Glimmer/Harmony exit token IDs from {bf16_path}: {sp}"
+    has_glimmer_delims = sp["start_id"] is not None and sp["message_id"] is not None and bool(sp["self_ids"])
+    has_harmony_delims = sp["channel_id"] is not None and bool(sp["analysis_ids"])
+    assert has_glimmer_delims or has_harmony_delims, (
+        f"Failed to resolve Glimmer (start/message/self) or Harmony (channel/analysis) delimiters from {bf16_path}: {sp}"
     )
 
     sources: List[Tuple[str, Path]] = [("prep_v3", prep_dir / "teacher_train_v3.pt")]
@@ -179,6 +193,9 @@ def cmd_e22_hazard_cache(args: argparse.Namespace) -> None:
                 channel_id=sp["channel_id"],
                 analysis_ids=sp["analysis_ids"],
                 final_ids=sp["final_ids"],
+                start_id=sp["start_id"],
+                message_id=sp["message_id"],
+                self_ids=sp["self_ids"],
                 exit_ids=exit_ids,
             )
             cache_payload["sources"][tag] = {
@@ -323,11 +340,15 @@ def _extract_mbpp_train_spec(r: Mapping[str, Any]) -> Optional[Dict[str, str]]:
 
 
 def _extract_harmony_final_channel(text: str) -> str:
-    """Return final-channel assistant text if Harmony `<|channel|>final<|message|>` is present."""
-    marker = "<|channel|>final<|message|>"
-    idx = text.rfind(marker)
-    if idx >= 0:
-        return text[idx + len(marker) :]
+    """Return final user-facing assistant text for Muse-Glimmer (`to=user<|message|>`) or Harmony (`<|channel|>final<|message|>`)."""
+    for marker in ("<|start|>assistant to=user<|message|>", "to=user<|message|>", "<|channel|>final<|message|>"):
+        idx = text.rfind(marker)
+        if idx >= 0:
+            body = text[idx + len(marker) :]
+            for stop_tok in ("<|eot|>", "<|eom|>", "<|end_of_text|>", "<|return|>", "<|end|>"):
+                if stop_tok in body:
+                    body = body.split(stop_tok, 1)[0]
+            return body
     return text
 
 

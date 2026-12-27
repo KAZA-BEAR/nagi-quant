@@ -253,6 +253,23 @@ def test_mbpp_train_spec_and_harmony_final_channel_extract() -> None:
     fin = _extract_harmony_final_channel(raw_resp)
     assert "def add_two" in fin and "def bad" not in fin
 
+    # Muse-Glimmer native format: <|start|>assistant to=self<|message|> ... <|eom|><|start|>assistant to=user<|message|> ... <|eot|>
+    glimmer_resp = (
+        "<|start|>assistant to=self<|message|>draft ```python\ndef bad(): pass\n```<|eom|>"
+        "<|start|>assistant to=user<|message|>```python\ndef add_two(a, b): return a + b\n```<|eot|>"
+    )
+    gfin = _extract_harmony_final_channel(glimmer_resp)
+    assert "def add_two" in gfin and "def bad" not in gfin and "<|eot|>" not in gfin
+
+    # Glimmer think_mask test: [user, 10, <|start|>(200022), assistant(5), to=(6), self(7), <|message|>(200023), 30, 31, <|eom|>(200007), <|start|>(200022), assistant(5), to=(6), user(8), <|message|>(200023), 40, <|eot|>(200008)]
+    g_ids = torch.tensor([[10, 200022, 5, 6, 7, 200023, 30, 31, 200007, 200022, 5, 6, 8, 200023, 40, 200008]], dtype=torch.long)
+    g_tm = extract_think_mask_from_gguf_ids(
+        g_ids, start_id=200022, message_id=200023, self_ids=[7], exit_ids=[200007, 200008],
+    )
+    # Active at t=5 (<|message|>->30), t=6 (30->31), t=7 (31-><|eom|>) only!
+    exp_g = torch.tensor([[False, False, False, False, False, True, True, True, False, False, False, False, False, False, False]])
+    assert torch.equal(g_tm, exp_g), f"Glimmer think_mask mismatch: {g_tm.tolist()} != {exp_g.tolist()}"
+
 
 def test_load_and_merge_with_hazard_cache(tmp_path) -> None:
     prep = tmp_path / "prep"

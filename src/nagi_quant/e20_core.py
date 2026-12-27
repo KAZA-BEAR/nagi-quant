@@ -228,31 +228,70 @@ def extract_think_mask_from_gguf_ids(
     channel_id: Optional[int] = None,
     analysis_ids: Sequence[int] = (),
     final_ids: Sequence[int] = (),
+    start_id: Optional[int] = None,
+    message_id: Optional[int] = None,
+    self_ids: Sequence[int] = (),
     exit_ids: Sequence[int] = (),
 ) -> torch.Tensor:
-    """Return `[N, T]` bool mask marking prediction positions strictly inside Harmony analysis/CoT blocks.
+    """Return `[N, T]` bool mask marking prediction positions strictly inside reasoning/CoT blocks.
 
-    Position `t` predicts `input_ids[:, t + 1]` from prefix `input_ids[:, :t + 1]`. When `<|channel|>`
-    is followed by an `analysis` token, `think_mask` activates from the next token through the position
-    predicting the closing exit token (`<|end|>`, `<|channel|>`, `<|return|>`), then turns off.
+    Supports BOTH:
+      1. Muse-Glimmer native format: `<|start|>assistant to=self<|message|> ... <|eom|>`
+         (marks `t = t_msg` predicting first reasoning token through `t` predicting `<|eom|>`/`<|eot|>`).
+      2. OpenAI Harmony format: `<|channel|>analysis<|message|> ... <|end|>`.
     """
     ids_cpu = input_ids.detach().to(device="cpu", dtype=torch.long)
     n_seq, seq_len = int(ids_cpu.shape[0]), int(ids_cpu.shape[1])
     t_len = seq_len - 1
     out = torch.zeros((n_seq, t_len), dtype=torch.bool)
-    if channel_id is None or not analysis_ids:
+    has_glimmer = (start_id is not None) and (message_id is not None) and bool(self_ids)
+    has_harmony = (channel_id is not None) and bool(analysis_ids)
+    if not has_glimmer and not has_harmony:
         return out
-    ch_id = int(channel_id)
+
+    ch_id = int(channel_id) if channel_id is not None else -1
+    st_id = int(start_id) if start_id is not None else -1
+    ms_id = int(message_id) if message_id is not None else -1
     an_set = {int(x) for x in analysis_ids}
     fn_set = {int(x) for x in final_ids}
+    sf_set = {int(x) for x in self_ids}
     ex_set = {int(x) for x in exit_ids}
     rows = ids_cpu.tolist()
+
     for i, seq in enumerate(rows):
         in_think = False
+        in_header = False
+        header_is_self = False
+        header_steps = 0
         for t in range(t_len):
             cur = seq[t]
             nxt = seq[t + 1]
-            if cur == ch_id:
+            # 1. Muse-Glimmer native `<|start|>assistant to=self<|message|> ... <|eom|>`
+            if has_glimmer:
+                if cur == st_id:
+                    in_think = False
+                    in_header = True
+                    header_is_self = False
+                    header_steps = 0
+                    continue
+                if in_header:
+                    header_steps += 1
+                    if cur in sf_set:
+                        header_is_self = True
+                    if cur == ms_id:
+                        in_header = False
+                        if header_is_self:
+                            in_think = True
+                            out[i, t] = True
+                            if nxt in ex_set:
+                                in_think = False
+                        continue
+                    if header_steps > 16:
+                        in_header = False
+                    else:
+                        continue
+            # 2. OpenAI Harmony `<|channel|>analysis ... <|end|>`
+            if has_harmony and cur == ch_id:
                 if nxt in an_set:
                     in_think = True
                     continue
@@ -260,7 +299,7 @@ def extract_think_mask_from_gguf_ids(
                     in_think = False
                     continue
             if in_think:
-                if cur in an_set and t > 0 and seq[t - 1] == ch_id:
+                if has_harmony and cur in an_set and t > 0 and seq[t - 1] == ch_id:
                     continue
                 out[i, t] = True
                 if nxt in ex_set:
@@ -1583,7 +1622,7 @@ def _extract_harmony_exit_token_ids(gguf_path: Optional[Union[str, Path]]) -> Li
         return []
     if not toks:
         return []
-    targets = {"<|channel|>", "<|end|>", "<|return|>"}
+    targets = {"<|eom|>", "<|eot|>", "<|end_of_text|>", "<|channel|>", "<|end|>", "<|return|>"}
     return sorted(i for i, s in enumerate(toks) if s in targets)
 
 
