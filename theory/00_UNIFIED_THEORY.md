@@ -6,7 +6,7 @@
 
 ## Architecture of the Body of Knowledge
 
-Our theory unifies **sixteen mathematical pillars (`187` axiom-audited Lean 4 headline theorems / `1,666` declarations, `0 sorry`)** that govern extreme weight-only LLM quantization (`1.5 – 3.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship `< 10.0000 GiB` stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, and short-horizon KL anti-proxy walls under BF16 saturation:
+Our theory unifies **seventeen mathematical pillars (`202` axiom-audited Lean 4 headline theorems / `1,921` declarations, `0 sorry`)** that govern extreme weight-only LLM quantization (`1.5 – 3.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, and exact bilinear monomial gauge + zero-donor dominance:
 
 ```
   Pillar I:    Rate-Distortion & LUT Geometry           (30 Lean 4 theorems)
@@ -53,6 +53,10 @@ Our theory unifies **sixteen mathematical pillars (`187` axiom-audited Lean 4 he
       ↓  Premature-exit cliff (T16a, Law #19), bounded 4*JSD secant decay & Stage-2 KV
          leverage (T16b, Law #20), attn_q donor horizon trade-off (T16c, Law #21),
          1024-tok Teacher-KL anti-proxy (T16d, Law #22), sharp Cantelli bound (T16e)
+  Pillar XVII: Bilinear Gauges, Hazard Lock & 99% Power (15 Lean 4 theorems)
+      ↓  SwiGLU Up↔Down & GQA/RoPE2×2 exact bilinear gauges (T17a), zero-donor monotone
+         dominance & adjoint ranking reversal (T17b), stopping-hazard chain rule (T17c),
+         scale-RLVR ceiling break (T17d), two-level paired variance & 99% power (T17e)
 ```
 
 ---
@@ -278,7 +282,21 @@ Formalizes **Boundary Laws #19–#22** and the exact finite-$n$ Bernoulli varian
 
 ---
 
-## Theorem Registry Summary (`16 / 16` Pillars, Pure Lean 4.37.1, `0 sorry`)
+## Pillar XVII — Exact Bilinear Monomial Gauges, Zero-Donor Monotone Dominance, Hazard Lock & `99%` Power (`E22 Nagi-v2-SOTA`)
+**Lean 4 Source:** [`formal/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean`](../formal/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean) · **15 axiom-audited proofs (`255` declarations), `0 sorry`**
+
+Formalizes the mathematical breakthrough behind **`Nagi-v2-SOTA` (`E22-S2`)** — beating `Unsloth UD-IQ2_XXS` across `Gold n=5`, `Gold n=3`, Zero-Leak OOD, `val_128`, and `val_long_2048` in `16.9 min` of pure weight-space compilation with **0 gradient OPKL steps**:
+
+1. **Theorem 17a — Exact SwiGLU Up↔Down & GQA/RoPE 2×2 Bilinear Monomial Gauges (`theorem17a_swiglu_up_down_gauge_invariance_and_optimal_balance`, `theorem17a_gqa_shared_bilinear_and_rope2x2_invariance`):** Proves exact forward function invariance of diagonal channel rescaling $(W_{\mathrm{up}} \mapsto \mathrm{diag}(s) W_{\mathrm{up}},\, W_{\mathrm{down}} \mapsto W_{\mathrm{down}} \mathrm{diag}(s^{-1}))$ through SiLU-gated SwiGLU and of shared GQA $V \leftrightarrow O$ (`VO-gauge`) + 2×2 RoPE block-diagonal gauges through post-attention sigmoid gates, together with the exact AM–GM optimal dynamic-range balancing $s_j^\star$ that strictly reduces combined quantization distortion (**empirically validated in `E22-S2`:** **`52/52` VO-gauge accepts [`100%`]** and **`48/52` SwiGLU Up↔Down accepts [`92.3%`]** with `monotone_reverted = 0`).
+2. **Theorem 17b — Zero-Donor Monotone Dominance & Adjoint-vs-Myopic Ranking Reversal (`theorem17b_zero_donor_monotone_dominance`, `theorem17b_adjoint_vs_myopic_ranking_reversal`):** Proves that eliminating all donor downgrades ($\Delta_B^{\mathrm{donor}} = 0$) converts the Stage-2 allocation problem from a non-monotone horizon trade-off (Law #21) into strict component-wise monotone dominance across every horizon length, and proves that upstream layer sensitivity weighted by downstream adjoint Jacobian gain can invert myopic layer-local MSE rankings (explaining why `L0..3` `attn_q`, `L3/L7` NoPE `Q8_0`, and `L23 attn_gate` dominate late-layer donors).
+3. **Theorem 17c — Exact Stopping-Hazard Chain Rule & Horizon-Preserving Lock (`theorem17c_stopping_hazard_chain_rule_and_horizon_lock`):** Derives the exact cumulative survival sensitivity of multi-step reasoning trajectories to per-token exit hazard $h_t = P(\mathrm{exit} \mid x_{\le t})$ and establishes the KL-hazard lock constraint required to preserve long-horizon depth without triggering premature exits (empirically confirmed when Stage 0 native delimiter resolution restored `h_star_cum = 0.99943`, and Stage 3A ablation revealed **Boundary Law #23** — over-distillation inversion on an already `-14.2%`-KL gauge-compiled substrate).
+4. **Theorem 17d — Scale-Space RLVR Breaks the Teacher-Forced Distillation Ceiling (`theorem17d_scale_rlvr_breaks_teacher_ceiling`):** Proves structurally why pure teacher-KL distillation cannot exceed the teacher's horizon-truncated policy support, whereas reward-verified scale updates can shift probability mass strictly onto higher-verifier-reward trajectories whenever outcome variance is non-zero.
+5. **Theorem 17e — Two-Level Paired Variance & `99%` Statistical Power Sizing (`theorem17e_two_level_paired_variance_and_99pct_power`, `theorem17e_macro3_two_level_variance`):** Decomposes paired `Gold n=k` variance into between-problem ($\sigma_{\mathrm{prob}}^2$) and within-problem sampling ($\sigma_{\mathrm{samp}}^2 / k$) components, derives exact `macro3` paired variance, and proves the adaptive `n=3 → n=5` sample sizing condition that guided Step 4B (`4,520` paired gens/model).
+6. **Theorems 17f–17g & `witness17a–17e` (`theorem17f_qfield_nonvacuity`, `theorem17g_concrete_empirical_witnesses`):** Direct `QField` instantiations of ALL five theorems `T17a–T17e` and zero-axiom `decide` empirical witnesses.
+
+---
+
+## Theorem Registry Summary (`17 / 17` Pillars, Pure Lean 4.37.1, `0 sorry`)
 
 | Pillar | Lean 4 Module | Theorems | `sorry` | Custom Axioms | Primary Domain |
 |---|---|---:|---:|---:|---|
@@ -298,4 +316,5 @@ Formalizes **Boundary Laws #19–#22** and the exact finite-$n$ Bernoulli varian
 | **XIV** | `formal/Pillar14_OODTail_Condorcet_PostNorm.lean` | 13 | 0 | 0 | Minimax Zero-QEP + Ledoit-Wolf (`T14a`), dispersion chains (`T14b`), Condorcet (`T14c`), Huber (`T14d`), post-norm & VO-gauge (`T14e`) |
 | **XV** | `formal/Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean` | 15 | 0 | 0 | RMSNorm bypass (`T15a`), asym Huber + `185×` flipped margin (`T15b`), DC-bias & NoPE (`T15c`), attractor trap (`T15d`), censoring (`T15e`) |
 | **XVI** | `formal/Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean` | 15 | 0 | 0 | Premature-exit cliff (`T16a`), `4·JSD` secant decay & KV leverage (`T16b`), `attn_q` horizon trade-off (`T16c`), `1024`-tok anti-proxy (`T16d`), finite-$n$ Bernoulli & sharp Cantelli bound (`T16e`) |
-| **Total** | **16 self-contained Lean 4.37.1 files** | **187** | **0** | **0** | **Complete end-to-end quantization science (`1,666` declarations)** |
+| **XVII** | `formal/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean` | 15 | 0 | 0 | SwiGLU & GQA/RoPE2×2 gauges (`T17a`), zero-donor dominance (`T17b`), stopping-hazard lock (`T17c`), scale-RLVR ceiling break (`T17d`), two-level paired variance & 99% power (`T17e`) |
+| **Total** | **17 self-contained Lean 4.37.1 files** | **202** | **0** | **0** | **Complete end-to-end quantization science (`1,921` declarations)** |
