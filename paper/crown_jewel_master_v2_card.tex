@@ -1,0 +1,116 @@
+\documentclass[border=0pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+% Define \DARKMODE externally via pdflatex "\def\DARKMODE{1}\input{...}"
+\ifdefined\DARKMODE
+  \definecolor{pagebg}{HTML}{0B1220}
+  \definecolor{cardbg}{HTML}{111B2E}
+  \definecolor{cardborder}{HTML}{243552}
+  \definecolor{accent}{HTML}{60A5FA}
+  \definecolor{accentbar}{HTML}{3B82F6}
+  \definecolor{pillbg}{HTML}{172554}
+  \definecolor{pilltxt}{HTML}{BFDBFE}
+  \definecolor{ink}{HTML}{F1F5F9}
+  \definecolor{muted}{HTML}{94A3B8}
+  \definecolor{rulecol}{HTML}{1E293B}
+  \definecolor{subhead}{HTML}{93C5FD}
+\else
+  \definecolor{pagebg}{HTML}{FFFFFF}
+  \definecolor{cardbg}{HTML}{F8FAFC}
+  \definecolor{cardborder}{HTML}{CBD5E1}
+  \definecolor{accent}{HTML}{1E40AF}
+  \definecolor{accentbar}{HTML}{1D4ED8}
+  \definecolor{pillbg}{HTML}{EFF6FF}
+  \definecolor{pilltxt}{HTML}{1E3A8A}
+  \definecolor{ink}{HTML}{0F172A}
+  \definecolor{muted}{HTML}{475569}
+  \definecolor{rulecol}{HTML}{CBD5E1}
+  \definecolor{subhead}{HTML}{0B2545}
+\fi
+
+\begin{document}
+\begin{tikzpicture}
+  % Outer canvas
+  \fill[pagebg] (0,0) rectangle (24.8, 12.8);
+
+  % Main card
+  \filldraw[fill=cardbg, draw=cardborder, line width=0.9pt, rounded corners=6pt]
+    (0.35, 0.35) rectangle (24.45, 12.45);
+
+  % Left accent stripe
+  \fill[accentbar, rounded corners=2pt] (0.35, 0.35) rectangle (0.50, 12.45);
+
+  % Header row
+  \node[anchor=west, text=accent, font=\bfseries\large] at (0.95, 11.65)
+    {PILLARS I--XVII \;\;$\cdot$\;\; CROWN-JEWEL MASTER FORMULATION \texttt{v2}};
+
+  \node[anchor=east, fill=pillbg, draw=cardborder, rounded corners=3pt, inner xsep=9pt, inner ysep=5pt,
+        text=pilltxt, font=\ttfamily\small\bfseries] at (23.85, 11.65)
+    {Lean 4.37.1 $\cdot$ 202 Theorems $\cdot$ 0 sorry};
+
+  % Top horizontal rule
+  \draw[rulecol, line width=0.7pt] (0.95, 11.02) -- (23.85, 11.02);
+
+  % Master Objective (center display)
+  \node[anchor=center, text=ink] at (12.40, 9.72) {\Large $\displaystyle
+    \min_{\substack{g \,\in\, \mathcal{G}_{\mathrm{bilin}} \\[2pt] Q \,\in\, \mathcal{G}_{\mathrm{stock}}^{\text{0-donor}}(\le B)}} \;\;
+    \sup_{w \,\in\, \Delta^{C-1}} \sum_{c=1}^{C} w_c \, D_{\mathrm{KL}}\!\Big(P_c \,\Big\|\, Q_c\big(g \cdot W_{\mathrm{BF16}}\big)\Big)
+  $};
+
+  % Constraints block
+  \node[anchor=west, text=ink, font=\normalsize] at (1.15, 6.90) {%
+    \renewcommand{\arraystretch}{1.48}%
+    \begin{tabular}{@{}l@{\qquad}l@{\qquad}l@{}}
+      \textbf{\color{accent}subject to}
+        & $\displaystyle D_{\mathrm{KL}}(P_c \,\|\, Q_c) \;\le\; D_{\mathrm{KL}}(P_c \,\|\, Q_c^{\mathrm{ref}}) \quad \forall c \in \mathcal{C}_{\mathrm{guard}}$
+        & {\small\color{muted}(Multi-Domain + Long-2048 Pareto Guard, \texttt{T12e/T16d})} \\
+      & $\displaystyle b_j(Q) \;\ge\; b_j(Q^{\mathrm{ref}}) \;\;\forall j \quad \big(\Delta_B^{\mathrm{donor}} = 0\big)$
+        & {\small\color{muted}(Zero-Donor Monotone Dominance, \texttt{T16c/T17b})} \\
+      & $\displaystyle \beta_{\mathrm{eff},c}(Q) \;\ge\; 1 - \eta_c, \quad D_{\mathrm{KL}}(h_t^\star \,\|\, h_t^Q) \;\le\; \varepsilon_h$
+        & {\small\color{muted}(Scale \& Long-Horizon Stopping-Hazard Lock, \texttt{T15a--b/T17c})} \\
+      & $\displaystyle \mathrm{Acc}_{\mathrm{exec}}(Q) \;\ge\; \mathrm{Acc}_{\mathrm{exec}}(Q^{\mathrm{ref}}) - \varepsilon_{\mathrm{stat}}, \quad \mathrm{Loop}_{3\text{-ch}}(Q) \le \tau_{\mathrm{loop}}$
+        & {\small\color{muted}(Uncensored Stock-Execution \& Attractor Gate, \texttt{T15d--e})}
+    \end{tabular}%
+  };
+
+  % Bottom horizontal rule
+  \draw[rulecol, line width=0.7pt] (0.95, 4.45) -- (23.85, 4.45);
+
+  % Vertical dividers for 3-column crown theorem strip
+  \draw[rulecol, line width=0.6pt] (8.55, 0.72) -- (8.55, 4.08);
+  \draw[rulecol, line width=0.6pt] (16.25, 0.72) -- (16.25, 4.08);
+
+  % Col 1: Exact Bilinear Monomial Gauge (T17a)
+  \node[anchor=north west, text=subhead, font=\bfseries\small] at (0.95, 4.02)
+    {Exact Bilinear Gauge (\texttt{T17a})};
+  \node[anchor=north west, text=ink, font=\normalsize] at (0.95, 3.30)
+    {$\displaystyle f\big(g \cdot W_{\mathrm{BF16}}\big) \;\equiv\; f(W_{\mathrm{BF16}})$};
+  \node[anchor=north west, text=muted, font=\footnotesize, text width=7.2cm] at (0.95, 2.30)
+    {Gated-VO (\texttt{52/52}) \& SwiGLU Up$\leftrightarrow$Down (\texttt{48/52}) exact invariance; AM--GM balance $s_j^\star$ contracts 2-bit range with \textbf{0 OPKL} (\texttt{Law \#23}).};
+
+  % Col 2: Schur-CDQ & EIV Perfect Square (T13b, T12c)
+  \node[anchor=north west, text=subhead, font=\bfseries\small] at (8.90, 4.02)
+    {Schur-CDQ \& EIV Optimum (\texttt{T13b/T12c})};
+  \node[anchor=north west, text=ink, font=\normalsize] at (8.90, 3.30)
+    {$\displaystyle \|q_{\mathrm{diag}} - q^\star\|_{H}^2 = \rho^2 \|q^\star\|_{H}^2$};
+  \node[anchor=north west, text=ink, font=\footnotesize] at (8.90, 2.30)
+    {$\displaystyle R(u) - R^\star = \frac{(Bvu - V)^2}{(Bv^2 + V)(v + u)^2} \ge 0,\; u^\star = \frac{V}{Bv}$};
+  \node[anchor=north west, text=muted, font=\footnotesize, text width=7.0cm] at (8.90, 1.25)
+    {Block-Newton FP64 Schur precision (\texttt{57/57}) + Ledoit-Wolf ($\eta{=}0.28$) beats diagonal \texttt{imatrix}.};
+
+  % Col 3: Finite-N Cantelli & 99% Power (T12f, T16e, T17e)
+  \node[anchor=north west, text=subhead, font=\bfseries\small] at (16.60, 4.02)
+    {Saturation \& Paired Power (\texttt{T16e/T17e})};
+  \node[anchor=north west, text=ink, font=\normalsize] at (16.60, 3.32)
+    {$\displaystyle \mathrm{Var}(\bar{\Delta}_{n}) = \frac{\sigma_{\mathrm{prob}}^2 + \sigma_{\mathrm{samp}}^2 / n}{N}$};
+  \node[anchor=north west, text=ink, font=\footnotesize] at (16.60, 2.28)
+    {$\displaystyle \Delta^2 N r < \sigma^2 \;\Longrightarrow\; \mathrm{Fail}(\Delta, N) > 1 - p_{\mathrm{req}}$};
+  \node[anchor=north west, text=muted, font=\footnotesize, text width=7.0cm] at (16.60, 1.25)
+    {Certifies \texttt{Gold n=5} (\texttt{4,520} gens): \texttt{95.42\%} vs.\ \texttt{95.35\%} SOTA, \texttt{+2.34\,pp} OOD, \texttt{-14.2\%} KL in \texttt{16.9m/\$1.61}.};
+\end{tikzpicture}
+\end{document}

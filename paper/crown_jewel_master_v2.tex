@@ -1,0 +1,174 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.66in,top=0.70in,bottom=0.70in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+
+\setlist{nosep,leftmargin=1.35em}
+\captionsetup{font=footnotesize,labelfont=bf}
+\setlength{\columnsep}{0.24in}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+
+\definecolor{accent}{HTML}{1E40AF}
+\definecolor{deep}{HTML}{0B2545}
+\definecolor{ink}{HTML}{0F172A}
+\definecolor{muted}{HTML}{475569}
+\definecolor{boxbg}{HTML}{F8FAFC}
+\definecolor{rulecol}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  citecolor=accent,
+  urlcolor=accent,
+  pdftitle={Crown Jewel Monograph v2 (Pillars XII-XVII): Exact Bilinear Monomial Gauges, Zero-Donor Schur-CDQ, Stopping-Hazard Lock, and Over-Distillation Inversion},
+  pdfauthor={Duong Quan}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{law}{Boundary Law}
+
+\newcommand{\leanid}[1]{\texttt{\scriptsize\color{deep}#1}}
+\newcommand{\crownbox}[2]{%
+  \par\smallskip\noindent
+  \fcolorbox{accent}{boxbg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+      {\small\bfseries\color{accent}#1}\par\vspace{3pt}
+      #2
+    \end{minipage}%
+  }\par\smallskip
+}
+
+\title{\vspace{-1.6em}\textbf{\Large Crown-Jewel Master Formulation \texttt{v2} (\texttt{Pillars XII--XVII}):\\[2pt]
+Exact Bilinear Monomial Gauges, Zero-Donor Schur-CDQ,\\[2pt]
+Long-Horizon Hazard Lock, and Over-Distillation Inversion}}
+
+\author{\textbf{Duong Quan} (\texttt{nagisanzenin})\\
+{\small Independent Researcher \;\;$\cdot$\;\; Formal Synthesis for \texttt{nagi-quant} (\texttt{v2.0}, \texttt{E01--E22})}\\
+{\footnotesize
+\href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}} \;\;$\cdot$\;\;
+DOI: \href{https://doi.org/10.5281/zenodo.25604534}{\texttt{10.5281/zenodo.25604534}} \;\;$\cdot$\;\;
+Lean~4.37.1 (\texttt{17 Pillars / 202 Theorems / 0 sorry})
+}}
+
+\date{\small December 27, 2026 \;\;$\cdot$\;\; Companion Monograph to Technical Report \texttt{v2.0} \;\;$\cdot$\;\; Apache-2.0}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{\large Abstract}\par\smallskip\noindent
+{\small In our original Pillar~XII monograph (\texttt{v1.1}), we posed the master constrained multi-channel KL problem over unmodified stock \texttt{llama.cpp} GGUF space $\mathcal{G}_{\mathrm{stock}}(\le B)$ and solved Open Problem~\texttt{P12} via exact Errors-in-Variables (EIV) bias--variance factorization. Five subsequent experimental campaigns on \texttt{Muse-Glimmer-1.5-30B} (\texttt{E18a--E22}) and five new machine-checked Lean~4.37.1 proof pillars (\textbf{Pillars~XIII--XVII}, raising the verified canon to \textbf{17 pillars / 202 axiom-audited headline theorems / 1,921 declarations, $0$~\texttt{sorry}, core axioms only}) revealed a deeper structural truth: near the full-precision BF16 ceiling ($\approx 96.07\%$), \emph{pure weight-space compilation over exact function-preserving bilinear monomial gauges and zero-donor allocations strictly dominates post-quantization gradient distillation.}\par\smallskip\noindent
+This \texttt{v2} Crown-Jewel synthesis unifies all 17 pillars into a single upgraded master formulation (\S\ref{sec:master2}), summarizes the exact algebraic laws of Pillars~XIII--XVII---Schur-CDQ diagonal energy loss $\rho^2\|q^\star\|_H^2$, RMSNorm directional bypass $\beta_{\mathrm{eff}}^2 = a/(a{+}b)$, $K$-step attractor amplification, bounded $4\,\mathrm{JSD}$ secant decay, \texttt{attn\_q} donor horizon trade-offs, exact Gated-VO and SwiGLU Up$\leftrightarrow$Down monomial gauges, and two-level paired variance---and documents \textbf{Boundary Law~\#23 (Over-Distillation Inversion)}, showing how pure Stage-2 \texttt{Nagi-v2-SOTA} (\texttt{E22-S2}, $16.9$\,min / \$1.61, \textbf{$0$ OPKL steps}) beats \texttt{Unsloth UD-IQ2\_XXS} on full paired \texttt{Gold n=5} ($95.42\%$ vs.\ $95.35\%$), \texttt{Gold n=3} ($95.40\%$ vs.\ $95.08\%$), Zero-Leak OOD ($83.59\%$ vs.\ $81.25\%$, Code $+7.81$\,pp), \texttt{val\_128} KL ($-14.2\%$), and \texttt{val\_long\_2048} KL ($-9.4\%$), whereas $96$ steps of Stage-3A Hazard-Lock OPKL degrade both OOD and \texttt{MATH-500}.}\par\medskip\hrule\medskip
+
+% ============================================================================
+\section{Master Formulation \texttt{v2}: Unifying All 17 Pillars}
+\label{sec:master2}
+
+Let $W_{\mathrm{BF16}}$ be the full-precision teacher parameters of a post-norm, sigmoid-gated GQA + SwiGLU transformer, let $\mathcal{G}_{\mathrm{bilin}}$ denote the group of exact function-preserving diagonal monomial gauges $(g_{\mathrm{VO}}, g_{\mathrm{SwiGLU}})$ satisfying $f(g \cdot W_{\mathrm{BF16}}) \equiv f(W_{\mathrm{BF16}})$ for every input, and let $\mathcal{G}_{\mathrm{stock}}^{\text{0-donor}}(\le B)$ denote the discrete space of stock \texttt{llama.cpp} GGUF checkpoints that permit \emph{zero} donor downgrades below a reference bit-allocation $b(Q^{\mathrm{ref}})$.
+
+\crownbox{Master Objective \texttt{v2} (17-Pillar Unified Formulation)}{%
+\vspace{-4pt}{\small
+\begin{equation}
+  \min_{\substack{g \,\in\, \mathcal{G}_{\mathrm{bilin}} \\[1pt] Q \,\in\, \mathcal{G}_{\mathrm{stock}}^{\text{0-donor}}(\le B)}} \;\;
+  \sup_{w \in \Delta^{C-1}} \sum_{c=1}^{C} w_c\, D_{\mathrm{KL}}\!\Big(P_c \,\Big\|\, Q_c\big(g \cdot W_{\mathrm{BF16}}\big)\Big)
+  \label{eq:master2}
+\end{equation}
+subject to four machine-checked operational invariants:
+\begin{align}
+  D_{\mathrm{KL}}(P_c \| Q_c) &\le D_{\mathrm{KL}}(P_c \| Q_c^{\mathrm{ref}}) \quad \forall c \in \mathcal{C}_{\mathrm{guard}}, \label{eq:v2c1}\\
+  b_j(Q) &\ge b_j(Q^{\mathrm{ref}}) \;\;\forall j \quad (\Delta_B^{\mathrm{donor}} = 0), \label{eq:v2c2}\\
+  \beta_{\mathrm{eff},c}(Q) &\ge 1 - \eta_c, \;\; D_{\mathrm{KL}}(h_t^\star \| h_t^Q) \le \varepsilon_h, \label{eq:v2c3}\\
+  \mathrm{Acc}_{\mathrm{exec}}(Q) &\ge \mathrm{Acc}_{\mathrm{exec}}(Q^{\mathrm{ref}}) - \varepsilon_{\mathrm{stat}}, \;\; \mathrm{Loop}_{3\text{-ch}} \le \tau_{\mathrm{loop}}. \label{eq:v2c4}
+\end{align}}
+}
+
+Compared to \texttt{v1} (Pillar~XII alone), \texttt{v2} adds three decisive structural breakthroughs discovered across \texttt{E18c--E22}:
+\begin{enumerate}
+  \item \textbf{Outer Minimization over $\mathcal{G}_{\mathrm{bilin}}$ (Pillar~XVII \leanid{T17a}):} While global offline Hadamard rotations fail on post-norm/gated W2A16 architectures (\texttt{T6}, \texttt{T14e}: $\|QD{-}DQ\|_F^2 = 2s^2(g_1{-}g_2)^2 > 0$), layer-internal bilinear monomial gauges commute \emph{exactly} through GQA + sigmoid attention gates (\texttt{52/52} accepted) and SiLU-gated SwiGLU (\texttt{48/52} accepted), shrinking quantization dynamic range before a single weight is rounded.
+  \item \textbf{Zero-Donor Monotone Constraint~\eqref{eq:v2c2} (Pillars~XVI--XVII \leanid{T16c}, \leanid{T17b}):} Even zero-NoPE SWA \texttt{attn\_q} donor downgrades (\texttt{E21}: $12\text{--}18$ matrices) cut hard OOD Math by $-6.2$ to $-7.8$\,pp \emph{before} Stage~3. Enforcing $\Delta_B^{\mathrm{donor}} = 0$ ($+32.40$\,MiB $= +0.32\%$ disk) converts Stage~2 into strict component-wise monotone dominance across all horizons.
+  \item \textbf{Long-Horizon Hazard \& 3-Channel Attractor Guards~\eqref{eq:v2c3}--\eqref{eq:v2c4} (Pillars~XV--XVII \leanid{T15a--e}, \leanid{T17c}):} Single-step $1024$-token teacher KL is an anti-proxy for $[2048, 8192]$-token self-verification (Law~\#22), and a $+0.06$ self-loop shift amplifies 20-step trap probability by $3.91\times$ while changing 1-step KL by $<10^{-5}$\,nats (Law~\#16).
+\end{enumerate}
+
+% ============================================================================
+\section{Core Algebraic Laws of Pillars~XIII--XVII}
+\label{sec:laws1317}
+
+All theorems below are machine-checked in pure zero-dependency Lean~4.37.1 (\texttt{0 sorry}, explicit \texttt{QField} non-vacuity witnesses, \texttt{formal/verify\_all.sh}).
+
+\begin{theorem}[Diagonal-Proxy Exact Energy Loss --- Pillar~XIII]
+\noindent\leanid{theorem13b\_diagonal\_proxy\_exact\_energy\_loss\_law}.\quad
+For SPD $2\times 2$ block Hessian $H_{tt} = \begin{pmatrix} a & b \\ b & c \end{pmatrix}$ ($a,c>0, ac-b^2>0$) and exact block-Newton optimum $q^\star = c_t H_{tt}^{-1}$, replacing $q^\star$ with diagonal \texttt{imatrix} projection $q_{\mathrm{diag}} = (c_1/a, c_2/c)$ discards an exact scale-free fraction of correlated energy:
+\begin{equation}
+  \|q_{\mathrm{diag}} - q^\star\|_{H_{tt}}^2 = \frac{b^2}{ac}\,\|q^\star\|_{H_{tt}}^2 = \rho^2\,\|q^\star\|_{H_{tt}}^2 > 0 \;\; (b \neq 0).
+\end{equation}
+\end{theorem}
+
+\begin{theorem}[RMSNorm Directional Bypass \& Attractor Trap --- Pillar~XV]
+\noindent\leanid{theorem15a\_rmsnorm\_directional\_contraction\_bypass}, \leanid{theorem15d\_attractor\_trap\_amplification}.\quad
+(i) Even with \texttt{output\_norm}$\equiv 1$ and \texttt{output.weight} frozen, rotating hidden state $h = h_\parallel + h_\perp$ ($\|h\|^2 = a{+}b$) contracts effective logit scale by $\beta_{\mathrm{eff}}^2 = a/(a{+}b) < 1$ iff $b > 0$, invariant to isotropic rescaling. (ii) For all $K \ge 2$ and $p,\delta > 0$, $(p{+}\delta)^K - p^K > K p^{K-1}\delta$, causing superlinear loop amplification invisible to 1-step KL.
+\end{theorem}
+
+\begin{theorem}[Bounded-Divergence Secant Decay \& Short-Horizon Anti-Proxy --- Pillar~XVI]
+\noindent\leanid{theorem16b\_bounded\_divergence\_tail\_saturation}, \leanid{theorem16d\_short\_horizon\_kl\_antiproxy\_under\_saturation}.\quad
+(i) Any monotone bounded divergence $0 \le D(x) \le M$ (e.g., $4\,\mathrm{JSD} \le 4\ln 2$) suffers $O(1/(x_2{-}x_1))$ Huber restoring-force decay on extreme outliers vs.\ constant slope $\lambda\delta$ on unbounded FKL. (ii) Under multi-horizon risk $R = w_1 R_{H_1} + w_2 R_{H_2}$ near ceiling $R_{H_1}(\theta_0) - R_{H_1}^\star \le \varepsilon_1$, any update improving $R_{H_1}$ while hurting $R_{H_2}$ by $\delta_2 > (w_1/w_2)\varepsilon_1$ strictly degrades overall risk.
+\end{theorem}
+
+\begin{theorem}[Exact Bilinear Monomial Gauges \& Zero-Donor Dominance --- Pillar~XVII]
+\noindent\leanid{theorem17a\_swiglu\_up\_down\_gauge\_invariance\_and\_optimal\_balance}, \leanid{theorem17a\_gqa\_shared\_bilinear\_and\_rope2x2\_invariance}, \leanid{theorem17b\_zero\_donor\_monotone\_dominance}.\quad
+(i) Rescaling $(W_{\mathrm{up}}, W_{\mathrm{down}}) \mapsto (\mathrm{diag}(s)W_{\mathrm{up}}, W_{\mathrm{down}}\mathrm{diag}(s^{-1}))$ through $\mathrm{SiLU}(W_{\mathrm{gate}} x) \odot (W_{\mathrm{up}} x)$ and shared GQA $(W_V, W_O)$ through post-attention sigmoid gates preserves the exact BF16 forward map while strictly minimizing combined quantization error at the AM--GM balance $s_j^\star$. (ii) Setting $\Delta_B^{\mathrm{donor}} = 0$ eliminates the Law~\#21 horizon inversion window identically, ensuring strict monotone dominance across all horizons.
+\end{theorem}
+
+\begin{theorem}[Stopping-Hazard Chain Rule \& Two-Level Paired Variance --- Pillar~XVII]
+\noindent\leanid{theorem17c\_stopping\_hazard\_chain\_rule\_and\_horizon\_lock}, \leanid{theorem17e\_two\_level\_paired\_variance\_and\_99pct\_power}.\quad
+(i) Multi-step trajectory survival $S_T = \prod_{t=1}^T (1 - h_t)$ obeys the exact per-step hazard sensitivity chain rule, proving why preserving native exit probabilities $h_t^\star$ locks reasoning depth. (ii) Paired $n$-sample evaluation over $N$ items obeys $\mathrm{Var}(\bar{\Delta}_n) = (\sigma_{\mathrm{prob}}^2 + \sigma_{\mathrm{samp}}^2 / n)/N$, certifying the adaptive $n{=}3 \to n{=}5$ sizing used in \texttt{E22}.
+\end{theorem}
+
+% ============================================================================
+\section{Boundary Law~\#23: Over-Distillation Inversion \& Empirical Proof (\texttt{E22})}
+\label{sec:law23}
+
+\begin{law}[Over-Distillation Inversion on Gauge-Compiled Zero-Donor Substrates --- \texttt{E22}]
+Once pure weight-space compilation (\texttt{E22-S2}: $0$ donors, $52/52$ VO-gauge, $48/52$ SwiGLU-gauge, $57/57$ Schur-CDQ, $0$ OPKL steps) already achieves $-14.2\%$ \texttt{val\_128} KL ($0.12890$) and $-9.4\%$ \texttt{val\_long\_2048} KL ($0.08858$), running $96$ steps of Stage-3A Hazard-Lock OPKL + $439$ Polyak flips (\texttt{E22-3A}) lowers teacher KL further ($0.12589$ / $0.08500$, $3/3$ \texttt{verify\_logits} $\max|\Delta\log p|{=}0.0032$) yet \textbf{strictly degrades} both Zero-Leak OOD ($83.59\% \to 79.69\%$, Code $95.31\% \to 87.50\%$, loops $1\to 2$) and \texttt{Gold n=3 MATH-500} ($97.40\% \to 97.00\%$).
+\end{law}
+
+\begin{table}[!h]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{1.8pt}
+  \caption{\textbf{Empirical Certification of Master Formulation \texttt{v2} (\texttt{E22-S2}, $16.9$\,m / \$1.61, \textbf{$0$ OPKL}) vs.\ \texttt{Unsloth UD-IQ2\_XXS} and \texttt{E22-3A} OPKL.}}
+  \label{tab:v2cert}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \textbf{Metric (Stock \texttt{llama.cpp})} & \textbf{\texttt{Unsloth}} & \textbf{\texttt{E22-S2} (0)} & \textbf{\texttt{E22-3A}} \\
+    \midrule
+    Exact Size (GiB) & 10.0029 & 10.0346 & 10.0346 \\
+    \texttt{val\_128} 6-ch KL$\downarrow$ & 0.1502 & \textbf{0.1289} & 0.1259 \\
+    \texttt{long\_2048} ov / max$\downarrow$ & .0977 / 10.5 & \textbf{.0886 / 7.85} & .0850 / 8.03 \\
+    Zero-Leak OOD 128$\uparrow$ & 81.25\% & \textbf{83.59\%} & 79.69\% \\
+    \quad OOD Code (MBPP+)$\uparrow$ & 87.50\% & \textbf{95.31\%} & 87.50\% \\
+    \texttt{Gold n=3} Macro / MATH$\uparrow$ & 95.1 / 97.5 & \textbf{95.4 / 97.4} & --- / 97.0 \\
+    \textbf{\texttt{Gold n=5} Macro}$\uparrow$ & 95.35\% & \textbf{95.42\%} & \emph{withheld} \\
+    \quad \texttt{HE} / \texttt{MMLU} (\texttt{n=5})$\uparrow$ & 99.4 / 89.3 & \textbf{99.8 / 89.3} & --- \\
+    \quad Tokens (\texttt{n=5})$\downarrow$ & 1,774K & \textbf{1,752K} & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Complete 17-Pillar Verification Ledger}
+\label{sec:ledger17}
+
+Running \texttt{./formal/verify\_all.sh} compiles all 17 independent Lean~4.37.1 files in $<60$\,s and confirms \textbf{202 axiom-audited headline theorems} (\textbf{1,921 declarations}), \textbf{$0$~\texttt{sorry}}, and \textbf{$0$ custom axioms}: Pillars~I--XI ($128$ thms), Pillar~XII ($8$ thms, EIV \& saturation), Pillar~XIII ($8$ thms, Schur-CDQ \& deployed oracle), Pillar~XIV ($13$ thms, Zero-QEP, Ledoit-Wolf, Condorcet, post-norm obstruction), Pillar~XV ($15$ thms, RMSNorm bypass, attractor trap, censoring), Pillar~XVI ($15$ thms, exit cliff, $4\,\mathrm{JSD}$ decay, \texttt{attn\_q} trade-off, anti-proxy, sharp Cantelli), and Pillar~XVII ($15$ thms / $255$ decls, bilinear gauges, zero-donor dominance, hazard lock, scale-RLVR, two-level variance). Together with \texttt{192/192 pytest PASS}, this completes the open formal--empirical foundation of \texttt{nagi-quant}.
+
+\end{document}

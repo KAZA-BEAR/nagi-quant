@@ -8,7 +8,7 @@
 [![Tests](https://img.shields.io/badge/pytest-192%2F192%20PASS-1D4ED8.svg)](tests/)
 
 **Author:** Duong Quan (`nagisanzenin`)  
-**Quick Links:** [**Hugging Face Flagship `Nagi-v2-SOTA` & `E20` Weights**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [**Crown-Jewel Monograph PDF (`Pillar XII`, 3 pp.)**](paper/crown_jewel_pillar12_master_kl_eiv.pdf) · [**Technical Report PDF (`v1.0.1`, 8 pp.)**](paper/nagi_quant_theory_v1.pdf) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF) · [**Research Protocol Skill**](https://github.com/nagisanzenin/formal-empirical-research)
+**Quick Links:** [**Hugging Face Flagship `Nagi-v2-SOTA` & `E20` Weights**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [**Technical Report `v2.0` PDF (arXiv `v2`, 8 pp.)**](paper/nagi_quant_theory_v2.pdf) · [**Crown-Jewel Master `v2` PDF (`Pillars XII–XVII`)**](paper/crown_jewel_master_v2.pdf) · [**arXiv `v2` Source Bundle**](paper/arxiv_v2_submission.tar.gz) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
 
 ![Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS SOTA Gold n=5 & OOD Benchmark Overview](docs/figures/e22_nagi_v2_sota_benchmark.png)
 
@@ -84,15 +84,15 @@ All Gold-Standard evaluations run identically on **unmodified stock `llama-serve
 
 ## 3. Seventeen-Pillar Pure Lean 4 Proof Canon (`202` Theorems, `0 sorry`)
 
-> **Crown-Jewel Monograph (3 pp., `0` warnings):** [`paper/crown_jewel_pillar12_master_kl_eiv.pdf`](paper/crown_jewel_pillar12_master_kl_eiv.pdf) · **Complete 17-Pillar Theory:** [`theory/00_UNIFIED_THEORY.md`](theory/00_UNIFIED_THEORY.md)
+> **Crown-Jewel Master Monograph `v2` (`0` warnings):** [`paper/crown_jewel_master_v2.pdf`](paper/crown_jewel_master_v2.pdf) *(supersedes [`Pillar XII v1.1`](paper/crown_jewel_pillar12_master_kl_eiv.pdf))* · **Full arXiv `v2` Paper:** [`paper/nagi_quant_theory_v2.pdf`](paper/nagi_quant_theory_v2.pdf) · **Complete 17-Pillar Theory:** [`theory/00_UNIFIED_THEORY.md`](theory/00_UNIFIED_THEORY.md)
 
-All 17 pillars unify into one constrained minimax multi-channel KL, exact bilinear gauge & horizon-fidelity framework over stock `llama.cpp` GGUF space $\mathcal{G}_{\mathrm{stock}}(\le B)$:
+All 17 pillars unify into one upgraded **Master Formulation `v2`** optimizing jointly over exact function-preserving bilinear monomial gauges $\mathcal{G}_{\mathrm{bilin}}$ and zero-donor stock `llama.cpp` GGUF space $\mathcal{G}_{\mathrm{stock}}^{\text{0-donor}}(\le B)$:
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/crown_jewel_pillar12_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/figures/crown_jewel_pillar12_light.png">
-    <img alt="Pillar XII Crown-Jewel Master Constrained Multi-Channel KL Formulation, Exact EIV Optimum (T12c), and Finite-N Saturation Floor (T12f)" src="docs/figures/crown_jewel_pillar12_light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/crown_jewel_master_v2_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/figures/crown_jewel_master_v2_light.png">
+    <img alt="Pillars I-XVII Crown-Jewel Master Formulation v2: Exact Bilinear Monomial Gauges (T17a), Zero-Donor Monotone Dominance (T17b), Schur-CDQ & EIV Optimum (T13b/T12c), and Two-Level Paired Power (T16e/T17e)" src="docs/figures/crown_jewel_master_v2_light.png" width="100%">
   </picture>
 </p>
 
@@ -162,7 +162,7 @@ formal/          17 pure Lean 4.37.1 proof pillars (202 axiom-audited headline t
 src/nagi_quant/  13-format bit-exact GPU GGML codecs, Bilinear VO/SwiGLU Gauges, Schur Nagi-CDQ, Tail-Aware OPKL, zero-leak split, pooled v2 eval & OOD gate
 tests/           192/192 pytest suite (all 15 GGML formats, VO/SwiGLU gauges, Schur CDQ, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector)
 experiments/     Master ledger (INDEX.md), experiment plans, and raw JSON benchmark & diagnostic receipts
-paper/           Crown-Jewel Monograph PDF (Pillar XII, 3 pp.) + Technical Report PDF (v1.0.1, 8 pp.) + LaTeX sources
+paper/           Technical Report v2.0 (arXiv v2 PDF + submission tarball) & Crown-Jewel Master Monograph v2 PDF + LaTeX sources
 docs/            Technical reports, Hugging Face Model Cards & publication benchmark figures
 ```
 
