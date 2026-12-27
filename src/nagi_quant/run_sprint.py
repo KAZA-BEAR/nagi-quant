@@ -5929,12 +5929,16 @@ def main() -> None:
     p17.add_argument("--bf16-dir", default="")
     p17.add_argument("--skip-val-eval", action="store_true")
     p17.add_argument("--beta-upper", type=float, default=0.994)
+    p17.add_argument("--max-gguf-bytes", type=int, default=10_737_418_240)
     p17.add_argument("--parallel", type=int, default=48)
     p17.add_argument("--max-tokens", type=int, default=4096)
     p17.add_argument("--seed-base", type=int, default=202621)
     p17.add_argument("--port", type=int, default=18968)
     p17.add_argument("--work-s", type=int, default=1050)
     p17.set_defaults(func=_dispatch_e21_ood_gate)
+
+    from nagi_quant.e22_v2 import register_e22_parsers
+    register_e22_parsers(sub)
 
     args = ap.parse_args()
     args.func(args)

@@ -64,10 +64,11 @@ def upload_gguf_and_card(
     src = Path(gguf_vol_path)
     assert src.exists(), f"Missing {src}"
     if figure_path_in_repo:
-        readme_text = readme_text.replace(
+        for local_fig in (
             "(figures/e20_nagi_iq2_xxs_benchmark.png)",
-            f"({figure_path_in_repo})",
-        )
+            "(figures/e22_nagi_v2_sota_benchmark.png)",
+        ):
+            readme_text = readme_text.replace(local_fig, f"({figure_path_in_repo})")
     ops = [
         CommitOperationAdd(path_in_repo=path_in_repo, path_or_fileobj=str(src)),
         CommitOperationAdd(path_in_repo="README.md", path_or_fileobj=readme_text.encode("utf-8")),

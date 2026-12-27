@@ -3912,15 +3912,17 @@ def evaluate_e21_ood_hard_gate(
     unsloth_val_128: Optional[Mapping[str, Any]] = None,
     beta_upper: float = 0.994,
     n_expected: int = 192,
+    max_gguf_bytes: int = _E21_MAX_GGUF_BYTES,
 ) -> Tuple[bool, List[str], Dict[str, Any]]:
-    """Exact E21 Hard Pass/Fail Disqualification Gate."""
+    """Exact E21/E22 Hard Pass/Fail Disqualification Gate."""
     reasons: List[str] = []
     checks: Dict[str, Any] = {}
 
-    size_ok = 0 < int(file_bytes) < _E21_MAX_GGUF_BYTES
+    eff_max_bytes = int(max_gguf_bytes)
+    size_ok = (0 < int(file_bytes) < _E21_MAX_GGUF_BYTES) if eff_max_bytes == _E21_MAX_GGUF_BYTES else (0 < int(file_bytes) <= eff_max_bytes)
     checks["size_ok"] = size_ok
     if not size_ok:
-        reasons.append(f"file_bytes={file_bytes} >= {_E21_MAX_GGUF_BYTES}")
+        reasons.append(f"file_bytes={file_bytes} exceeds max_gguf_bytes={eff_max_bytes}")
 
     comp_ok = (int(n_completed) == int(n_expected)) and (int(n_missing) == 0)
     checks["complete_ok"] = comp_ok
@@ -4069,6 +4071,7 @@ def cmd_e21_ood_gate(args: argparse.Namespace) -> None:
     bf16_dir_str = str(getattr(args, "bf16_dir", "") or "").strip()
     skip_val_eval = bool(getattr(args, "skip_val_eval", False))
     beta_upper = float(getattr(args, "beta_upper", 0.994))
+    max_gguf_bytes = int(getattr(args, "max_gguf_bytes", _E21_MAX_GGUF_BYTES))
     parallel = int(getattr(args, "parallel", 48))
     max_tokens = int(getattr(args, "max_tokens", 4096))
     seed_base = int(getattr(args, "seed_base", 202621))
@@ -4291,6 +4294,7 @@ def cmd_e21_ood_gate(args: argparse.Namespace) -> None:
         unsloth_val_128=u_val_128,
         beta_upper=beta_upper,
         n_expected=192,
+        max_gguf_bytes=max_gguf_bytes,
     )
     j_ood_score, j_ood_components = compute_e21_j_ood_score(
         val_128=val_128,

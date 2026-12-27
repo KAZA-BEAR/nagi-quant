@@ -1076,18 +1076,42 @@ def _scale_ggml_row_scales_inplace(
     n_blk_row = in_f // bsz
     blocks = np.ascontiguousarray(raw_bytes, dtype=np.uint8).reshape(out_f * n_blk_row, bbytes)
     mult_blk = np.repeat(row_mult.astype(np.float32), n_blk_row)
+    fp16_min = float(np.finfo(np.float16).smallest_subnormal)
+    fp16_max = 65504.0
+    def _clamp_fp16_scales(vals: np.ndarray) -> np.ndarray:
+        nonzero = np.abs(vals) > 0.0
+        clamped = np.sign(vals) * np.clip(np.abs(vals), fp16_min, fp16_max)
+        return np.where(nonzero, clamped, 0.0).astype(np.float32)
     if qtype_id in HOMOGENEOUS_SPECS:
         d_old = unpack_super_d(blocks, qtype_id)
-        return pack_super_d_inplace(blocks, qtype_id, d_old * mult_blk).reshape(-1)
+        return pack_super_d_inplace(blocks, qtype_id, _clamp_fp16_scales(d_old * mult_blk)).reshape(-1)
     if qtype_id in BIHOMOGENEOUS_SPECS:
+        assert bool(np.all(row_mult > 0.0)), "BIHOMOGENEOUS_SPECS (Q4_K/Q5_K/Q2_K) require strictly positive row_mult"
         _, _, d_off, dm_off, _, _ = BIHOMOGENEOUS_SPECS[qtype_id]
         out = blocks.copy()
         d_old = np.ascontiguousarray(out[:, d_off : d_off + 2]).view(np.float16).astype(np.float32).reshape(-1)
         dm_old = np.ascontiguousarray(out[:, dm_off : dm_off + 2]).view(np.float16).astype(np.float32).reshape(-1)
-        out[:, d_off : d_off + 2] = (d_old * mult_blk).astype(np.float16).reshape(-1, 1).view(np.uint8)
-        out[:, dm_off : dm_off + 2] = (dm_old * mult_blk).astype(np.float16).reshape(-1, 1).view(np.uint8)
+        out[:, d_off : d_off + 2] = _clamp_fp16_scales(d_old * mult_blk).astype(np.float16).reshape(-1, 1).view(np.uint8)
+        out[:, dm_off : dm_off + 2] = _clamp_fp16_scales(dm_old * mult_blk).astype(np.float16).reshape(-1, 1).view(np.uint8)
         return out.reshape(-1)
     raise ValueError(f"Unsupported qtype_id for row scaling: {qtype_id}")
+
+
+def _permute_ggml_rows_inplace(
+    raw_bytes: np.ndarray,
+    qtype_id: int,
+    out_f: int,
+    in_f: int,
+    perm: np.ndarray,
+) -> np.ndarray:
+    """Bit-exact lossless row permutation for GGML matrices (`in_f % bsz == 0`)."""
+    bsz, bbytes = BLOCK_SPECS_ALL[qtype_id]
+    assert in_f % bsz == 0, f"in_f={in_f} not divisible by bsz={bsz} for qtype_id={qtype_id}"
+    row_bytes = (in_f // bsz) * bbytes
+    perm_i = np.asarray(perm, dtype=np.int64).reshape(-1)
+    assert perm_i.shape == (out_f,), f"perm shape {perm_i.shape} != ({out_f},)"
+    rows = np.ascontiguousarray(raw_bytes, dtype=np.uint8).reshape(out_f, row_bytes)
+    return np.ascontiguousarray(rows[perm_i]).reshape(-1)
 
 
 def plan_pareto_qtypes(
@@ -1754,6 +1778,127 @@ def plan_e21_s2_18swa_allnope_l3q8_qtypes(
         base_gguf_bytes=base_gguf_bytes,
         max_total_bytes=max_total_bytes,
     )
+
+
+MAX_GGUF_BYTES_V2 = 10_777_280_288  # Unsloth 10,740,580,128 B + 35.00 MiB hard cap (10.037 GiB)
+
+
+def plan_e22_v2_tight_zerodonor_qtypes(
+    s2_tidx: Mapping[str, Any],
+    n_layer: int = 52,
+    base_gguf_bytes: Optional[int] = 10_740_580_128,
+    max_total_bytes: int = MAX_GGUF_BYTES_V2,
+) -> Tuple[Dict[str, int], Dict[str, Any]]:
+    """Nagi-v2-Tight Zero-Donor plan (+11.197 MiB, 0 attn_q donors): 28 KV -> Q4_K + L3 KV -> Q8_0."""
+    return _plan_e20_surgical_qtypes(
+        s2_tidx,
+        mode="s2_v2_tight_zerodonor",
+        donor_layers=(),
+        kv_q4k_layers=(0, 1, 2, 4, 5, 6, 7, 8, 9, 11, 15, 23, 43, 51),
+        kv_q8_layers=(3,),
+        allow_mid_swa_donors=False,
+        n_layer=n_layer,
+        base_gguf_bytes=base_gguf_bytes,
+        max_total_bytes=max_total_bytes,
+    )
+
+
+def plan_e22_v2_sota_zerodonor_qtypes(
+    s2_tidx: Mapping[str, Any],
+    n_layer: int = 52,
+    base_gguf_bytes: Optional[int] = 10_740_580_128,
+    max_total_bytes: int = MAX_GGUF_BYTES_V2,
+) -> Tuple[Dict[str, int], Dict[str, Any]]:
+    """Nagi-v2-SOTA Zero-Donor plan (+32.40 MiB, 0 donors): ALL 56/56 crushed KV -> Q4_K + L3,L7 NoPE KV -> Q8_0
+    + blk.3.attn_q -> Q4_K + blk.0..2.attn_q -> IQ3_XXS + blk.23.attn_gate -> IQ2_XS.
+    """
+    lin_names = [nm for nm in _all_418_tensor_names(n_layer) if nm != "token_embd.weight" and nm in s2_tidx]
+    orig_q: Dict[str, int] = {}
+    orig_nel: Dict[str, int] = {}
+    for nm in lin_names:
+        qid, nel = _extract_tidx_qtype_and_nel(s2_tidx[nm], nm)
+        orig_q[nm] = qid
+        orig_nel[nm] = nel
+    plan: Dict[str, int] = dict(orig_q)
+
+    def _nbytes(nm: str, qid: int) -> int:
+        bsz, bbytes = BLOCK_SPECS_ALL[qid]
+        return (orig_nel[nm] // bsz) * bbytes
+
+    kv_upgrade_names: List[str] = []
+    kv_q8_names: List[str] = []
+    extra_upgrades: List[str] = []
+    upgrade_cost = 0
+
+    for il in range(n_layer):
+        for proj in ("attn_k", "attn_v"):
+            nm = f"blk.{il}.{proj}.weight"
+            if nm not in plan:
+                continue
+            tgt = TYPE_Q8_0 if il in (3, 7) else (TYPE_Q4_K if _nbytes(nm, plan[nm]) < _nbytes(nm, TYPE_Q4_K) else plan[nm])
+            if tgt != plan[nm]:
+                upgrade_cost += _nbytes(nm, tgt) - _nbytes(nm, plan[nm])
+                plan[nm] = tgt
+                kv_upgrade_names.append(nm)
+                if tgt == TYPE_Q8_0:
+                    kv_q8_names.append(nm)
+
+    # Extra high-ROI early/NoPE upgrades (strictly monotone, 0 downgrades!)
+    extra_spec = [
+        ("blk.3.attn_q.weight", TYPE_Q4_K),
+        ("blk.0.attn_q.weight", TYPE_IQ3_XXS),
+        ("blk.1.attn_q.weight", TYPE_IQ3_XXS),
+        ("blk.2.attn_q.weight", TYPE_IQ3_XXS),
+        ("blk.23.attn_gate.weight", TYPE_IQ2_XS),
+    ]
+    for nm, tgt in extra_spec:
+        if nm in plan and _nbytes(nm, tgt) > _nbytes(nm, plan[nm]):
+            upgrade_cost += _nbytes(nm, tgt) - _nbytes(nm, plan[nm])
+            plan[nm] = tgt
+            extra_upgrades.append(nm)
+
+    # Verify ZERO downgrades anywhere
+    for nm in lin_names:
+        assert _nbytes(nm, plan[nm]) >= _nbytes(nm, orig_q[nm]), f"Zero-donor violation on {nm}!"
+
+    changed_names = [nm for nm in lin_names if plan[nm] != orig_q[nm]]
+    changed_layers = sorted({int(nm.split(".")[1]) for nm in changed_names if nm.startswith("blk.")})
+    kv_upgrade_layers = sorted({int(nm.split(".")[1]) for nm in kv_upgrade_names if nm.startswith("blk.")})
+    net_delta = sum(_nbytes(nm, plan[nm]) - _nbytes(nm, orig_q[nm]) for nm in lin_names)
+    projected_total_bytes = (int(base_gguf_bytes) + net_delta) if base_gguf_bytes is not None else None
+    margin_bytes = (int(max_total_bytes) - projected_total_bytes) if projected_total_bytes is not None else None
+    if projected_total_bytes is not None:
+        assert projected_total_bytes <= max_total_bytes, (
+            f"s2_v2_sota_zerodonor projected size {projected_total_bytes} > {max_total_bytes}"
+        )
+
+    info = {
+        "mode": "s2_v2_sota_zerodonor",
+        "donors": [],
+        "n_donors": 0,
+        "n_q4k_to_iq4xs": 0,
+        "kv_upgrades": kv_upgrade_names,
+        "n_kv_upgraded": len(kv_upgrade_names),
+        "kv_q8_tensors": kv_q8_names,
+        "extra_upgrades": extra_upgrades,
+        "changed_tensors": changed_names,
+        "n_changed": len(changed_names),
+        "n_untouched": len(lin_names) - len(changed_names),
+        "changed_layers": changed_layers,
+        "kv_upgrade_layers": kv_upgrade_layers,
+        "n_ffn_changed": 0,
+        "n_attn_output_changed": 0,
+        "n_nope_attn_q_changed": 0,
+        "n_protected_donors_changed": 0,
+        "donor_savings_bytes": 0,
+        "upgrade_cost_bytes": upgrade_cost,
+        "net_delta_bytes": net_delta,
+        "net_delta_mb": round(net_delta / (1024**2), 3),
+        "projected_total_bytes": projected_total_bytes,
+        "margin_bytes": margin_bytes,
+        "plan_names": {nm: TYPE_NAMES[qid] for nm, qid in plan.items()},
+    }
+    return plan, info
 
 
 @torch.no_grad()
@@ -4789,9 +4934,16 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
     prep_dir = Path(args.prep_dir)
     stage2_gguf = Path(args.stage2_gguf)
     plan_name = str(getattr(args, "plan", "s2_zeronope") or "s2_zeronope")
-    valid_plans = ("a1_minimal", "s2_zeronope", "s2_zeronope_l23", "s2_18swa_allnope_l3q8")
+    valid_plans = (
+        "a1_minimal",
+        "s2_zeronope",
+        "s2_zeronope_l23",
+        "s2_18swa_allnope_l3q8",
+        "s2_v2_tight_zerodonor",
+        "s2_v2_sota_zerodonor",
+    )
     if plan_name not in valid_plans:
-        raise ValueError(f"Unsupported E20/E21 Stage 2 plan: {plan_name!r} (expected one of {valid_plans})")
+        raise ValueError(f"Unsupported E20/E21/E22 Stage 2 plan: {plan_name!r} (expected one of {valid_plans})")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     prep_meta: Dict[str, Any] = {}
@@ -4846,11 +4998,26 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
     shrinkage_eta = float(getattr(args, "shrinkage_eta", 0.28))
     cdq_passes = int(getattr(args, "cdq_passes", 2))
     enable_vo_gauge = bool(getattr(args, "enable_vo_gauge", False))
-    vo_gauge_layers_str = str(getattr(args, "vo_gauge_layers", "0,1,2,3") or "0,1,2,3")
-    vo_gauge_layers = frozenset(int(x.strip()) for x in vo_gauge_layers_str.split(",") if x.strip())
+    vo_gauge_layers_str = str(getattr(args, "vo_gauge_layers", "0,1,2,3") or "0,1,2,3").strip()
+    if vo_gauge_layers_str.lower() == "all":
+        vo_gauge_layers = frozenset(range(n_layer))
+    else:
+        vo_gauge_layers = frozenset(int(x.strip()) for x in vo_gauge_layers_str.split(",") if x.strip())
+    enable_swiglu_gauge = bool(getattr(args, "enable_swiglu_gauge", False))
+    swiglu_cdq_passes = int(getattr(args, "swiglu_cdq_passes", 0))
+    swiglu_cal_seqs = int(getattr(args, "swiglu_cal_seqs", 256))
+    swiglu_subblock_ldlq = bool(getattr(args, "swiglu_subblock_ldlq", True))
+    swiglu_gauge_layers_str = str(getattr(args, "swiglu_gauge_layers", "all") or "all").strip()
+    if swiglu_gauge_layers_str.lower() == "all":
+        swiglu_gauge_layers = frozenset(range(n_layer))
+    else:
+        swiglu_gauge_layers = frozenset(int(x.strip()) for x in swiglu_gauge_layers_str.split(",") if x.strip())
+    work_s_arg = getattr(args, "work_s", None)
+    deadline_ts = (t0 + float(work_s_arg) - 180.0) if (work_s_arg is not None and float(work_s_arg) > 240.0) else None
     skip_verify = bool(getattr(args, "skip_verify", False))
     fw_frac = float(getattr(args, "fw_frac", 0.55))
-    max_total_bytes = 10_737_418_240
+    is_v2_plan = plan_name.startswith("s2_v2_")
+    max_total_bytes = MAX_GGUF_BYTES_V2 if is_v2_plan else 10_737_418_240
     base_bytes = int(stage2_gguf.stat().st_size)
 
     if plan_name == "s2_zeronope":
@@ -4865,21 +5032,34 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
         target_qtypes, qplan_info = plan_e21_s2_18swa_allnope_l3q8_qtypes(
             s2_tidx, n_layer=n_layer, base_gguf_bytes=base_bytes, max_total_bytes=max_total_bytes,
         )
+    elif plan_name == "s2_v2_tight_zerodonor":
+        target_qtypes, qplan_info = plan_e22_v2_tight_zerodonor_qtypes(
+            s2_tidx, n_layer=n_layer, base_gguf_bytes=base_bytes, max_total_bytes=max_total_bytes,
+        )
+    elif plan_name == "s2_v2_sota_zerodonor":
+        target_qtypes, qplan_info = plan_e22_v2_sota_zerodonor_qtypes(
+            s2_tidx, n_layer=n_layer, base_gguf_bytes=base_bytes, max_total_bytes=max_total_bytes,
+        )
     else:
         target_qtypes, qplan_info = plan_e20_a1_minimal_qtypes(
             s2_tidx, n_layer=n_layer, base_gguf_bytes=base_bytes, max_total_bytes=max_total_bytes,
         )
     assert int(qplan_info["projected_total_bytes"]) <= max_total_bytes, (
-        f"E20/E21 {plan_name} projected bytes {qplan_info['projected_total_bytes']} > {max_total_bytes}"
+        f"E20/E21/E22 {plan_name} projected bytes {qplan_info['projected_total_bytes']} > {max_total_bytes}"
     )
     changed_set = set(qplan_info["changed_tensors"])
     changed_layers = set(qplan_info["changed_layers"])
     kv_upgrade_layers = set(qplan_info["kv_upgrade_layers"])
-    max_changed_layer = max(changed_layers) if changed_layers else -1
-    vo_gauge_protected_layers = frozenset({16, 17, 18, 19, 24, 25, 26, 27})
+    active_layers = set(changed_layers)
+    if is_v2_plan and enable_vo_gauge:
+        active_layers |= set(vo_gauge_layers)
+    if enable_swiglu_gauge:
+        active_layers |= set(swiglu_gauge_layers)
+    max_changed_layer = max(active_layers) if active_layers else -1
+    vo_gauge_protected_layers = frozenset() if is_v2_plan else frozenset({16, 17, 18, 19, 24, 25, 26, 27})
     print(
         f"[e20-s2] plan={plan_name} prep={prep_mode} eta={shrinkage_eta} cdq_passes={cdq_passes} "
-        f"vo_gauge={enable_vo_gauge}({sorted(vo_gauge_layers)}) | "
+        f"vo_gauge={enable_vo_gauge}({len(vo_gauge_layers)}L) swiglu_gauge={enable_swiglu_gauge}({len(swiglu_gauge_layers)}L) | "
         f"changed={qplan_info['n_changed']} (donors={qplan_info['n_donors']}, kv={qplan_info['n_kv_upgraded']}, "
         f"q8={len(qplan_info.get('kv_q8_tensors', []))}), "
         f"untouched={qplan_info['n_untouched']}, projected={qplan_info['projected_total_bytes']} B "
@@ -4976,10 +5156,18 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
         n_vo_gauge_accepted = 0
         vo_gauge_accepted_layers: List[int] = []
         vo_gauge_rejected_layers: List[int] = []
+        n_swiglu_gauge_probed = 0
+        n_swiglu_gauge_accepted = 0
+        swiglu_gauge_accepted_layers: List[int] = []
+        swiglu_gauge_rejected_layers: List[int] = []
         n_cdq_improved = 0
         n_cdq_rejected = 0
+        n_monotone_reverted = 0
 
         for il in range(max_changed_layer + 1):
+            if deadline_ts is not None and time.time() >= deadline_ts and il > max(changed_layers, default=-1):
+                print(f"[e20-s2] DEADLINE GRACE at optional gauge L{il:02d}; stopping cleanly to assemble GGUF!", flush=True)
+                break
             tl = time.time()
             p = f"blk.{il}"
             is_swa = (il % 4 != 3)
@@ -5025,7 +5213,8 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                 gate = torch.sigmoid(F.linear(ai, wg).float()).to(ao.dtype)
                 return ao * gate
 
-            if il in changed_layers:
+            need_attn_h = (il in changed_layers) or (is_v2_plan and enable_vo_gauge and il in vo_gauge_layers)
+            if need_attn_h:
                 d_in = attn_norm_s2.shape[0]
                 if 0 < cal_fw_end < n_cal:
                     H_fw = torch.zeros((d_in, d_in), device=device, dtype=torch.float32)
@@ -5049,9 +5238,13 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                         H_attn.addmm_(hq.T, hq)
                     H_attn.div_(float(n_cal * seq_len))
 
-                layer_changed = [nm for nm in (wq_nm, wk_nm, wv_nm) if nm in changed_set]
-                need_256 = any(target_qtypes[nm] != TYPE_Q8_0 for nm in layer_changed)
-                need_32 = any(target_qtypes[nm] == TYPE_Q8_0 for nm in layer_changed)
+                layer_changed = [nm for nm in (wq_nm, wk_nm, wv_nm, wg_nm) if nm in changed_set]
+                need_256 = any(target_qtypes[nm] != TYPE_Q8_0 for nm in layer_changed) or (
+                    is_v2_plan and enable_vo_gauge and il in vo_gauge_layers and target_qtypes[wv_nm] != TYPE_Q8_0
+                )
+                need_32 = any(target_qtypes[nm] == TYPE_Q8_0 for nm in layer_changed) or (
+                    is_v2_plan and enable_vo_gauge and il in vo_gauge_layers and target_qtypes[wv_nm] == TYPE_Q8_0
+                )
                 pc_256 = (
                     prepare_ldlq_cholesky(H_attn, bsz=256, damp_frac=0.01, use_block_order=True, shrinkage_eta=shrinkage_eta)
                     if need_256 else None
@@ -5063,8 +5256,8 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
 
                 hv_bf = _rms_norm(Xv_bf, attn_norm_bf, rms_eps)
                 hv_q = _rms_norm(Xv_q, attn_norm_s2, rms_eps)
-                bf_map = {wq_nm: wq_bf, wk_nm: wk_bf, wv_nm: wv_bf}
-                s2_map = {wq_nm: wq_win, wk_nm: wk_win, wv_nm: wv_win}
+                bf_map = {wq_nm: wq_bf, wk_nm: wk_bf, wv_nm: wv_bf, wg_nm: wg_bf}
+                s2_map = {wq_nm: wq_win, wk_nm: wk_win, wv_nm: wv_win, wg_nm: wg_win}
                 t_metrics: Dict[str, Any] = {}
 
                 for nm in layer_changed:
@@ -5101,21 +5294,35 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                             n_cdq_rejected += 1
                         del wq_c
 
-                    patched_tensors[nm] = (qid, rb_win)
-                    w_bf16_new = wq_win_t.to(torch.bfloat16)
-                    if nm == wq_nm:
-                        wq_win = w_bf16_new
-                    elif nm == wk_nm:
-                        wk_win = w_bf16_new
-                    elif nm == wv_nm:
-                        wv_win = w_bf16_new
+                    # Pillar XVII T17b Pointwise Deployed-Stream Monotone Gate on v2 zero-donor plans
+                    monotone_ok = (not is_v2_plan) or (
+                        m_win[0] < m_s2[0]
+                        and m_win[1] <= m_s2[1] * 1.005
+                        and m_win[2] <= m_s2[2] * 1.005
+                        and m_win[3] <= m_s2[3] * 1.01
+                    )
+                    if monotone_ok:
+                        patched_tensors[nm] = (qid, rb_win)
+                        w_bf16_new = wq_win_t.to(torch.bfloat16)
+                        if nm == wq_nm:
+                            wq_win = w_bf16_new
+                        elif nm == wk_nm:
+                            wk_win = w_bf16_new
+                        elif nm == wv_nm:
+                            wv_win = w_bf16_new
+                        elif nm == wg_nm:
+                            wg_win = w_bf16_new
+                    else:
+                        n_monotone_reverted += 1
+                        m_win, wo_win_v = m_s2, wo_s2_v
+                        cdq_reason = "reverted_to_unsloth_t17b"
                     t_metrics[nm] = {
-                        "qtype": TYPE_NAMES[qid],
+                        "qtype": TYPE_NAMES[qid] if monotone_ok else TYPE_NAMES[int(s2_tidx[nm].qtype_id)],
                         "s2_mse": round(m_s2[0], 6),
                         "s2_wo_mse": round(wo_s2_v, 6),
                         "ldlq_mse": round(m_0[0], 6),
                         "ldlq_wo_mse": round(wo_0_v, 6),
-                        "cdq_accepted": cdq_accepted,
+                        "cdq_accepted": cdq_accepted and monotone_ok,
                         "cdq_reason": cdq_reason,
                         "final_mse": round(m_win[0], 6),
                         "fw_mse": round(m_win[1], 6),
@@ -5123,15 +5330,17 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                         "fw_top5": round(m_win[3], 6),
                         "wo_mse": round(wo_win_v, 6),
                     }
-                    del y_bf_lin, wq0, wq_win_t, w_bf16_new
+                    del y_bf_lin, wq0, wq_win_t
                 del bf_map, s2_map
 
                 vo_log: Optional[Dict[str, Any]] = None
+                vo_layer_eligible = (il in vo_gauge_layers) and (is_v2_plan or (il in kv_upgrade_layers and il not in vo_gauge_protected_layers))
+                if vo_layer_eligible and deadline_ts is not None and time.time() >= deadline_ts - 240.0:
+                    print(f"[e22-vo] L{il:02d} skipped (deadline reserve for mandatory KV upgrades)", flush=True)
+                    vo_layer_eligible = False
                 if (
                     enable_vo_gauge
-                    and il in vo_gauge_layers
-                    and il in kv_upgrade_layers
-                    and il not in vo_gauge_protected_layers
+                    and vo_layer_eligible
                     and wo_s2_qid in SUPPORTED_LDLQ_QTYPES
                 ):
                     n_vo_gauge_probed += 1
@@ -5250,7 +5459,9 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                 )
                 del H_attn, pc_256, pc_32, hv_bf, hv_q
 
-            if il < max_changed_layer:
+            # Propagate attention output into residual stream before FFN (needed if il < max_changed_layer or swiglu gauge runs on il)
+            do_swiglu_layer = enable_swiglu_gauge and (il in swiglu_gauge_layers)
+            if il < max_changed_layer or do_swiglu_layer:
                 for s in range(0, n_cal, bs_prop):
                     s1 = min(n_cal, s + bs_prop)
                     oq_s = _attn_pre_o(X_q[s:s1], attn_norm_s2, q_norm_s2, k_norm_s2, wq_win, wk_win, wv_win, wg_win)
@@ -5266,21 +5477,200 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
                 post_ffn_norm_bf = _load_f32_vec(f_bf16, bf16_tidx, f"{p}.post_ffw_norm.weight")
                 ffn_norm_s2 = _load_f32_vec(f_s2, s2_tidx, f"{p}.ffn_norm.weight")
                 post_ffn_norm_s2 = _load_f32_vec(f_s2, s2_tidx, f"{p}.post_ffw_norm.weight")
-                fg_bf, fu_bf, fd_bf = (_load_bf16_mat(f"{p}.{x}.weight") for x in ("ffn_gate", "ffn_up", "ffn_down"))
-                _, _, fg_s2 = _load_s2_mat(f"{p}.ffn_gate.weight")
-                _, _, fu_s2 = _load_s2_mat(f"{p}.ffn_up.weight")
-                _, _, fd_s2 = _load_s2_mat(f"{p}.ffn_down.weight")
-                for s in range(0, n_cal, bs_prop):
-                    s1 = min(n_cal, s + bs_prop)
-                    hq = _rms_norm(X_q[s:s1], ffn_norm_s2, rms_eps)
-                    X_q[s:s1].add_(_rms_norm(F.linear(F.silu(F.linear(hq, fg_s2)) * F.linear(hq, fu_s2), fd_s2), post_ffn_norm_s2, post_norm_eps))
-                for s in range(0, n_val, 4):
-                    e = min(n_val, s + 4)
-                    hb = _rms_norm(Xv_bf[s:e], ffn_norm_bf, rms_eps)
-                    hq = _rms_norm(Xv_q[s:e], ffn_norm_s2, rms_eps)
-                    Xv_bf[s:e].add_(_rms_norm(F.linear(F.silu(F.linear(hb, fg_bf)) * F.linear(hb, fu_bf), fd_bf), post_ffn_norm_bf, post_norm_eps))
-                    Xv_q[s:e].add_(_rms_norm(F.linear(F.silu(F.linear(hq, fg_s2)) * F.linear(hq, fu_s2), fd_s2), post_ffn_norm_s2, post_norm_eps))
-                del ffn_norm_bf, post_ffn_norm_bf, ffn_norm_s2, post_ffn_norm_s2, fg_bf, fu_bf, fd_bf, fg_s2, fu_s2, fd_s2
+                fg_nm, fu_nm, fd_nm = f"{p}.ffn_gate.weight", f"{p}.ffn_up.weight", f"{p}.ffn_down.weight"
+                fg_bf, fu_bf, fd_bf = (_load_bf16_mat(nm) for nm in (fg_nm, fu_nm, fd_nm))
+                fg_qid, fg_raw_s2, fg_s2 = _load_s2_mat(fg_nm)
+                fu_qid, fu_raw_s2, fu_s2 = _load_s2_mat(fu_nm)
+                fd_qid, _, fd_s2 = _load_s2_mat(fd_nm)
+                fg_win, fu_win, fd_win = fg_s2, fu_s2, fd_s2
+
+                swiglu_log: Optional[Dict[str, Any]] = None
+                fu_scale_ok = (
+                    (fu_qid in HOMOGENEOUS_SPECS and HOMOGENEOUS_SPECS[fu_qid][2] is not None)
+                    or (fu_qid in BIHOMOGENEOUS_SPECS)
+                )
+                if do_swiglu_layer and deadline_ts is not None and time.time() >= deadline_ts - 300.0:
+                    print(f"[e22-swiglu] L{il:02d} skipped (deadline reserve for mandatory KV upgrades)", flush=True)
+                    do_swiglu_layer = False
+                if do_swiglu_layer and fd_qid in SUPPORTED_LDLQ_QTYPES and fu_scale_ok:
+                    n_swiglu_gauge_probed += 1
+                    d_ff = int(fd_bf.shape[1])
+                    # Balanced subsampled H_ffn (default 256 seqs = 262k toks >> 19968 dim => 4x faster on H200!)
+                    if 0 < cal_fw_end < n_cal:
+                        n_fw_sub = min(cal_fw_end, max(16, int(round(swiglu_cal_seqs * fw_frac))))
+                        n_hm_sub = min(n_cal - cal_fw_end, max(16, swiglu_cal_seqs - n_fw_sub))
+                        fw_idx_sub = np.linspace(0, cal_fw_end - 1, n_fw_sub, dtype=int).tolist()
+                        hm_idx_sub = (cal_fw_end + np.linspace(0, (n_cal - cal_fw_end) - 1, n_hm_sub, dtype=int)).tolist()
+                        H_ff_fw = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
+                        for s in range(0, len(fw_idx_sub), bs_prop):
+                            b_idx = fw_idx_sub[s : s + bs_prop]
+                            hq = _rms_norm(X_q[b_idx], ffn_norm_s2, rms_eps)
+                            mid = (F.silu(F.linear(hq, fg_s2)) * F.linear(hq, fu_s2)).reshape(-1, d_ff).float()
+                            H_ff_fw.addmm_(mid.T, mid)
+                        H_ff_fw.div_(float(len(fw_idx_sub) * seq_len))
+                        H_ff_hm = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
+                        for s in range(0, len(hm_idx_sub), bs_prop):
+                            b_idx = hm_idx_sub[s : s + bs_prop]
+                            hq = _rms_norm(X_q[b_idx], ffn_norm_s2, rms_eps)
+                            mid = (F.silu(F.linear(hq, fg_s2)) * F.linear(hq, fu_s2)).reshape(-1, d_ff).float()
+                            H_ff_hm.addmm_(mid.T, mid)
+                        H_ff_hm.div_(float(len(hm_idx_sub) * seq_len))
+                        H_ffn = _balance_h_inplace(H_ff_fw, H_ff_hm, w_fw_tgt=fw_frac)
+                        del H_ff_hm
+                    else:
+                        n_sub = min(n_cal, max(16, swiglu_cal_seqs))
+                        sub_idx = np.linspace(0, n_cal - 1, n_sub, dtype=int).tolist()
+                        H_ffn = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
+                        for s in range(0, len(sub_idx), bs_prop):
+                            b_idx = sub_idx[s : s + bs_prop]
+                            hq = _rms_norm(X_q[b_idx], ffn_norm_s2, rms_eps)
+                            mid = (F.silu(F.linear(hq, fg_s2)) * F.linear(hq, fu_s2)).reshape(-1, d_ff).float()
+                            H_ffn.addmm_(mid.T, mid)
+                        H_ffn.div_(float(len(sub_idx) * seq_len))
+
+                    a_rms_ff = H_ffn.diagonal().clamp_min(1e-8).sqrt()
+                    w_rms_ff = fd_bf.float().square().mean(dim=0).clamp_min(1e-8).sqrt()
+                    s_d = compute_awq_gauge(a_rms_ff, w_rms_ff, gamma=0.30, s_min=0.35, s_max=3.0)
+                    # DuQuant-style outlier column clustering permutation P in S_19968 (lossless row-perm on W_gate/W_up!)
+                    col_score = (w_rms_ff * s_d).float()
+                    perm_t = torch.argsort(col_score, descending=True)
+                    perm_np = perm_t.detach().cpu().numpy()
+
+                    # Exact baseline FFN output vs BF16 on guard_val
+                    y_ff_bf = torch.cat([
+                        _rms_norm(
+                            F.linear(
+                                F.silu(F.linear(_rms_norm(Xv_bf[s:s+4], ffn_norm_bf, rms_eps), fg_bf))
+                                * F.linear(_rms_norm(Xv_bf[s:s+4], ffn_norm_bf, rms_eps), fu_bf),
+                                fd_bf,
+                            ),
+                            post_ffn_norm_bf, post_norm_eps,
+                        )
+                        for s in range(0, n_val, 4)
+                    ], dim=0)
+                    y_ff_base = torch.cat([
+                        _rms_norm(
+                            F.linear(
+                                F.silu(F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fg_s2))
+                                * F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fu_s2),
+                                fd_s2,
+                            ),
+                            post_ffn_norm_s2, post_norm_eps,
+                        )
+                        for s in range(0, n_val, 4)
+                    ], dim=0)
+                    base_ff_m = eval_output_mse_domains(y_ff_base, y_ff_bf, n_val_fw, tail_k=5)
+
+                    # Apply exact SwiGLU monomial gauge: permute rows of gate & up, scale up rows by 1/s_d, scale+permute down cols
+                    inv_sd = 1.0 / s_d
+                    fg_perm_raw = _permute_ggml_rows_inplace(fg_raw_s2, fg_qid, int(fg_bf.shape[0]), int(fg_bf.shape[1]), perm_np)
+                    fu_scaled_raw = _scale_ggml_row_scales_inplace(fu_raw_s2, fu_qid, int(fu_bf.shape[0]), int(fu_bf.shape[1]), inv_sd.detach().cpu().numpy())
+                    fu_perm_raw = _permute_ggml_rows_inplace(fu_scaled_raw, fu_qid, int(fu_bf.shape[0]), int(fu_bf.shape[1]), perm_np)
+                    fg_perm_q = dequantize_blocks_torch(fg_perm_raw, fg_qid, device=device, out_dtype=torch.bfloat16).reshape(fg_bf.shape)
+                    fu_perm_q = dequantize_blocks_torch(fu_perm_raw, fu_qid, device=device, out_dtype=torch.bfloat16).reshape(fu_bf.shape)
+
+                    # Transform H_ffn & fd_bf in exact FP32 under D^{-1} P^T (no BF16 mantissa truncation before LDLQ!)
+                    inv_sd_p = inv_sd[perm_t]
+                    H_ffn_g = H_ffn.index_select(0, perm_t).index_select(1, perm_t)
+                    H_ffn_g.mul_(inv_sd_p[:, None]).mul_(inv_sd_p[None, :])
+                    fd_g_bf = fd_bf.index_select(1, perm_t).float() * s_d[perm_t][None, :]
+                    fd_g_rb, fd_g_q = quantize_tensor_ldlq_ggml(
+                        fd_g_bf, H_ffn_g, fd_qid, damp_frac=0.01, use_block_order=True,
+                        subblock_ldlq=swiglu_subblock_ldlq, shrinkage_eta=shrinkage_eta,
+                    )
+                    if swiglu_cdq_passes > 0 and fd_qid in CDQUANT_SUPPORTED_QTYPES:
+                        fd_c_rb, fd_c_q = cdquant_refine_ggml(
+                            fd_g_bf, fd_g_q, fd_g_rb, H_ffn_g, None, fd_qid, n_passes=swiglu_cdq_passes,
+                            alpha_asym=0.0, damp_frac=0.01, shrinkage_eta=shrinkage_eta,
+                        )
+                        y_ff_g0 = torch.cat([
+                            _rms_norm(
+                                F.linear(
+                                    F.silu(F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fg_perm_q))
+                                    * F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fu_perm_q),
+                                    fd_g_q.to(torch.bfloat16),
+                                ),
+                                post_ffn_norm_s2, post_norm_eps,
+                            )
+                            for s in range(0, n_val, 4)
+                        ], dim=0)
+                        y_ff_gc = torch.cat([
+                            _rms_norm(
+                                F.linear(
+                                    F.silu(F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fg_perm_q))
+                                    * F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fu_perm_q),
+                                    fd_c_q.to(torch.bfloat16),
+                                ),
+                                post_ffn_norm_s2, post_norm_eps,
+                            )
+                            for s in range(0, n_val, 4)
+                        ], dim=0)
+                        m_g0 = eval_output_mse_domains(y_ff_g0, y_ff_bf, n_val_fw, tail_k=5)
+                        m_gc = eval_output_mse_domains(y_ff_gc, y_ff_bf, n_val_fw, tail_k=5)
+                        if all(m_gc[k] < m_g0[k] for k in range(4)):
+                            fd_g_rb, fd_g_q, g_ff_m = fd_c_rb, fd_c_q, m_gc
+                        else:
+                            g_ff_m = m_g0
+                        del y_ff_g0, y_ff_gc, fd_c_q
+                    else:
+                        y_ff_g0 = torch.cat([
+                            _rms_norm(
+                                F.linear(
+                                    F.silu(F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fg_perm_q))
+                                    * F.linear(_rms_norm(Xv_q[s:s+4], ffn_norm_s2, rms_eps), fu_perm_q),
+                                    fd_g_q.to(torch.bfloat16),
+                                ),
+                                post_ffn_norm_s2, post_norm_eps,
+                            )
+                            for s in range(0, n_val, 4)
+                        ], dim=0)
+                        g_ff_m = eval_output_mse_domains(y_ff_g0, y_ff_bf, n_val_fw, tail_k=5)
+                        del y_ff_g0
+
+                    # Pillar XVII T17b strict 4-channel deployed monotone acceptance vs Unsloth FFN!
+                    sw_acc = all(g_ff_m[k] < base_ff_m[k] for k in range(4))
+                    if sw_acc:
+                        n_swiglu_gauge_accepted += 1
+                        swiglu_gauge_accepted_layers.append(il)
+                        fg_win = fg_perm_q
+                        fu_win = fu_perm_q
+                        fd_win = fd_g_q.to(torch.bfloat16)
+                        patched_tensors[fg_nm] = (fg_qid, fg_perm_raw)
+                        patched_tensors[fu_nm] = (fu_qid, fu_perm_raw)
+                        patched_tensors[fd_nm] = (fd_qid, fd_g_rb)
+                    else:
+                        swiglu_gauge_rejected_layers.append(il)
+                    swiglu_log = {
+                        "accepted": sw_acc,
+                        "fd_qtype": TYPE_NAMES[fd_qid],
+                        "base": [round(x, 6) for x in base_ff_m],
+                        "gauged": [round(x, 6) for x in g_ff_m],
+                        "s_min": round(float(s_d.min().item()), 4),
+                        "s_max": round(float(s_d.max().item()), 4),
+                    }
+                    print(
+                        f"[e22-swiglu] L{il:02d} ({TYPE_NAMES[fd_qid]}): {'ACCEPT' if sw_acc else 'REJECT'} "
+                        f"base={swiglu_log['base']} -> gauged={swiglu_log['gauged']}",
+                        flush=True,
+                    )
+                    if layer_logs and layer_logs[-1]["il"] == il:
+                        layer_logs[-1]["swiglu_gauge"] = swiglu_log
+                    else:
+                        layer_logs.append({"il": il, "tensors": {}, "vo_gauge": None, "swiglu_gauge": swiglu_log, "s": round(time.time() - tl, 1)})
+                    del H_ffn, H_ffn_g, y_ff_bf, y_ff_base, fg_perm_q, fu_perm_q, fd_g_bf, fd_g_q
+
+                if il < max_changed_layer:
+                    for s in range(0, n_cal, bs_prop):
+                        s1 = min(n_cal, s + bs_prop)
+                        hq = _rms_norm(X_q[s:s1], ffn_norm_s2, rms_eps)
+                        X_q[s:s1].add_(_rms_norm(F.linear(F.silu(F.linear(hq, fg_win)) * F.linear(hq, fu_win), fd_win), post_ffn_norm_s2, post_norm_eps))
+                    for s in range(0, n_val, 4):
+                        e = min(n_val, s + 4)
+                        hb = _rms_norm(Xv_bf[s:e], ffn_norm_bf, rms_eps)
+                        hq = _rms_norm(Xv_q[s:e], ffn_norm_s2, rms_eps)
+                        Xv_bf[s:e].add_(_rms_norm(F.linear(F.silu(F.linear(hb, fg_bf)) * F.linear(hb, fu_bf), fd_bf), post_ffn_norm_bf, post_norm_eps))
+                        Xv_q[s:e].add_(_rms_norm(F.linear(F.silu(F.linear(hq, fg_win)) * F.linear(hq, fu_win), fd_win), post_ffn_norm_s2, post_norm_eps))
+                del ffn_norm_bf, post_ffn_norm_bf, ffn_norm_s2, post_ffn_norm_s2, fg_bf, fu_bf, fd_bf, fg_s2, fu_s2, fd_s2, fg_win, fu_win, fd_win
 
             del attn_norm_bf, attn_norm_s2, q_norm_bf, k_norm_bf, post_attn_norm_bf, q_norm_s2, k_norm_s2, post_attn_norm_s2
             del wq_bf, wk_bf, wv_bf, wg_bf, wo_bf, wq_win, wk_win, wv_win, wg_win, wo_s2, wo_win
@@ -5310,16 +5700,18 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
         "a1_minimal": "Muse-Glimmer-1.5-30B-Nagi-IQ2_XXS-e20-a1.gguf",
         "s2_zeronope_l23": "Muse-Glimmer-1.5-30B-Nagi-IQ2_XXS-e21-l23.gguf",
         "s2_18swa_allnope_l3q8": "Muse-Glimmer-1.5-30B-Nagi-IQ2_XXS-e21-18swa.gguf",
+        "s2_v2_tight_zerodonor": "Muse-Glimmer-1.5-30B-Nagi-v2-Tight-S2.gguf",
+        "s2_v2_sota_zerodonor": "Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf",
     }
     default_dst = default_dst_map[plan_name]
     dst_name = str(getattr(args, "dst_name", "") or default_dst)
     dst_gguf = out_dir / dst_name
     p_stats = assemble_mixed_gguf(stage2_gguf, dst_gguf, patched_tensors, patch_file_type=19)
-    assert int(p_stats["bytes"]) <= max_total_bytes, f"E20/E21 {plan_name} GGUF exceeded 10.0000 GiB: {p_stats}"
+    assert int(p_stats["bytes"]) <= max_total_bytes, f"E20/E21/E22 {plan_name} GGUF exceeded max_total_bytes={max_total_bytes}: {p_stats}"
     print(
         f"[e20-s2] Assembled {dst_gguf.name}: {p_stats} (patched={len(patched_tensors)}, "
-        f"cdq_acc={n_cdq_improved}, cdq_rej={n_cdq_rejected}, "
-        f"vo_gauge={n_vo_gauge_accepted}/{n_vo_gauge_probed} acc={vo_gauge_accepted_layers} rej={vo_gauge_rejected_layers})",
+        f"cdq_acc={n_cdq_improved}, cdq_rej={n_cdq_rejected}, monotone_rev={n_monotone_reverted}, "
+        f"vo_gauge={n_vo_gauge_accepted}/{n_vo_gauge_probed}, swiglu_gauge={n_swiglu_gauge_accepted}/{n_swiglu_gauge_probed})",
         flush=True,
     )
 
@@ -5350,6 +5742,15 @@ def cmd_e20_surgical_s2(args: argparse.Namespace) -> None:
         "vo_gauge_accepted": n_vo_gauge_accepted,
         "vo_gauge_accepted_layers": sorted(vo_gauge_accepted_layers),
         "vo_gauge_rejected_layers": sorted(vo_gauge_rejected_layers),
+        "enable_swiglu_gauge": enable_swiglu_gauge,
+        "swiglu_cdq_passes": swiglu_cdq_passes,
+        "swiglu_cal_seqs": swiglu_cal_seqs,
+        "swiglu_gauge_layers": sorted(swiglu_gauge_layers),
+        "swiglu_gauge_probed": n_swiglu_gauge_probed,
+        "swiglu_gauge_accepted": n_swiglu_gauge_accepted,
+        "swiglu_gauge_accepted_layers": sorted(swiglu_gauge_accepted_layers),
+        "swiglu_gauge_rejected_layers": sorted(swiglu_gauge_rejected_layers),
+        "monotone_reverted": n_monotone_reverted,
         "cdq_improved": n_cdq_improved,
         "cdq_rejected": n_cdq_rejected,
         "prewrite_expected_bytes": prewrite_expected_bytes,
@@ -5840,7 +6241,14 @@ def main() -> None:
     p_e20.add_argument("--stage2-gguf", required=True)
     p_e20.add_argument(
         "--plan",
-        choices=["a1_minimal", "s2_zeronope", "s2_zeronope_l23", "s2_18swa_allnope_l3q8"],
+        choices=[
+            "a1_minimal",
+            "s2_zeronope",
+            "s2_zeronope_l23",
+            "s2_18swa_allnope_l3q8",
+            "s2_v2_tight_zerodonor",
+            "s2_v2_sota_zerodonor",
+        ],
         default="s2_zeronope",
     )
     p_e20.add_argument("--dst-name", default="")
@@ -5849,6 +6257,12 @@ def main() -> None:
     p_e20.add_argument("--cdq-passes", type=int, default=2)
     p_e20.add_argument("--enable-vo-gauge", action=argparse.BooleanOptionalAction, default=False)
     p_e20.add_argument("--vo-gauge-layers", default="0,1,2,3")
+    p_e20.add_argument("--enable-swiglu-gauge", action=argparse.BooleanOptionalAction, default=False)
+    p_e20.add_argument("--swiglu-gauge-layers", default="all")
+    p_e20.add_argument("--swiglu-cdq-passes", type=int, default=0)
+    p_e20.add_argument("--swiglu-cal-seqs", type=int, default=256)
+    p_e20.add_argument("--swiglu-subblock-ldlq", action=argparse.BooleanOptionalAction, default=True)
+    p_e20.add_argument("--work-s", type=int, default=None)
     p_e20.add_argument("--skip-verify", action="store_true", default=False)
     p_e20.add_argument("--fw-frac", type=float, default=0.55)
     p_e20.add_argument("--cache", default="/results/cache")

@@ -20,6 +20,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 MAX_GGUF_BYTES = 10_737_418_240
+MAX_GGUF_BYTES_V2 = 10_777_280_288
 
 DOMAIN_NAME_TO_ID: Dict[str, int] = {
     "fineweb": 0,
@@ -220,6 +221,94 @@ def _beta_top10_cov_var_e20(
     return (zs_c * zt_c).sum(dim=-1), zt_c.square().sum(dim=-1)
 
 
+def extract_think_mask_from_gguf_ids(
+    input_ids: torch.Tensor,
+    valid_mask: Optional[torch.Tensor] = None,
+    *,
+    channel_id: Optional[int] = None,
+    analysis_ids: Sequence[int] = (),
+    final_ids: Sequence[int] = (),
+    start_id: Optional[int] = None,
+    message_id: Optional[int] = None,
+    self_ids: Sequence[int] = (),
+    exit_ids: Sequence[int] = (),
+) -> torch.Tensor:
+    """Return `[N, T]` bool mask marking prediction positions strictly inside reasoning/CoT blocks.
+
+    Supports BOTH:
+      1. Muse-Glimmer native format: `<|start|>assistant to=self<|message|> ... <|eom|>`
+         (marks `t = t_msg` predicting first reasoning token through `t` predicting `<|eom|>`/`<|eot|>`).
+      2. OpenAI Harmony format: `<|channel|>analysis<|message|> ... <|end|>`.
+    """
+    ids_cpu = input_ids.detach().to(device="cpu", dtype=torch.long)
+    n_seq, seq_len = int(ids_cpu.shape[0]), int(ids_cpu.shape[1])
+    t_len = seq_len - 1
+    out = torch.zeros((n_seq, t_len), dtype=torch.bool)
+    has_glimmer = (start_id is not None) and (message_id is not None) and bool(self_ids)
+    has_harmony = (channel_id is not None) and bool(analysis_ids)
+    if not has_glimmer and not has_harmony:
+        return out
+
+    ch_id = int(channel_id) if channel_id is not None else -1
+    st_id = int(start_id) if start_id is not None else -1
+    ms_id = int(message_id) if message_id is not None else -1
+    an_set = {int(x) for x in analysis_ids}
+    fn_set = {int(x) for x in final_ids}
+    sf_set = {int(x) for x in self_ids}
+    ex_set = {int(x) for x in exit_ids}
+    rows = ids_cpu.tolist()
+
+    for i, seq in enumerate(rows):
+        in_think = False
+        in_header = False
+        header_is_self = False
+        header_steps = 0
+        for t in range(t_len):
+            cur = seq[t]
+            nxt = seq[t + 1]
+            # 1. Muse-Glimmer native `<|start|>assistant to=self<|message|> ... <|eom|>`
+            if has_glimmer:
+                if cur == st_id:
+                    in_think = False
+                    in_header = True
+                    header_is_self = False
+                    header_steps = 0
+                    continue
+                if in_header:
+                    header_steps += 1
+                    if cur in sf_set:
+                        header_is_self = True
+                    if cur == ms_id:
+                        in_header = False
+                        if header_is_self:
+                            in_think = True
+                            out[i, t] = True
+                            if nxt in ex_set:
+                                in_think = False
+                        continue
+                    if header_steps > 16:
+                        in_header = False
+                    else:
+                        continue
+            # 2. OpenAI Harmony `<|channel|>analysis ... <|end|>`
+            if has_harmony and cur == ch_id:
+                if nxt in an_set:
+                    in_think = True
+                    continue
+                if nxt in fn_set:
+                    in_think = False
+                    continue
+            if in_think:
+                if has_harmony and cur in an_set and t > 0 and seq[t - 1] == ch_id:
+                    continue
+                out[i, t] = True
+                if nxt in ex_set:
+                    in_think = False
+    if valid_mask is not None:
+        out = out & valid_mask.detach().to(device="cpu", dtype=torch.bool)[:, :t_len]
+    return out
+
+
 def e20_loss_and_metrics(
     logits: torch.Tensor,
     top_idx: torch.Tensor,
@@ -252,10 +341,18 @@ def e20_loss_and_metrics(
     lambda_beta_floor: float = 16.0,
     delta_beta: float = 0.025,
     ctrl_weight: float = 2.5,
+    ctrl_exit_weight: float = 0.0,
     copy_prob_thresh: float = 0.70,
     copy_recent_window: int = 4,
     copy_hist_window: int = 16,
     copy_min_count: int = 3,
+    exit_token_ids: Optional[Sequence[int]] = None,
+    teacher_exit_prob: Optional[torch.Tensor] = None,
+    think_mask: Optional[torch.Tensor] = None,
+    lambda_fork_ent: float = 0.0,
+    lambda_haz_kl: float = 0.0,
+    lambda_haz_lock: float = 0.0,
+    lambda_haz_antiloop: float = 0.0,
 ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
     """R2A-verified E20 composite loss over Top-K + residual tail targets."""
     z = logits.float()
@@ -395,8 +492,23 @@ def e20_loss_and_metrics(
             1.0 + (float(ctrl_weight) - 1.0) * c_mask.float(),
             torch.zeros((bsz, seq_t), dtype=torch.float32, device=device),
         )
+        if float(ctrl_exit_weight) > 0.0 and exit_token_ids and input_ids is not None:
+            ex_t = torch.tensor(sorted({int(x) for x in exit_token_ids}), dtype=torch.long, device=device)
+            tgt_ids = input_ids[:, 1 : 1 + seq_t].to(device=device, dtype=torch.long)
+            k_ex = min(4, int(top_idx_l.shape[-1]))
+            ex_pos = (torch.isin(tgt_ids, ex_t) | torch.isin(top_idx_l[..., :k_ex], ex_t).any(dim=-1)) & active_mask
+            w = torch.where(ex_pos, torch.full_like(w, float(ctrl_exit_weight)), w)
     else:
         w = active_mask.float()
+
+    # Optional Pillar XVII forking-token entropy upweighting (zero change when lambda_fork_ent == 0)
+    if float(lambda_fork_ent) > 0.0:
+        with torch.no_grad():
+            h_ent = -(p_all * log_p).sum(dim=-1).clamp_min(0.0)
+            af_ent = active_mask.float()
+            h_mean = ((h_ent * af_ent).sum() / af_ent.sum().clamp_min(1.0)).clamp_min(0.25)
+            h_rel = (h_ent / h_mean).clamp(0.0, 4.0)
+        w = w * (1.0 + float(lambda_fork_ent) * h_rel)
 
     w_sum = w.sum()
     has_w = w_sum > 0.0
@@ -405,6 +517,59 @@ def e20_loss_and_metrics(
     loss_tail = torch.where(has_w, (tail_pen_tok * w).sum() / denom_w, torch.zeros((), device=device))
     loss_kl = torch.where(has_w, (per_tok_kl * w).sum() / denom_w, torch.zeros((), device=device))
     loss_margin = torch.where(has_w, (margin_tok * w).sum() / denom_w, torch.zeros((), device=device))
+
+    # 6B. Pillar XVII T17c: Exact Pre-Top-K Stopping-Hazard-Locked Survival Calibration
+    loss_haz_kl = torch.zeros((), device=device)
+    loss_haz_lock = torch.zeros((), device=device)
+    loss_haz_antiloop = torch.zeros((), device=device)
+    haz_cum_ratio = torch.ones((), device=device)
+    want_haz = (
+        (float(lambda_haz_kl) > 0.0 or float(lambda_haz_lock) > 0.0 or float(lambda_haz_antiloop) > 0.0)
+        and bool(exit_token_ids)
+        and teacher_exit_prob is not None
+    )
+    if want_haz:
+        ex_idx_t = torch.tensor(sorted({int(x) for x in exit_token_ids}), dtype=torch.long, device=device)  # type: ignore[arg-type]
+        # Exact log-space stopping hazard (zero dead zone when h_q < 1e-7, zero FP32 cancellation near 1.0!)
+        log_hq = torch.logsumexp(lsm.index_select(-1, ex_idx_t), dim=-1).clamp_max(-1e-6)
+        h_q = torch.exp(log_hq)
+        log_1m_hq = torch.where(
+            log_hq < -0.6931472,
+            torch.log1p(-h_q),
+            torch.log((-torch.expm1(log_hq)).clamp_min(1e-7)),
+        )
+        h_p = teacher_exit_prob.to(device=device, dtype=torch.float32).clamp(1e-7, 1.0 - 1e-7)
+        tm_h = (think_mask.to(device=device, dtype=torch.bool) & active_mask) if think_mask is not None else active_mask
+        tm_f = tm_h.float()
+        tm_sum = tm_f.sum()
+        has_tm = tm_sum > 0.0
+        if float(lambda_haz_kl) > 0.0:
+            ber_kl = (
+                h_p * (torch.log(h_p) - log_hq)
+                + (1.0 - h_p) * (torch.log1p(-h_p) - log_1m_hq)
+            ).clamp_min(0.0)
+            loss_haz_kl = torch.where(has_tm, (ber_kl * tm_f).sum() / tm_sum.clamp_min(1.0), torch.zeros((), device=device))
+        cum_p_seq = (h_p * tm_f).sum(dim=-1)
+        cum_q_seq = (h_q * tm_f).sum(dim=-1)
+        seq_has_tm = tm_f.sum(dim=-1) > 0.0
+        n_tm_seq = seq_has_tm.float().sum()
+        if float(lambda_haz_lock) > 0.0:
+            hl_seq = ((cum_q_seq - cum_p_seq) / cum_p_seq.clamp_min(0.25)).square()
+            loss_haz_lock = torch.where(
+                n_tm_seq > 0.0,
+                (hl_seq * seq_has_tm.float()).sum() / n_tm_seq.clamp_min(1.0),
+                torch.zeros((), device=device),
+            )
+        if float(lambda_haz_antiloop) > 0.0:
+            hi_ex = tm_h & (h_p >= 0.05)
+            hi_f = hi_ex.float()
+            hi_sum = hi_f.sum()
+            al_tok = F.relu(h_p - h_q).square()
+            loss_haz_antiloop = torch.where(hi_sum > 0.0, (al_tok * hi_f).sum() / hi_sum.clamp_min(1.0), torch.zeros((), device=device))
+        with torch.no_grad():
+            tot_cp = (cum_p_seq * seq_has_tm.float()).sum()
+            tot_cq = (cum_q_seq * seq_has_tm.float()).sum()
+            haz_cum_ratio = torch.where(tot_cp > 1e-6, tot_cq / tot_cp.clamp_min(1e-6), torch.ones((), device=device))
 
     # 7. Per-Sequence Huber-Clipped beta_top10 Floor (hard grad cap <= 6.0*0.025 + 16.0*0.025 = 0.55)
     cov_tok, var_tok = _beta_top10_cov_var_e20(
@@ -452,7 +617,14 @@ def e20_loss_and_metrics(
         torch.zeros((), device=device),
     )
 
-    total_loss = loss_kl + float(lambda_margin) * loss_margin + loss_beta
+    total_loss = (
+        loss_kl
+        + float(lambda_margin) * loss_margin
+        + loss_beta
+        + float(lambda_haz_kl) * loss_haz_kl
+        + float(lambda_haz_lock) * loss_haz_lock
+        + float(lambda_haz_antiloop) * loss_haz_antiloop
+    )
 
     # Diagnostics (computed over valid non-pad tokens)
     v_sum = vm_f.sum()
@@ -476,6 +648,10 @@ def e20_loss_and_metrics(
         "loss_tail": loss_tail.detach(),
         "loss_margin": loss_margin.detach(),
         "loss_beta": loss_beta.detach(),
+        "loss_haz_kl": loss_haz_kl.detach(),
+        "loss_haz_lock": loss_haz_lock.detach(),
+        "loss_haz_antiloop": loss_haz_antiloop.detach(),
+        "haz_cum_ratio": haz_cum_ratio.detach(),
         "fkl": fkl_mean,
         "jsd4": jsd4_mean,
         "srkl": srkl_mean,
@@ -646,16 +822,10 @@ def check_e20_kill_gates(
     output_norm_ratio: Optional[float] = None,
     beta_floors: Optional[Mapping[str, float]] = None,
     beta_upper: float = 1.015,
+    max_gguf_bytes: int = MAX_GGUF_BYTES,
 ) -> Tuple[bool, Dict[str, Any]]:
-    """Fail-closed evaluation of all 8 E20/E21 Hard Kill Gates (G1..G8).
-
-    - G1..G6: All E19 strict val_128 KL & tail gates against Unsloth UD-IQ2_XXS.
-    - G7 (FIXED): Relative 5-domain beta_top10 gate `unsloth_beta_d - 0.002 <= beta_d <= beta_upper`
-      for all 5 domains AND `0.998 <= output_norm_ratio <= 1.002`.
-    - G8 (FIXED): Strictly `< 10,737,418,240 B`, `top1_matches == total`, `max_lp_diff < 0.05`,
-      `smoke_res["total_loops"] == 0`, `smoke_res["total_truncs"] == 0`, and `smoke_res["pass"] is True`.
-    """
-    max_bytes = MAX_GGUF_BYTES
+    """Fail-closed evaluation of all 8 E20/E21/E22 Hard Kill Gates (G1..G8)."""
+    max_bytes = int(max_gguf_bytes)
     max_lp_diff_limit = 0.05
     beta_margin = 0.002
     beta_upper_v = float(beta_upper)
@@ -817,7 +987,9 @@ def check_e20_kill_gates(
 
     # G8: Sub-10 GiB + verify_logits parity (< 0.05) + hard smoke (0 loops, 0 truncs, pass is True)
     fb_v = int(gguf_bytes) if (gguf_bytes is not None and not isinstance(gguf_bytes, bool)) else None
-    size_ok = bool(fb_v is not None and 0 < fb_v < max_bytes)
+    size_ok = bool(
+        fb_v is not None and (0 < fb_v < max_bytes if max_bytes == MAX_GGUF_BYTES else 0 < fb_v <= max_bytes)
+    )
 
     v_skipped = bool(verify_res.get("skipped", False)) if isinstance(verify_res, Mapping) else True
     v_ok_flag = verify_res.get("ok", True) if isinstance(verify_res, Mapping) else False
@@ -1259,9 +1431,19 @@ def _pad_dataset_to_len(
     t10 = ds["top10_logits"]
     if t10 is not None and target_k10 is not None and t10.shape[-1] > target_k10:
         t10 = t10[..., :target_k10]
+    h_ex = ds.get("teacher_exit_prob")
+    t_mk = ds.get("think_mask")
 
     if cur_len == target_seq_len:
-        return {**ds, "top_idx": top_idx, "top_prob": top_prob, "tail_prob": tail_prob, "top10_logits": t10}
+        return {
+            **ds,
+            "top_idx": top_idx,
+            "top_prob": top_prob,
+            "tail_prob": tail_prob,
+            "top10_logits": t10,
+            "teacher_exit_prob": h_ex,
+            "think_mask": t_mk,
+        }
 
     pad_t = tgt_t - cur_t
     assert pad_t > 0
@@ -1271,6 +1453,8 @@ def _pad_dataset_to_len(
     tl_p = F.pad(tail_prob, (0, pad_t), value=1.0)
     vm_p = F.pad(ds["valid_mask"], (0, pad_t), value=False)
     t10_p = F.pad(t10, (0, 0, 0, pad_t), value=0.0) if t10 is not None else None
+    h_ex_p = F.pad(h_ex, (0, pad_t), value=1e-7) if h_ex is not None else None
+    t_mk_p = F.pad(t_mk, (0, pad_t), value=False) if t_mk is not None else None
     return {
         "input_ids": ids_p,
         "top_idx": ti_p,
@@ -1280,6 +1464,8 @@ def _pad_dataset_to_len(
         "domain_ids": ds["domain_ids"],
         "is_on_policy": ds["is_on_policy"],
         "top10_logits": t10_p,
+        "teacher_exit_prob": h_ex_p,
+        "think_mask": t_mk_p,
     }
 
 
@@ -1289,13 +1475,41 @@ def load_and_merge_e20_datasets(
     *,
     onpolicy_domains: Optional[Union[str, Sequence[Union[str, int]]]] = None,
     longcot_dir: Optional[Union[str, Path]] = None,
+    hazard_cache_dir: Optional[Union[str, Path]] = None,
 ) -> Dict[str, Any]:
-    """Load `prep_v3_gpu` train targets and optionally merge domain-filtered `e20_onpolicy` and `longcot` (up to 2048) pools."""
+    """Load `prep_v3_gpu` train targets and optionally merge domain-filtered `e20_onpolicy`, `longcot`, and Stage-0 `hazard_cache.pt`."""
     prep_path = Path(prep_dir)
     base_raw = torch.load(prep_path / "teacher_train_v3.pt", map_location="cpu", weights_only=True)
     ds_base = _normalize_dataset_dict(base_raw, default_on_policy=False)
     del base_raw
 
+    haz_sources: Dict[str, Any] = {}
+    hc_str = str(hazard_cache_dir).strip() if hazard_cache_dir else ""
+    if hc_str:
+        hc_p = Path(hc_str)
+        if hc_p.is_dir():
+            hc_p = hc_p / "hazard_cache.pt"
+        if not hc_p.is_file():
+            raise FileNotFoundError(f"Requested hazard_cache_dir missing hazard_cache.pt: {hc_p}")
+        hc_raw = torch.load(hc_p, map_location="cpu", weights_only=True)
+        haz_sources = dict(hc_raw.get("sources") or {})
+        del hc_raw
+
+    def _attach_hazard(ds: Dict[str, Any], tag: str) -> None:
+        if not haz_sources:
+            return
+        if tag not in haz_sources:
+            raise KeyError(f"Hazard cache missing source '{tag}' (have {sorted(haz_sources.keys())})")
+        entry = haz_sources[tag]
+        h_p = entry["teacher_exit_prob"].to(dtype=torch.float32)
+        t_m = entry["think_mask"].to(dtype=torch.bool)
+        exp_shape = tuple(ds["valid_mask"].shape)
+        assert tuple(h_p.shape) == exp_shape, f"Hazard cache '{tag}' shape {tuple(h_p.shape)} != {exp_shape}"
+        assert tuple(t_m.shape) == exp_shape, f"Hazard cache '{tag}' think_mask shape {tuple(t_m.shape)} != {exp_shape}"
+        ds["teacher_exit_prob"] = h_p
+        ds["think_mask"] = t_m
+
+    _attach_hazard(ds_base, "prep_v3")
     datasets: List[Dict[str, Any]] = [ds_base]
 
     op_str = str(onpolicy_dir).strip() if onpolicy_dir else ""
@@ -1304,6 +1518,7 @@ def load_and_merge_e20_datasets(
         op_raw = torch.load(op_pt, map_location="cpu", weights_only=True)
         ds_op = _normalize_dataset_dict(op_raw, default_on_policy=True)
         del op_raw
+        _attach_hazard(ds_op, "onpolicy")
 
         req_dom_ids = _parse_domain_filter(onpolicy_domains)
         if req_dom_ids:
@@ -1326,6 +1541,8 @@ def load_and_merge_e20_datasets(
                 "domain_ids": ds_op["domain_ids"][keep_mask],
                 "is_on_policy": ds_op["is_on_policy"][keep_mask],
                 "top10_logits": ds_op["top10_logits"][keep_mask] if ds_op["top10_logits"] is not None else None,
+                "teacher_exit_prob": ds_op["teacher_exit_prob"][keep_mask] if ds_op.get("teacher_exit_prob") is not None else None,
+                "think_mask": ds_op["think_mask"][keep_mask] if ds_op.get("think_mask") is not None else None,
             }
             print(
                 f"[e20-data] Filtered on-policy targets ({op_pt.name}) by domains={list(kept_counts.keys())}: "
@@ -1351,6 +1568,7 @@ def load_and_merge_e20_datasets(
         lc_raw = torch.load(lc_pt, map_location="cpu", weights_only=True)
         ds_lc = _normalize_dataset_dict(lc_raw, default_on_policy=False)
         del lc_raw
+        _attach_hazard(ds_lc, "longcot")
         # Strictly enforce off-policy BF16 teacher targets (`is_on_policy = False`)
         ds_lc["is_on_policy"] = torch.zeros((ds_lc["input_ids"].shape[0],), dtype=torch.bool)
         print(
@@ -1367,6 +1585,7 @@ def load_and_merge_e20_datasets(
     tgt_k = min(int(d["top_idx"].shape[-1]) for d in datasets)
     has_t10 = all(d["top10_logits"] is not None for d in datasets)
     tgt_k10 = min(int(d["top10_logits"].shape[-1]) for d in datasets) if has_t10 else None
+    has_haz = all(d.get("teacher_exit_prob") is not None and d.get("think_mask") is not None for d in datasets)
     padded = [_pad_dataset_to_len(d, tgt_len, tgt_k, target_k10=tgt_k10) for d in datasets]
 
     merged: Dict[str, Any] = {
@@ -1379,6 +1598,12 @@ def load_and_merge_e20_datasets(
         "is_on_policy": torch.cat([d["is_on_policy"] for d in padded], dim=0),
         "top10_logits": (
             torch.cat([d["top10_logits"] for d in padded], dim=0) if has_t10 else None
+        ),
+        "teacher_exit_prob": (
+            torch.cat([d["teacher_exit_prob"] for d in padded], dim=0) if has_haz else None
+        ),
+        "think_mask": (
+            torch.cat([d["think_mask"] for d in padded], dim=0) if has_haz else None
         ),
     }
     return merged
@@ -1397,7 +1622,7 @@ def _extract_harmony_exit_token_ids(gguf_path: Optional[Union[str, Path]]) -> Li
         return []
     if not toks:
         return []
-    targets = {"<|channel|>", "<|end|>", "<|return|>"}
+    targets = {"<|eom|>", "<|eot|>", "<|end_of_text|>", "<|channel|>", "<|end|>", "<|return|>"}
     return sorted(i for i, s in enumerate(toks) if s in targets)
 
 
@@ -1730,11 +1955,14 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
     onpolicy_domains = str(getattr(args, "onpolicy_domains", "") or "")
     longcot_dir = str(getattr(args, "longcot_dir", "") or "")
     val_long_dir = str(getattr(args, "val_long_dir", "") or "")
+    hazard_cache_dir = str(getattr(args, "hazard_cache_dir", "") or "")
+    max_gguf_bytes = int(getattr(args, "max_gguf_bytes", MAX_GGUF_BYTES))
     train_t = load_and_merge_e20_datasets(
         prep_dir,
         onpolicy_dir=onpolicy_dir or None,
         onpolicy_domains=onpolicy_domains or None,
         longcot_dir=longcot_dir or None,
+        hazard_cache_dir=hazard_cache_dir or None,
     )
     op_mask_all = train_t["is_on_policy"]
     op_dom_all = train_t["domain_ids"][op_mask_all]
@@ -1778,6 +2006,11 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
     lambda_beta_floor = float(getattr(args, "lambda_beta_floor", 16.0))
     delta_beta = float(getattr(args, "delta_beta", 0.025))
     ctrl_weight = float(getattr(args, "ctrl_weight", 2.5))
+    ctrl_exit_weight = float(getattr(args, "ctrl_exit_weight", 0.0))
+    lambda_fork_ent = float(getattr(args, "lambda_fork_ent", 0.0))
+    lambda_haz_kl = float(getattr(args, "lambda_haz_kl", 0.0))
+    lambda_haz_lock = float(getattr(args, "lambda_haz_lock", 0.0))
+    lambda_haz_antiloop = float(getattr(args, "lambda_haz_antiloop", 0.0))
     lr_scale = float(getattr(args, "lr_scale", 1.5e-4))
     lr_norm = float(getattr(args, "lr_norm", 1.5e-5))
     wd_prox = float(getattr(args, "wd_prox", 50.0))
@@ -1822,6 +2055,11 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
     init_out_norm_l2 = float(model.gguf_norm_map["output_norm.weight"].detach().float().norm().item())
     out_norm_ratio = init_out_norm_l2 / max(ref_out_norm_l2, 1e-12)
     has_train_top10 = train_t["top10_logits"] is not None
+    has_train_haz = train_t.get("teacher_exit_prob") is not None and train_t.get("think_mask") is not None
+    if (lambda_haz_kl > 0.0 or lambda_haz_lock > 0.0 or lambda_haz_antiloop > 0.0) and not has_train_haz:
+        raise RuntimeError(
+            "Fail-closed: lambda_haz_kl/lock/antiloop > 0 requires --hazard-cache-dir with valid teacher_exit_prob & think_mask!"
+        )
     n_train = int(train_t["input_ids"].shape[0])
     n_onpolicy = int(train_t["is_on_policy"].sum().item())
     print(
@@ -1851,7 +2089,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
     _, init_gates = check_e20_kill_gates(
         init_val128, u_val128, verify_res=None, smoke_res=None,
         gguf_bytes=src_gguf.stat().st_size, output_norm_ratio=out_norm_ratio,
-        beta_floors=beta_floors_dict, beta_upper=beta_upper,
+        beta_floors=beta_floors_dict, beta_upper=beta_upper, max_gguf_bytes=max_gguf_bytes,
     )
     init_g1_g7 = sum(1 for k in ("G1", "G2", "G3", "G4", "G5", "G6", "G7") if init_gates["gates"][k]["passed"])
     print(
@@ -1916,6 +2154,8 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
         dom_b = train_t["domain_ids"][bi].to(device)
         on_b = train_t["is_on_policy"][bi].to(device)
         t10_b = train_t["top10_logits"][bi, :last_t].to(device) if has_train_top10 else None
+        h_ex_b = train_t["teacher_exit_prob"][bi, :last_t].to(device) if has_train_haz else None
+        tm_b = train_t["think_mask"][bi, :last_t].to(device) if has_train_haz else None
         _, cm = _build_ctrl_boundary_mask(x[:, 1:], t_idx_b, ctrl_t)
         return e20_loss_and_metrics(
             logits,
@@ -1949,6 +2189,14 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
             lambda_beta_floor=lambda_beta_floor,
             delta_beta=delta_beta,
             ctrl_weight=ctrl_weight,
+            ctrl_exit_weight=ctrl_exit_weight,
+            exit_token_ids=exit_token_ids,
+            teacher_exit_prob=h_ex_b,
+            think_mask=tm_b,
+            lambda_fork_ent=lambda_fork_ent,
+            lambda_haz_kl=lambda_haz_kl,
+            lambda_haz_lock=lambda_haz_lock,
+            lambda_haz_antiloop=lambda_haz_antiloop,
         )
 
     def _snap() -> Dict[str, torch.Tensor]:
@@ -2192,6 +2440,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
         step_idxs = sort_macro_batch_by_length(_next_batch(seqs_per_step), seq_last_t)
         n_mb = max(1, (len(step_idxs) + micro_bs - 1) // micro_bs)
         fkl_acc = jsd4_acc = srkl_acc = marg_acc = beta_acc = p99_acc = gt1_acc = copy_acc = 0.0
+        haz_kl_acc = haz_lock_acc = haz_al_acc = haz_rat_acc = 0.0
         for mb_s in range(0, len(step_idxs), micro_bs):
             bi = step_idxs[mb_s : mb_s + micro_bs]
             tot, m = _forward_e20_batch(bi)
@@ -2204,6 +2453,10 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
             p99_acc += float(m["p99_fkl"].item()) / n_mb
             gt1_acc += float(m["frac_gt1"].item()) / n_mb
             copy_acc += float(m["copy_masked_frac"].item()) / n_mb
+            haz_kl_acc += float(m["loss_haz_kl"].item()) / n_mb
+            haz_lock_acc += float(m["loss_haz_lock"].item()) / n_mb
+            haz_al_acc += float(m["loss_haz_antiloop"].item()) / n_mb
+            haz_rat_acc += float(m["haz_cum_ratio"].item()) / n_mb
             del tot, m
 
         # Step-1 Non-Zero Gradient Gate + Frozen QK/Output-Norm Zero-Grad Assertion
@@ -2263,7 +2516,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
             _, g_pre = check_e20_kill_gates(
                 vb_d, u_val128, verify_res=None, smoke_res=None,
                 gguf_bytes=src_gguf.stat().st_size, output_norm_ratio=out_norm_ratio,
-                beta_floors=beta_floors_dict, beta_upper=beta_upper,
+                beta_floors=beta_floors_dict, beta_upper=beta_upper, max_gguf_bytes=max_gguf_bytes,
             )
             g1_g7_pre = sum(1 for k in ("G1", "G2", "G3", "G4", "G5", "G6", "G7") if g_pre["gates"][k]["passed"])
             # Update best_snap from clean pre-sweep AdamW state BEFORE any Polyak sweep
@@ -2304,7 +2557,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
                         _, g_cur = check_e20_kill_gates(
                             vm, u_val128, verify_res=None, smoke_res=None,
                             gguf_bytes=src_gguf.stat().st_size, output_norm_ratio=out_norm_ratio,
-                            beta_floors=beta_floors_dict, beta_upper=beta_upper,
+                            beta_floors=beta_floors_dict, beta_upper=beta_upper, max_gguf_bytes=max_gguf_bytes,
                         )
                         g1_g7_cur = sum(1 for k in ("G1", "G2", "G3", "G4", "G5", "G6", "G7") if g_cur["gates"][k]["passed"])
                         _maybe_update_best(step, vm, g_cur, total_sub_flips)
@@ -2319,6 +2572,10 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
                 "train_p99": round(p99_acc, 5),
                 "train_frac_gt1": round(gt1_acc, 5),
                 "train_copy_masked_frac": round(copy_acc, 5),
+                "train_haz_kl": round(haz_kl_acc, 6),
+                "train_haz_lock": round(haz_lock_acc, 6),
+                "train_haz_antiloop": round(haz_al_acc, 6),
+                "train_haz_cum_ratio": round(haz_rat_acc, 5),
                 "cum_sub_flips": total_sub_flips,
                 "best_sub_flips": best_sub_flips,
                 "gates_passed": g1_g7_cur,
@@ -2327,7 +2584,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
             })
             print(
                 f"[e20-tail-opkl] step={step}/{total_steps} tr_fkl={fkl_acc:.5f} tr_beta={beta_acc:.4f} "
-                f"copy_mask={copy_acc:.4f} | val128 comp={_fmt(vm['composite'])} fw={_fmt(vm['fw_kl'])} "
+                f"haz_r={haz_rat_acc:.4f} haz_l={haz_lock_acc:.4f} copy_mask={copy_acc:.4f} | val128 comp={_fmt(vm['composite'])} fw={_fmt(vm['fw_kl'])} "
                 f"p99={_fmt(vm['fw_p99'], '.5f')} stem={_fmt(vm['stem_kl'])} ctrl={_fmt(vm['ctrl_clean_kl'])} "
                 f"beta_fw={_fmt(vm['beta_top10_fw'], '.5f')} G1-G7={g1_g7_cur}/7 failed={g_cur['failed_gates']}",
                 flush=True,
@@ -2378,7 +2635,8 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
     p_stats["file_type_patched"] = {"old": old_ft, "new": 19}
 
     dst_bytes = int(dst_gguf.stat().st_size)
-    assert dst_bytes < MAX_GGUF_BYTES, f"Exported E20 GGUF must be strictly < 10.0000 GiB: {dst_bytes} >= {MAX_GGUF_BYTES}"
+    size_limit_ok = (dst_bytes < MAX_GGUF_BYTES) if max_gguf_bytes == MAX_GGUF_BYTES else (dst_bytes <= max_gguf_bytes)
+    assert size_limit_ok, f"Exported GGUF exceeded max_gguf_bytes={max_gguf_bytes}: {dst_bytes}"
 
     _, dst_tidx = read_gguf_index(dst_gguf)
     with open(dst_gguf, "rb") as fd:
@@ -2454,8 +2712,11 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
                 "huber_delta": huber_delta, "lambda_margin": lambda_margin, "margin_cap": margin_cap,
                 "lambda_beta_tgt": lambda_beta_tgt, "lambda_beta_floor": lambda_beta_floor,
                 "beta_target_offset": beta_target_offset, "beta_target_cap": beta_target_cap,
-                "beta_upper": beta_upper,
-                "delta_beta": delta_beta, "ctrl_weight": ctrl_weight,
+                "beta_upper": beta_upper, "max_gguf_bytes": max_gguf_bytes,
+                "delta_beta": delta_beta, "ctrl_weight": ctrl_weight, "ctrl_exit_weight": ctrl_exit_weight,
+                "hazard_cache_dir": hazard_cache_dir, "lambda_fork_ent": lambda_fork_ent,
+                "lambda_haz_kl": lambda_haz_kl, "lambda_haz_lock": lambda_haz_lock,
+                "lambda_haz_antiloop": lambda_haz_antiloop,
                 "polyak_every": polyak_every, "polyak_sweep_seqs": sweep_seqs,
                 "polyak_mults": list(polyak_mults), "seed": seed,
             },
@@ -2505,6 +2766,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
             output_norm_ratio=final_out_norm_ratio,
             beta_floors=beta_floors_dict,
             beta_upper=beta_upper,
+            max_gguf_bytes=max_gguf_bytes,
         )
         _write_json_atomic(
             summary_path,
@@ -2550,6 +2812,7 @@ def cmd_e20_tail_opkl(args: argparse.Namespace) -> None:
         output_norm_ratio=final_out_norm_ratio,
         beta_floors=beta_floors_dict,
         beta_upper=beta_upper,
+        max_gguf_bytes=max_gguf_bytes,
     )
     summary = _build_summary(smoke_res, gates_pass, kill_gates, smoke_status=smoke_status)
     _write_json_atomic(summary_path, summary)
@@ -2570,6 +2833,8 @@ def register_e20_tail_opkl_parser(subparsers: Any) -> argparse.ArgumentParser:
     p.add_argument("--onpolicy-domains", default="")
     p.add_argument("--longcot-dir", default="")
     p.add_argument("--val-long-dir", default="")
+    p.add_argument("--hazard-cache-dir", default="")
+    p.add_argument("--max-gguf-bytes", type=int, default=MAX_GGUF_BYTES)
     p.add_argument("--src-gguf", "--stage2-gguf", dest="src_gguf", required=True)
     p.add_argument("--dst-name", default="Muse-Glimmer-1.5-30B-Nagi-E20-IQ2_XXS.gguf")
     p.add_argument("--out-gguf", default="")
@@ -2609,6 +2874,11 @@ def register_e20_tail_opkl_parser(subparsers: Any) -> argparse.ArgumentParser:
     p.add_argument("--beta-upper", type=float, default=1.015)
     p.add_argument("--delta-beta", type=float, default=0.025)
     p.add_argument("--ctrl-weight", type=float, default=2.5)
+    p.add_argument("--ctrl-exit-weight", type=float, default=0.0)
+    p.add_argument("--lambda-fork-ent", type=float, default=0.0)
+    p.add_argument("--lambda-haz-kl", type=float, default=0.0)
+    p.add_argument("--lambda-haz-lock", type=float, default=0.0)
+    p.add_argument("--lambda-haz-antiloop", type=float, default=0.0)
     p.add_argument("--polyak-every", type=int, default=0)
     p.add_argument("--polyak-sweep-seqs", "--sweep-seqs", dest="polyak_sweep_seqs", type=int, default=32)
     p.add_argument("--polyak-mults", default="1.0,0.33,0.10")

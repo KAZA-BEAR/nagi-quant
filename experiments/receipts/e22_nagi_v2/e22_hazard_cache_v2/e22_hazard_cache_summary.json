@@ -1,0 +1,66 @@
+{
+  "stage": "e22_hazard_cache",
+  "bf16_path": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-BF16.gguf",
+  "out_pt": "/results/e22_hazard_cache_v2/hazard_cache.pt",
+  "out_mb": 11.57,
+  "special_ids": {
+    "exit_ids": [
+      200001,
+      200007,
+      200008
+    ],
+    "eom_id": 200007,
+    "eot_id": 200008,
+    "channel_id": null,
+    "message_id": 200023,
+    "start_id": 200022,
+    "analysis_ids": [
+      4372,
+      25276
+    ],
+    "final_ids": [
+      1926,
+      18660
+    ],
+    "self_ids": [
+      1154,
+      2540,
+      19669
+    ]
+  },
+  "stats": {
+    "prep_v3": {
+      "n_seqs": 1536,
+      "seq_len": 1024,
+      "think_tokens": 170249,
+      "think_frac": 0.1083,
+      "h_star_think_mean": 0.002466,
+      "h_star_cum_per_seq": 0.27329
+    },
+    "onpolicy": {
+      "n_seqs": 384,
+      "seq_len": 1024,
+      "think_tokens": 74871,
+      "think_frac": 0.31,
+      "h_star_think_mean": 0.005126,
+      "h_star_cum_per_seq": 0.99943
+    },
+    "longcot": {
+      "n_seqs": 169,
+      "seq_len": 2048,
+      "think_tokens": 131435,
+      "think_frac": 0.4369,
+      "h_star_think_mean": 0.000936,
+      "h_star_cum_per_seq": 0.72785
+    },
+    "val_long": {
+      "n_seqs": 56,
+      "seq_len": 2048,
+      "think_tokens": 41190,
+      "think_frac": 0.3831,
+      "h_star_think_mean": 0.001163,
+      "h_star_cum_per_seq": 0.85515
+    }
+  },
+  "wall_s": 715.04
+}
