@@ -32,6 +32,7 @@ PROJECT_ITEMS = [
     "src/nagi_quant/run_sprint.py",
     "src/nagi_quant/e20_core.py",
     "src/nagi_quant/e20_pipeline.py",
+    "src/nagi_quant/e22_v2.py",
 ]
 
 app = modal.App(APP_NAME)
@@ -1242,8 +1243,8 @@ def sprint_e20_stage2_h200(
     shrinkage_eta: float = 0.28,
     cdq_passes: int = 2,
     fw_frac: float = 0.55,
-    enable_vo_gauge: bool = False,
-    vo_gauge_layers: str = "0,1,2,3",
+    enable_vo_gauge: Optional[bool] = None,
+    vo_gauge_layers: Optional[str] = None,
     work_s: int = 1050,
 ) -> Dict[str, object]:
     eff_ws = min(int(work_s), 1140)
@@ -1260,6 +1261,63 @@ def sprint_e20_stage2_h200(
         f"--cdq-passes {cdq_passes} --fw-frac {fw_frac}{extra_vo} --skip-verify --cache /results/cache"
     )
     return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="H200-4c-48G-e20-stage2", omp_threads=4)
+
+
+@app.function(
+    image=spin_image,
+    gpu="H200",
+    cpu=4.0,
+    memory=49152,
+    volumes={"/results": vol},
+    timeout=2400,
+    startup_timeout=60,
+    retries=0,
+    max_containers=4,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+    single_use_containers=True,
+)
+def sprint_e22_stage2_h200(
+    job: str,
+    bundle_b64: str,
+    prep_dir: str = "e19_prep_v3_gpu",
+    stage2_gguf: str = "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+    dst_name: str = "",
+    plan: str = "s2_v2_sota_zerodonor",
+    n_cal: int = 1024,
+    shrinkage_eta: float = 0.28,
+    cdq_passes: int = 2,
+    fw_frac: float = 0.55,
+    enable_vo_gauge: bool = True,
+    vo_gauge_layers: str = "all",
+    enable_swiglu_gauge: bool = True,
+    swiglu_gauge_layers: str = "all",
+    swiglu_cdq_passes: int = 0,
+    swiglu_cal_seqs: int = 256,
+    work_s: int = 2100,
+) -> Dict[str, object]:
+    eff_ws = min(int(work_s), 2160)
+    extra_dst = f" --dst-name '{dst_name}'" if dst_name.strip() else ""
+    extra_vo = (
+        f" --enable-vo-gauge --vo-gauge-layers '{vo_gauge_layers}'"
+        if enable_vo_gauge
+        else ""
+    )
+    extra_sw = (
+        f" --enable-swiglu-gauge --swiglu-gauge-layers '{swiglu_gauge_layers}' "
+        f"--swiglu-cdq-passes {swiglu_cdq_passes} --swiglu-cal-seqs {swiglu_cal_seqs}"
+        if enable_swiglu_gauge
+        else ""
+    )
+    cmd = (
+        f"python -m nagi_quant.run_apex e20-surgical-s2 --out $OUT "
+        f"--prep-dir '{_results_path(prep_dir)}' --stage2-gguf '{_results_path(stage2_gguf)}' "
+        f"--plan '{plan}'{extra_dst} --n-cal {n_cal} --shrinkage-eta {shrinkage_eta} "
+        f"--cdq-passes {cdq_passes} --fw-frac {fw_frac}{extra_vo}{extra_sw} "
+        f"--work-s {eff_ws} --skip-verify --cache /results/cache"
+    )
+    return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="H200-4c-48G-e22-stage2", omp_threads=4)
 
 
 @app.function(
@@ -1317,7 +1375,14 @@ def sprint_e20_stage3_h200(
     onpolicy_domains: str = "",
     longcot_dir: str = "",
     val_long_dir: str = "",
+    hazard_cache_dir: str = "",
+    max_gguf_bytes: int = 10_737_418_240,
     ctrl_weight: float = 2.5,
+    ctrl_exit_weight: float = 0.0,
+    lambda_fork_ent: float = 0.0,
+    lambda_haz_kl: float = 0.0,
+    lambda_haz_lock: float = 0.0,
+    lambda_haz_antiloop: float = 0.0,
     eval_every: int = 30,
     sweep_seqs: int = 32,
     polyak_every: int = 0,
@@ -1333,13 +1398,15 @@ def sprint_e20_stage3_h200(
     extra_doms = f" --onpolicy-domains '{onpolicy_domains}'" if onpolicy_domains.strip() else ""
     extra_lc = f" --longcot-dir '{_results_path(longcot_dir)}'" if longcot_dir.strip() else ""
     extra_vl = f" --val-long-dir '{_results_path(val_long_dir)}'" if val_long_dir.strip() else ""
+    extra_hc = f" --hazard-cache-dir '{_results_path(hazard_cache_dir)}'" if hazard_cache_dir.strip() else ""
     extra_flags = (" --skip-polyak" if skip_polyak else "") + (" --skip-smoke" if skip_smoke else "")
     cmd = (
         f"python -m nagi_quant.run_sprint e20-tail-opkl --out $OUT "
-        f"--prep-dir '{_results_path(prep_dir)}'{extra_op}{extra_doms}{extra_lc}{extra_vl} "
+        f"--prep-dir '{_results_path(prep_dir)}'{extra_op}{extra_doms}{extra_lc}{extra_vl}{extra_hc} "
         f"--src-gguf '{_results_path(s1a_gguf)}' "
         f"--dst-name '{dst_name}' --cache /results/cache "
         f"--val64-dir '{_results_path(val64_dir)}' --unsloth-gguf '{_results_path(unsloth_gguf)}' "
+        f"--max-gguf-bytes {max_gguf_bytes} "
         f"--steps {steps} --grad-accum {grad_accum} --micro-bs {micro_bs} "
         f"--lr-scale {lr_scale} --lr-norm {lr_norm} --wd-prox {wd_prox} --max-rel-drift {max_rel_drift} "
         f"--grad-clip 1.0 --fkl-off-weight {fkl_off_weight} --jsd4-off-weight {jsd4_off_weight} "
@@ -1350,7 +1417,10 @@ def sprint_e20_stage3_h200(
         f"--lambda-margin {lambda_margin} --margin-cap {margin_cap} "
         f"--lambda-beta-tgt {lambda_beta_tgt} --lambda-beta-floor {lambda_beta_floor} --delta-beta {delta_beta} "
         f"--beta-target-offset {beta_target_offset} --beta-target-cap {beta_target_cap} --beta-upper {beta_upper} "
-        f"--ctrl-weight {ctrl_weight} --eval-every {eval_every} "
+        f"--ctrl-weight {ctrl_weight} --ctrl-exit-weight {ctrl_exit_weight} "
+        f"--lambda-fork-ent {lambda_fork_ent} --lambda-haz-kl {lambda_haz_kl} "
+        f"--lambda-haz-lock {lambda_haz_lock} --lambda-haz-antiloop {lambda_haz_antiloop} "
+        f"--eval-every {eval_every} "
         f"--polyak-every {polyak_every} --polyak-sweep-seqs {eff_polyak_sw} --polyak-mults '{polyak_mults}' "
         f"--work-s {eff_ws}{extra_flags}"
     )
@@ -1433,6 +1503,7 @@ def sprint_e21_ood_gate_h200(
     bf16_dir: str = "",
     skip_val_eval: bool = False,
     beta_upper: float = 0.994,
+    max_gguf_bytes: int = 10_737_418_240,
     parallel: int = 48,
     max_tokens: int = 4096,
     work_s: int = 1050,
@@ -1456,10 +1527,112 @@ def sprint_e21_ood_gate_h200(
     cmd = (
         f"python -m nagi_quant.run_sprint e21-ood-gate "
         f"--gguf '{_results_path(gguf)}' --prep-dir '{_results_path(prep_dir)}' "
-        f"--out-dir $OUT --beta-upper {beta_upper} --parallel {parallel} "
+        f"--out-dir $OUT --beta-upper {beta_upper} --max-gguf-bytes {max_gguf_bytes} --parallel {parallel} "
         f"--max-tokens {max_tokens} --work-s {eff_ws}{extra}"
     )
     return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="H200-4c-48G-e21-ood-gate", omp_threads=4)
+
+
+@app.function(
+    image=spin_image,
+    gpu="A100-80GB",
+    cpu=2.0,
+    memory=32768,
+    volumes={"/results": vol},
+    timeout=960,
+    startup_timeout=60,
+    retries=0,
+    max_containers=2,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+    single_use_containers=True,
+)
+def sprint_e22_hazard_cache_a100(
+    job: str,
+    bundle_b64: str,
+    prep_dir: str = "e19_prep_v3_gpu",
+    onpolicy_dir: str = "e20_onpolicy_prep_v2",
+    longcot_dir: str = "e21_longcot_v3",
+    val_long_dir: str = "e21_longcot_v3",
+    bf16_dir: str = "/results/cache/glimmer_ggufs",
+    work_s: int = 840,
+) -> Dict[str, object]:
+    eff_ws = min(int(work_s), 840)
+    extra_op = f" --onpolicy-dir '{_results_path(onpolicy_dir)}'" if onpolicy_dir.strip() else ""
+    extra_lc = f" --longcot-dir '{_results_path(longcot_dir)}'" if longcot_dir.strip() else ""
+    extra_vl = f" --val-long-dir '{_results_path(val_long_dir)}'" if val_long_dir.strip() else ""
+    cmd = (
+        f"python -m nagi_quant.run_sprint e22-hazard-cache --out $OUT "
+        f"--prep-dir '{_results_path(prep_dir)}'{extra_op}{extra_lc}{extra_vl} "
+        f"--bf16-dir '{_results_path(bf16_dir)}' --cache /results/cache"
+    )
+    return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="A100-80GB-2c-32G-e22-hazard-cache", omp_threads=2)
+
+
+@app.function(
+    image=spin_image,
+    gpu="H200",
+    cpu=4.0,
+    memory=49152,
+    volumes={"/results": vol},
+    timeout=2700,
+    startup_timeout=60,
+    retries=0,
+    max_containers=2,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+    single_use_containers=True,
+)
+def sprint_e22_grpo_scale_h200(
+    job: str,
+    bundle_b64: str,
+    src_gguf: str,
+    prep_dir: str = "e19_prep_v3_gpu",
+    onpolicy_dir: str = "e20_onpolicy_prep_v2",
+    longcot_dir: str = "e21_longcot_v3",
+    val_long_dir: str = "e21_longcot_v3",
+    hazard_cache_dir: str = "",
+    ood_suite: str = "/results/e21_ood_suite_v1/suite.json",
+    unsloth_gguf: str = "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+    dst_name: str = "Muse-Glimmer-1.5-30B-Nagi-v2-3B-IQ2_XXS.gguf",
+    steps: int = 24,
+    group_size: int = 6,
+    n_math_prompts: int = 128,
+    n_code_prompts: int = 64,
+    max_rollout_tokens: int = 2048,
+    beta_kl: float = 0.35,
+    eps_clip: float = 0.12,
+    lr_scale: float = 5e-5,
+    lr_norm: float = 1.5e-5,
+    scale_trust: float = 0.08,
+    norm_trust: float = 0.015,
+    beta_upper: float = 0.994,
+    max_gguf_bytes: int = 10_777_280_288,
+    parallel: int = 64,
+    seed: int = 202622,
+    work_s: int = 2400,
+) -> Dict[str, object]:
+    eff_ws = min(int(work_s), 2460)
+    extra_op = f" --onpolicy-dir '{_results_path(onpolicy_dir)}'" if onpolicy_dir.strip() else ""
+    extra_lc = f" --longcot-dir '{_results_path(longcot_dir)}'" if longcot_dir.strip() else ""
+    extra_vl = f" --val-long-dir '{_results_path(val_long_dir)}'" if val_long_dir.strip() else ""
+    extra_hc = f" --hazard-cache-dir '{_results_path(hazard_cache_dir)}'" if hazard_cache_dir.strip() else ""
+    extra_ood = f" --ood-suite '{_results_path(ood_suite)}'" if ood_suite.strip() else ""
+    cmd = (
+        f"python -m nagi_quant.run_sprint e22-grpo-scale --out $OUT "
+        f"--src-gguf '{_results_path(src_gguf)}' --prep-dir '{_results_path(prep_dir)}'"
+        f"{extra_op}{extra_lc}{extra_vl}{extra_hc}{extra_ood} "
+        f"--unsloth-gguf '{_results_path(unsloth_gguf)}' --dst-name '{dst_name}' "
+        f"--steps {steps} --group-size {group_size} "
+        f"--n-math-prompts {n_math_prompts} --n-code-prompts {n_code_prompts} "
+        f"--max-rollout-tokens {max_rollout_tokens} --beta-kl {beta_kl} --eps-clip {eps_clip} "
+        f"--lr-scale {lr_scale} --lr-norm {lr_norm} --scale-trust {scale_trust} --norm-trust {norm_trust} "
+        f"--beta-upper {beta_upper} --max-gguf-bytes {max_gguf_bytes} --parallel {parallel} "
+        f"--seed {seed} --work-s {eff_ws} --cache /results/cache"
+    )
+    return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="H200-4c-48G-e22-grpo-scale", omp_threads=4)
 
 
 @app.function(
@@ -1604,8 +1777,8 @@ def main(
     shrinkage_eta: float = 0.28,
     cdq_passes: int = 2,
     fw_frac: float = 0.55,
-    enable_vo_gauge: bool = False,
-    vo_gauge_layers: str = "0,1,2,3",
+    enable_vo_gauge: Optional[bool] = None,
+    vo_gauge_layers: Optional[str] = None,
     grad_accum: int = 8,
     micro_bs: int = 2,
     alpha_skew: float = 0.10,
@@ -1662,6 +1835,26 @@ def main(
     reasoning_effort: str = "low",
     ood_suite: str = "",
     skip_val_eval: bool = False,
+    enable_swiglu_gauge: Optional[bool] = None,
+    swiglu_gauge_layers: str = "all",
+    swiglu_cdq_passes: int = 0,
+    swiglu_cal_seqs: int = 256,
+    hazard_cache_dir: str = "",
+    max_gguf_bytes: int = 10_737_418_240,
+    ctrl_exit_weight: float = 0.0,
+    lambda_fork_ent: float = 0.0,
+    lambda_haz_kl: float = 0.0,
+    lambda_haz_lock: float = 0.0,
+    lambda_haz_antiloop: float = 0.0,
+    group_size: int = 6,
+    n_math_prompts: int = 128,
+    n_code_prompts: int = 64,
+    max_rollout_tokens: int = 2048,
+    beta_kl: float = 0.35,
+    eps_clip: float = 0.12,
+    scale_trust: float = 0.08,
+    norm_trust: float = 0.015,
+    seed: int = 202622,
 ) -> None:
     eff_action = (action or mode).strip()
     if not eff_action:
@@ -1939,26 +2132,44 @@ def main(
             plan=plan,
             n_cal=(1024 if cal_seqs is None else cal_seqs),
             shrinkage_eta=shrinkage_eta, cdq_passes=cdq_passes, fw_frac=fw_frac,
-            enable_vo_gauge=enable_vo_gauge, vo_gauge_layers=vo_gauge_layers,
+            enable_vo_gauge=(False if enable_vo_gauge is None else enable_vo_gauge),
+            vo_gauge_layers=("0,1,2,3" if vo_gauge_layers is None else vo_gauge_layers),
             work_s=(1050 if work_s is None else work_s),
         )
-    elif action in ("e20_stage3_h200", "e21_stage3_h200"):
+    elif action == "e22_stage2_h200":
+        eff_prep = (prep_dir or "e19_prep_v3_gpu").strip()
+        res = sprint_e22_stage2_h200.remote(
+            job=job, bundle_b64=b64, prep_dir=eff_prep,
+            stage2_gguf=(src_gguf or default_unsloth_xxs),
+            dst_name=("" if dst_name is None else dst_name),
+            plan=(plan if plan != "s2_zeronope" else "s2_v2_sota_zerodonor"),
+            n_cal=(1024 if cal_seqs is None else cal_seqs),
+            shrinkage_eta=shrinkage_eta, cdq_passes=cdq_passes, fw_frac=fw_frac,
+            enable_vo_gauge=(True if enable_vo_gauge is None else enable_vo_gauge),
+            vo_gauge_layers=("all" if vo_gauge_layers is None else vo_gauge_layers),
+            enable_swiglu_gauge=(True if enable_swiglu_gauge is None else enable_swiglu_gauge),
+            swiglu_gauge_layers=swiglu_gauge_layers,
+            swiglu_cdq_passes=swiglu_cdq_passes, swiglu_cal_seqs=swiglu_cal_seqs,
+            work_s=(2100 if work_s is None else work_s),
+        )
+    elif action in ("e20_stage3_h200", "e21_stage3_h200", "e22_stage3a_h200"):
         eff_prep = prep_dir.strip()
         eff_s1a = (s1a_gguf or src_gguf).strip()
         if not eff_prep:
-            raise ValueError("--prep-dir must be non-empty for action='e20_stage3_h200'")
+            raise ValueError("--prep-dir must be non-empty for stage3")
         if not eff_s1a:
-            raise ValueError("--s1a-gguf (or --src-gguf) must be non-empty for action='e20_stage3_h200'")
+            raise ValueError("--s1a-gguf (or --src-gguf) must be non-empty for stage3")
+        eff_max_b = 10_777_280_288 if (action == "e22_stage3a_h200" and max_gguf_bytes == 10_737_418_240) else max_gguf_bytes
         res = sprint_e20_stage3_h200.remote(
             job=job, bundle_b64=b64, prep_dir=eff_prep, s1a_gguf=eff_s1a,
             onpolicy_dir=onpolicy_dir,
             unsloth_gguf=(default_unsloth_xxs if unsloth_gguf is None else unsloth_gguf),
-            dst_name=(dst_name or "Muse-Glimmer-1.5-30B-Nagi-E20-IQ2_XXS.gguf"),
+            dst_name=(dst_name or ("Muse-Glimmer-1.5-30B-Nagi-v2-3A-IQ2_XXS.gguf" if action == "e22_stage3a_h200" else "Muse-Glimmer-1.5-30B-Nagi-E20-IQ2_XXS.gguf")),
             val64_dir=val64_dir,
-            steps=(120 if steps is None else steps),
+            steps=((96 if action == "e22_stage3a_h200" else 120) if steps is None else steps),
             grad_accum=grad_accum, micro_bs=micro_bs,
             lr_scale=(1.5e-4 if lr_scale is None else lr_scale),
-            lr_norm=(1.5e-5 if lr_norm is None else lr_norm),
+            lr_norm=((6.0e-5 if action == "e22_stage3a_h200" else 1.5e-5) if lr_norm is None else lr_norm),
             wd_prox=wd_prox, max_rel_drift=max_rel_drift,
             fkl_off_weight=fkl_off_weight, jsd4_off_weight=jsd4_off_weight,
             fkl_on_weight=fkl_on_weight, srkl_on_weight=srkl_on_weight,
@@ -1971,16 +2182,57 @@ def main(
             lambda_beta_tgt=lambda_beta_tgt, lambda_beta_floor=lambda_beta_floor,
             delta_beta=delta_beta,
             beta_target_offset=beta_target_offset, beta_target_cap=beta_target_cap,
-            beta_upper=((0.994 if action == "e21_stage3_h200" else 1.015) if beta_upper is None else beta_upper),
+            beta_upper=((0.994 if action in ("e21_stage3_h200", "e22_stage3a_h200") else 1.015) if beta_upper is None else beta_upper),
             onpolicy_domains=onpolicy_domains,
             longcot_dir=longcot_dir, val_long_dir=val_long_dir,
-            ctrl_weight=ctrl_weight,
-            eval_every=(30 if eval_every is None else eval_every),
+            hazard_cache_dir=hazard_cache_dir, max_gguf_bytes=eff_max_b,
+            ctrl_weight=ctrl_weight, ctrl_exit_weight=ctrl_exit_weight,
+            lambda_fork_ent=lambda_fork_ent, lambda_haz_kl=lambda_haz_kl,
+            lambda_haz_lock=lambda_haz_lock, lambda_haz_antiloop=lambda_haz_antiloop,
+            eval_every=((24 if action == "e22_stage3a_h200" else 30) if eval_every is None else eval_every),
             sweep_seqs=sweep_seqs,
             polyak_every=polyak_every, polyak_sweep_seqs=polyak_sweep_seqs,
             polyak_mults=polyak_mults,
             skip_polyak=skip_polyak, skip_smoke=skip_smoke,
             work_s=(2850 if work_s is None else work_s),
+        )
+    elif action == "e22_hazard_cache_a100":
+        res = sprint_e22_hazard_cache_a100.remote(
+            job=job, bundle_b64=b64,
+            prep_dir=(prep_dir or "e19_prep_v3_gpu"),
+            onpolicy_dir=(onpolicy_dir or "e20_onpolicy_prep_v2"),
+            longcot_dir=(longcot_dir or "e21_longcot_v3"),
+            val_long_dir=(val_long_dir or "e21_longcot_v3"),
+            bf16_dir=(bf16_dir or "/results/cache/glimmer_ggufs"),
+            work_s=(840 if work_s is None else work_s),
+        )
+    elif action == "e22_grpo_scale_h200":
+        eff_src = (src_gguf or s1a_gguf or gguf).strip()
+        if not eff_src:
+            raise ValueError("--src-gguf must be non-empty for action='e22_grpo_scale_h200'")
+        res = sprint_e22_grpo_scale_h200.remote(
+            job=job, bundle_b64=b64, src_gguf=eff_src,
+            prep_dir=(prep_dir or "e19_prep_v3_gpu"),
+            onpolicy_dir=(onpolicy_dir or "e20_onpolicy_prep_v2"),
+            longcot_dir=(longcot_dir or "e21_longcot_v3"),
+            val_long_dir=(val_long_dir or "e21_longcot_v3"),
+            hazard_cache_dir=hazard_cache_dir,
+            ood_suite=(ood_suite or "/results/e21_ood_suite_v1/suite.json"),
+            unsloth_gguf=(default_unsloth_xxs if unsloth_gguf is None else unsloth_gguf),
+            dst_name=(dst_name or "Muse-Glimmer-1.5-30B-Nagi-v2-3B-IQ2_XXS.gguf"),
+            steps=(24 if steps is None else steps),
+            group_size=group_size,
+            n_math_prompts=n_math_prompts, n_code_prompts=n_code_prompts,
+            max_rollout_tokens=max_rollout_tokens,
+            beta_kl=beta_kl, eps_clip=eps_clip,
+            lr_scale=(5e-5 if lr_scale is None else lr_scale),
+            lr_norm=(1.5e-5 if lr_norm is None else lr_norm),
+            scale_trust=scale_trust, norm_trust=norm_trust,
+            beta_upper=(0.994 if beta_upper is None else beta_upper),
+            max_gguf_bytes=(10_777_280_288 if max_gguf_bytes == 10_737_418_240 else max_gguf_bytes),
+            parallel=(64 if parallel is None else parallel),
+            seed=seed,
+            work_s=(2400 if work_s is None else work_s),
         )
     elif action in ("e21_longcot_prep", "e21_longcot_prep_h200"):
         eff_gguf = (gguf or student_gguf or src_gguf).strip()
@@ -2015,6 +2267,7 @@ def main(
             bf16_dir=bf16_dir,
             skip_val_eval=skip_val_eval,
             beta_upper=(0.994 if beta_upper is None else beta_upper),
+            max_gguf_bytes=max_gguf_bytes,
             parallel=(48 if parallel is None else parallel),
             max_tokens=(4096 if max_tokens is None else max_tokens),
             work_s=(1050 if work_s is None else work_s),
