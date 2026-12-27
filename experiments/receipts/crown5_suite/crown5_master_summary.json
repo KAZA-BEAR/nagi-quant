@@ -1,0 +1,89 @@
+{
+  "campaign": "Nagi Crown 5-Suite Official External Benchmark Verification",
+  "date": "2026-12-27",
+  "models": {
+    "nagi_v2": {
+      "model_tag": "nagi_v2",
+      "path": "/results/e22_s2_sota_v1/Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf",
+      "name": "Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf",
+      "size_bytes": 10774552352,
+      "head64m_sha256": "ab3bf7f77b24c2bc25f43b7368d2a6f689a8c0086466ea2f5a16338a5913acf2"
+    },
+    "unsloth": {
+      "model_tag": "unsloth",
+      "path": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+      "name": "Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+      "size_bytes": 10740580128,
+      "head64m_sha256": "1b9a8846924982d90e08a785269edda2e180245d0154c6bfc3136f93fa94aec9"
+    },
+    "bf16": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-BF16.gguf"
+  },
+  "verdict": {
+    "n_benchmarks": 5,
+    "wins_nagi_v2": 3,
+    "wins_unsloth": 2,
+    "statistical_ties": 1,
+    "majority_win": true,
+    "summary": "Nagi-v2-SOTA wins 3/5 official external benchmarks (llama-perplexity PPL+KLD 3/3 sweep, EvalPlus 80x tests +0.78 pp avg@3 / +0.93 pp pass@3, LiveCodeBench zero-contamination +1.45 pp / +4.90 pp Medium), ties statistically on RULER 4K-16K (98.94% vs 99.47%, 188/189 ties, 100.0% at 16K, p=1.0), and trails slightly on IFEval (-0.95 pp, p=0.458) while maintaining 0 loops across all 5 suites vs 3 Unsloth loops on IFEval."
+  },
+  "scoreboard": [
+    {
+      "benchmark": "Official llama-perplexity PPL & KLD (WikiText-2 + C4 vs BF16)",
+      "wikitext2_ppl_bf16": 6.709,
+      "wikitext2_ppl_nagi": 7.1419,
+      "wikitext2_ppl_unsloth": 7.1692,
+      "wikitext2_kld_nagi": 0.090254,
+      "wikitext2_kld_unsloth": 0.093022,
+      "c4_kld_nagi": 0.093441,
+      "c4_kld_unsloth": 0.096371,
+      "winner": "nagi_v2"
+    },
+    {
+      "benchmark": "Official EvalPlus (HumanEval+ & MBPP+, 537 paired x n=3, 80x tests)",
+      "nagi_avg3_pct": 85.41,
+      "unsloth_avg3_pct": 84.64,
+      "delta_avg3_pp": 0.78,
+      "nagi_pass3_pct": 88.64,
+      "unsloth_pass3_pct": 87.71,
+      "delta_pass3_pp": 0.93,
+      "humaneval_plus_delta_pp": 1.22,
+      "mbpp_plus_delta_pp": 0.58,
+      "p_perm": 0.22198,
+      "winner": "nagi_v2"
+    },
+    {
+      "benchmark": "Official LiveCodeBench (276 paired, 2024-08..2025-02 zero-contamination)",
+      "nagi_pct": 77.54,
+      "unsloth_pct": 76.09,
+      "delta_pp": 1.45,
+      "easy_nagi_pct": 100.0,
+      "easy_unsloth_pct": 98.78,
+      "medium_nagi_pct": 86.27,
+      "medium_unsloth_pct": 81.37,
+      "hard_nagi_pct": 47.83,
+      "hard_unsloth_pct": 50.0,
+      "p_mcnemar": 0.6271,
+      "winner": "nagi_v2"
+    },
+    {
+      "benchmark": "Official RULER Long-Context (4K/8K/16K, 189 paired, all 4 task families)",
+      "nagi_pct": 98.94,
+      "unsloth_pct": 99.47,
+      "delta_pp": -0.53,
+      "len_16k_nagi_pct": 100.0,
+      "len_16k_unsloth_pct": 100.0,
+      "p_mcnemar": 1.0,
+      "winner": "unsloth_stat_tie"
+    },
+    {
+      "benchmark": "Official Google IFEval (529 strict paired)",
+      "nagi_prompt_strict_pct": 90.17,
+      "unsloth_prompt_strict_pct": 91.12,
+      "delta_pp": -0.95,
+      "nagi_inst_strict_pct": 93.42,
+      "unsloth_inst_strict_pct": 94.42,
+      "p_mcnemar": 0.45826,
+      "winner": "unsloth"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "created_at": "2026-12-27T10:23:58Z",
+  "elapsed_s": 719.01,
+  "seed": 202627,
+  "tokenizer_repo": "meta-models/Muse-Glimmer-1.5-30B",
+  "counts": {
+    "evalplus": 542,
+    "evalplus_humaneval": 164,
+    "evalplus_mbpp": 378,
+    "ifeval": 541,
+    "livecodebench": 335,
+    "ruler": 1664
+  },
+  "ruler_token_stats": {
+    "4096": {
+      "count": 416,
+      "min_tok": 3533,
+      "p50_tok": 3758,
+      "max_tok": 3776
+    },
+    "8192": {
+      "count": 416,
+      "min_tok": 7590,
+      "p50_tok": 7851,
+      "max_tok": 7872
+    },
+    "16384": {
+      "count": 416,
+      "min_tok": 15640,
+      "p50_tok": 16042,
+      "max_tok": 16064
+    },
+    "32768": {
+      "count": 416,
+      "min_tok": 32058,
+      "p50_tok": 32426,
+      "max_tok": 32448
+    }
+  },
+  "sha256": {
+    "wikitext2_test.txt": "aca2f46735043bcfd0a44eca981d04627b9cdf74c4c9a04bf0856d04066f58fc",
+    "c4_val.txt": "8a0740885ebcad94604499015052d684e0d83950575d9948c7c9529e84a8751b",
+    "evalplus.jsonl": "1e3a512f4bb65afb5e2c2c24f5fda55a7ecf7921b7122b83542a08a4fa7f5513",
+    "ifeval.jsonl": "31420daa9b1a0bcde9bdf1abc9841204cb1630bcad69bb85915c78951801ad48",
+    "livecodebench.jsonl": "710bdab93d66ccdf28b17a5aefa2d664ef78aa343618186e6ea6d976f21dbbe6",
+    "ruler.jsonl": "6a67632dc26478c060e5e67e8f6a29428da39a6c6ef617186c0814872bb38275"
+  }
+}

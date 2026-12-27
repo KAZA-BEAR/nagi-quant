@@ -199,8 +199,9 @@ def _build_html(data: dict) -> str:
             for p in tail_pills
         ) + "</div>"
 
-    # Panel B (Right): Paired Gold n=3 accuracy (80% .. 100% scale)
-    lo, hi = 80.0, 100.0
+    # Panel B (Right): Paired accuracy (configurable lo..100% scale, default 80..100%)
+    lo, hi = float(data.get("ds_min", 80.0)), 100.0
+    tick_vals = data.get("ds_ticks") or ([70, 75, 80, 85, 90, 95, 100] if lo <= 70.0 else [80, 85, 90, 95, 100])
     bar_max_w = 258.0
 
     def _w_ds(val: float) -> float:
@@ -208,7 +209,7 @@ def _build_html(data: dict) -> str:
 
     ds_grid = "".join(
         f'<line x1="{_w_ds(t):.1f}" y1="0" x2="{_w_ds(t):.1f}" y2="40" stroke="#E2E8F0" stroke-width="1"/>'
-        for t in (85, 90, 95, 100)
+        for t in tick_vals if t > lo
     )
     ds_html = []
     for r in rows:
@@ -246,7 +247,7 @@ def _build_html(data: dict) -> str:
         )
 
     ds_ticks = "".join(
-        f'<span style="left:{_w_ds(t):.1f}px">{t}%</span>' for t in (80, 85, 90, 95, 100)
+        f'<span style="left:{_w_ds(t):.1f}px">{t}%</span>' for t in tick_vals
     )
     ds_note_html = f'<div class="ds-note">{ds_note}</div>' if ds_note else ""
 

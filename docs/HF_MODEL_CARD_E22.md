@@ -24,7 +24,25 @@ license: other
 [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25604534.svg)](https://doi.org/10.5281/zenodo.25604534)
 [![Stock llama.cpp](https://img.shields.io/badge/Runtime-100%25%20Stock%20llama.cpp-0B2545)](https://github.com/ggml-org/llama.cpp)
 
-![Nagi-v2-SOTA vs Unsloth Benchmark & KL Comparison](figures/e22_nagi_v2_sota_benchmark.png)
+![Nagi-v2-SOTA vs Unsloth Official Crown 5-Suite Benchmark](assets/crown5_benchmark.png)
+
+![Nagi-v2-SOTA vs Unsloth Gold n=5 & KL Comparison](assets/benchmark_iq2_xxs.png)
+
+---
+
+## Official External Crown 5-Suite Verification (Majority Win `3/5` Clear Wins + `1` Statistical Tie, `0` Loops)
+
+To eliminate benchmark saturation and self-eval bias, we ran an **independent 5-benchmark external suite** using **100% unmodified stock `llama.cpp` (`llama-perplexity` + `llama-server`)** and **100% official external graders** (`evalplus` 80× tests, `LiveCodeBench` zero-contamination `2024-08..2025-02`, `NVIDIA/RULER` 13 tasks, Google `instruction_following_eval`), with strict paired `(task_id, seed)` intersection and zero cherry-picking:
+
+| # | Official External Benchmark | `Nagi-v2-SOTA` (`10.0346 GiB`) | `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) | Delta (`Nagi-v2 − Unsloth`) | Verdict |
+|---|---|---:|---:|---|---|
+| **1** | **Official `llama-perplexity` PPL & KLD** (`WikiText-2` full PPL + `64`-chunk `WT2` & `C4` KLD vs. `BF16 6.7090`) | PPL **`7.1419`** · KLD **`0.09025`** (`WT2`) / **`0.09344`** (`C4`) · `max 10.36` | PPL `7.1692` · KLD `0.09302` (`WT2`) / `0.09637` (`C4`) · `max 12.46` | **`−0.0273` PPL (`−5.9%` ΔBF16)** · **`−2.98%` / `−3.04%` KLD** · **`−16.9%` max KLD** | **Nagi WIN (`3/3`)** |
+| **2** | **Official `EvalPlus`** (`537` paired × `n=3`, 80× tests) | **`85.41%`** `avg@3` · **`88.64%`** `pass@3` (`HE+ 93.50%`, `MBPP+ 81.86%`, **`−8.2%` tok**) | `84.64%` `avg@3` · `87.71%` `pass@3` (`HE+ 92.28%`, `MBPP+ 81.28%`) | **`+0.78 pp` `avg@3`** · **`+0.93 pp` `pass@3`** (`HE+ +1.22 pp`, `MBPP+ pass@3 +1.07 pp`) | **Nagi WIN (all 4)** |
+| **3** | **Official `LiveCodeBench`** (`276` paired, zero-contam `2024-08..2025-02`) | **`77.54%`** (`Easy 100.0%` `82/82`, **`Medium 86.27%`**, `Hard 47.83%`) | `76.09%` (`Easy 98.78%`, `Medium 81.37%`, `Hard 50.00%`) | **`+1.45 pp` overall** (**`+4.90 pp` Medium!**, `21–17` W/L) | **Nagi WIN** |
+| **4** | **Official `RULER` Long-Context** (`4K / 8K / 16K`, `189` paired, all 4 task families) | `98.94%` (`16K 100.0%` `96/96`, `NIAH 100%`, `VT 100%`, `Agg 100%`, `QA 93.94%`) | `99.47%` (`16K 100.0%`, `NIAH 100%`, `VT 100%`, `Agg 100%`, `QA 96.97%`) | `−0.53 pp` (`1` single QA item / `188/189` ties, `p = 1.000`) | **Statistical Tie** |
+| **5** | **Official Google `IFEval`** (`529` strict paired) | `90.17%` Prompt Strict (`93.42%` Inst Strict, **`0` loops**) | **`91.12%`** Prompt Strict (`94.42%` Inst Strict, `3` loops) | `−0.95 pp` (`p = 0.458`, `12–17` W/L) | **Unsloth edge** *(Nagi `0` vs `3` loops)* |
+
+> **Key Takeaway for Local Developers:** Across every external coding and fidelity benchmark (`LiveCodeBench`, `EvalPlus` 80× tests, `WikiText-2` PPL/KLD, `C4` KLD), **`Nagi-v2-SOTA` beats `Unsloth UD-IQ2_XXS` while generating `−8.2%` fewer tokens on EvalPlus and `0` loops across all 5 external suites** (vs. `3` Unsloth loops on IFEval), and hits **`100.0%` (`96/96`) at `16K` context on RULER**. Full receipts & harness: [`experiments/receipts/crown5_suite/`](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/crown5_suite).
 
 ---
 

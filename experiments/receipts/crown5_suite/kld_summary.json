@@ -1,0 +1,80 @@
+{
+  "canary": false,
+  "chunks_kld": 64,
+  "models": {
+    "nagi_v2": {
+      "model_tag": "nagi_v2",
+      "path": "/results/e22_s2_sota_v1/Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf",
+      "name": "Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf",
+      "size_bytes": 10774552352,
+      "head64m_sha256": "ab3bf7f77b24c2bc25f43b7368d2a6f689a8c0086466ea2f5a16338a5913acf2"
+    },
+    "unsloth": {
+      "model_tag": "unsloth",
+      "path": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+      "name": "Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+      "size_bytes": 10740580128,
+      "head64m_sha256": "1b9a8846924982d90e08a785269edda2e180245d0154c6bfc3136f93fa94aec9"
+    },
+    "bf16": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-BF16.gguf"
+  },
+  "ppl_full_wikitext2": {
+    "bf16": {
+      "ppl": 6.709,
+      "ppl_err": 0.04554
+    },
+    "nagi_v2": {
+      "ppl": 7.1419,
+      "ppl_err": 0.04869
+    },
+    "unsloth": {
+      "ppl": 7.1692,
+      "ppl_err": 0.0489
+    }
+  },
+  "kld": {
+    "wikitext2": {
+      "bf16_base_bytes": 6595108372,
+      "nagi_v2": {
+        "mean_kld": 0.090254,
+        "mean_kld_err": 0.001685,
+        "max_kld": 6.283603,
+        "p99_kld": 0.943051,
+        "same_top1_pct": 88.18,
+        "same_top1_err": 0.253,
+        "rms_dp_pct": 8.777
+      },
+      "unsloth": {
+        "mean_kld": 0.093022,
+        "mean_kld_err": 0.001597,
+        "max_kld": 5.347124,
+        "p99_kld": 0.935548,
+        "same_top1_pct": 88.425,
+        "same_top1_err": 0.25,
+        "rms_dp_pct": 8.904
+      }
+    },
+    "c4": {
+      "bf16_base_bytes": 6595108372,
+      "nagi_v2": {
+        "mean_kld": 0.093441,
+        "mean_kld_err": 0.002794,
+        "max_kld": 10.359126,
+        "p99_kld": 1.123902,
+        "same_top1_pct": 87.273,
+        "same_top1_err": 0.261,
+        "rms_dp_pct": 9.039
+      },
+      "unsloth": {
+        "mean_kld": 0.096371,
+        "mean_kld_err": 0.002772,
+        "max_kld": 12.463084,
+        "p99_kld": 1.051386,
+        "same_top1_pct": 86.814,
+        "same_top1_err": 0.265,
+        "rms_dp_pct": 8.983
+      }
+    }
+  },
+  "elapsed_s": 526.64
+}

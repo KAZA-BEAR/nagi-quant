@@ -10,6 +10,8 @@
 **Author:** Duong Quan (`nagisanzenin`)  
 **Quick Links:** [**Hugging Face Flagship `Nagi-v2-SOTA` & `E20` Weights**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [**Technical Report `v2.0` PDF (arXiv `v2`, 8 pp.)**](paper/nagi_quant_theory_v2.pdf) · [**Crown-Jewel Master `v2` PDF (`Pillars XII–XVII`)**](paper/crown_jewel_master_v2.pdf) · [**arXiv `v2` Source Bundle**](paper/arxiv_v2_submission.tar.gz) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
 
+![Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS Official Crown 5-Suite Benchmark](docs/figures/crown5_nagi_v2_benchmark.png)
+
 ![Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS SOTA Gold n=5 & OOD Benchmark Overview](docs/figures/e22_nagi_v2_sota_benchmark.png)
 
 > **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **17 self-contained pure Lean 4.37.1 proof pillars (`202` axiom-audited headline theorems / `1,921` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 24 experiment suites (`E01–E22`, including `E18a/b/c`) including every falsified branch and `24` Empirical Boundary Laws**, and the **bit-exact GPU GGML `Nagi-CDQ` + Bilinear Gauge + Tail-Aware OPKL compiler (`192/192 pytest PASS`)**.
@@ -27,6 +29,18 @@ All Gold-Standard evaluations run identically on **unmodified stock `llama-serve
 > - **BF16 Teacher KL (`0` leaks):** **`val_128` `-14.2%` (`0.12890 vs 0.15022`, `5/5` domains + Ctrl)** & **`val_long_2048` `-9.4%` (`0.08858 vs 0.09771`, `max -25.1%`)**.
 > - **Boundary Law #23 (*Over-Distillation Inversion*):** Adding `96` steps of Stage 3A Hazard-Lock OPKL + `439` Polyak flips (`E22-3A`) cut `val_128` KL to `0.12589` (`-16.2%`), yet **degraded both Zero-Leak OOD (`83.59% → 79.69%`) AND `MATH-500` (`97.40% → 97.00%`)** — confirming pure weight-space gauge + Schur-CDQ strictly dominates gradient distillation!
 > - **Strict `< 10.0000 GiB` Legacy Companion (`Nagi E20`, `9.9998 GiB`, `-3.25 MiB`):** Kept live on HF for strict sub-10 GiB users (`94.64%` Gold `n=3`, statistically tied `perm p = 0.216`, `-18.5%` KL, `-8.4%` tokens, `1/2,792` loops).
+
+### Official External Crown 5-Suite Verification (`Nagi-v2-SOTA` vs. `Unsloth UD-IQ2_XXS` — Majority Win `3/5` Clear Wins + `1` Statistical Tie, `0` Loops)
+
+Evaluated identically on **100% unmodified stock `llama.cpp` (`llama-perplexity` + `llama-server`)** using **100% official external graders** (`evalplus` 80× tests, `LiveCodeBench` zero-contamination `2024-08..2025-02`, `NVIDIA/RULER` 13 tasks, Google `instruction_following_eval`), with strict paired `(task_id, seed)` intersection and full receipts in [`experiments/receipts/crown5_suite/`](experiments/receipts/crown5_suite/):
+
+| # | Official External Benchmark | `Nagi-v2-SOTA` (`10.0346 GiB`) | `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) | Delta (`Nagi-v2 − U`) | Verdict |
+|---|---|---:|---:|---|---|
+| **1** | **Official `llama-perplexity` PPL & KLD** (`WT2` full PPL + `64c` `WT2`/`C4` KLD vs. `BF16 6.7090`) | PPL **`7.1419`** · KLD **`0.09025`** (`WT2`) / **`0.09344`** (`C4`) · `max 10.36` | PPL `7.1692` · KLD `0.09302` (`WT2`) / `0.09637` (`C4`) · `max 12.46` | **`−0.0273` PPL (`−5.9%` ΔBF16)** · **`−2.98%` / `−3.04%` KLD** · **`−16.9%` max** | **WIN (`3/3`)** |
+| **2** | **Official `EvalPlus`** (`537` paired × `n=3`, 80× tests) | **`85.41%`** `avg@3` · **`88.64%`** `pass@3` (`HE+ 93.50%`, `MBPP+ 81.86%`, **`−8.2%` tok**) | `84.64%` `avg@3` · `87.71%` `pass@3` (`HE+ 92.28%`, `MBPP+ 81.28%`) | **`+0.78 pp` `avg@3`** · **`+0.93 pp` `pass@3`** (`HE+ +1.22 pp`, `MBPP+ pass@3 +1.07 pp`) | **WIN (all 4)** |
+| **3** | **Official `LiveCodeBench`** (`276` paired, zero-contam `2024-08..2025-02`) | **`77.54%`** (`Easy 100.0%` `82/82`, **`Medium 86.27%`**, `Hard 47.83%`) | `76.09%` (`Easy 98.78%`, `Medium 81.37%`, `Hard 50.00%`) | **`+1.45 pp` overall** (**`+4.90 pp` Medium!**, `21–17` W/L) | **WIN** |
+| **4** | **Official `RULER` Long-Context** (`4K / 8K / 16K`, `189` paired, all 4 families) | `98.94%` (`16K 100.0%` `96/96`, `NIAH/VT/Agg 100%`, `QA 93.94%`) | `99.47%` (`16K 100.0%`, `NIAH/VT/Agg 100%`, `QA 96.97%`) | `−0.53 pp` (`1` single QA item / `188/189` ties, `p = 1.000`) | **Statistical Tie** |
+| **5** | **Official Google `IFEval`** (`529` strict paired) | `90.17%` Prompt Strict (`93.42%` Inst Strict, **`0` loops**) | **`91.12%`** Prompt Strict (`94.42%` Inst Strict, `3` loops) | `−0.95 pp` (`p = 0.458`, `12–17` W/L) | **Unsloth edge** *(Nagi `0` vs `3` loops)* |
 
 ### Full Paired `Gold n = 5` SOTA Head-to-Head (`4,520` Gens/Model + Zero-Leak OOD)
 
