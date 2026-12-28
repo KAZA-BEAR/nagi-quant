@@ -48,13 +48,21 @@ gpu_image = (
     )
 )
 
-# Cheap CPU-only image extending cached gpu_image with official EvalPlus + Google IFEval graders
+# Cheap CPU-only image extending cached gpu_image with official EvalPlus + Google IFEval graders + numba
 cpu_image = (
     gpu_image
-    .pip_install("evalplus>=0.3.1", "nltk>=3.8", "langdetect>=1.0.9", "immutabledict>=4.2", "absl-py>=2.1", "scipy>=1.13")
+    .pip_install(
+        "evalplus>=0.3.1",
+        "nltk>=3.8",
+        "langdetect>=1.0.9",
+        "immutabledict>=4.2",
+        "absl-py>=2.1",
+        "scipy>=1.13",
+        "numba>=0.60",
+    )
     .run_commands(
         "python3 -c \"import nltk; nltk.download('punkt'); nltk.download('punkt_tab')\"",
-        "mkdir -p /opt/ifeval && "
+        "mkdir -p /opt/ifeval /tmp/numba_cache && "
         "curl -fsSL https://raw.githubusercontent.com/google-research/google-research/master/instruction_following_eval/instructions_util.py -o /opt/ifeval/instructions_util.py && "
         "curl -fsSL https://raw.githubusercontent.com/google-research/google-research/master/instruction_following_eval/instructions.py -o /opt/ifeval/instructions.py && "
         "curl -fsSL https://raw.githubusercontent.com/google-research/google-research/master/instruction_following_eval/instructions_registry.py -o /opt/ifeval/instructions_registry.py && "
@@ -232,7 +240,7 @@ def crown5_gen_1200_h200(
     cmd = (
         f"python3 -m nagi_quant.crown5_eval gen --prep-dir /results/{prep_dir} --out $OUT "
         f"--gguf {gpath!r} --model-tag {model_tag} --suites {suites!r} "
-        f"--parallel {int(parallel)} --work-s {eff_work - 70} --ifeval-n {int(ifeval_n)} --lcb-n {int(lcb_n)} "
+        f"--parallel {int(parallel)} --work-s {eff_work - 70} --ifeval-n-samples {int(ifeval_n)} --lcb-n {int(lcb_n)} "
         f"{rflag} {lflag} {cflag}"
     )
     return _run_bounded(job, bundle_b64, cmd, work_s=eff_work, hw_label="H200-2c24G-1200", allow_resume=False, omp_threads=2)
@@ -260,6 +268,8 @@ def crown5_gen_1800_h200(
     canary: bool = False,
     resume_from: str = "",
     ruler_limit: int = 0,
+    ifeval_n: int = 1,
+    lcb_n: int = 1,
 ) -> Dict[str, object]:
     cflag = "--canary" if canary else ""
     eff_work = min(int(work_s), 1650)
@@ -270,7 +280,8 @@ def crown5_gen_1800_h200(
     cmd = (
         f"python3 -m nagi_quant.crown5_eval gen --prep-dir /results/{prep_dir} --out $OUT "
         f"--gguf {gpath!r} --model-tag {model_tag} --suites {suites!r} "
-        f"--parallel {int(parallel)} --work-s {eff_work - 90} {rflag} {lflag} {cflag}"
+        f"--parallel {int(parallel)} --work-s {eff_work - 90} --ifeval-n-samples {int(ifeval_n)} --lcb-n {int(lcb_n)} "
+        f"{rflag} {lflag} {cflag}"
     )
     return _run_bounded(job, bundle_b64, cmd, work_s=eff_work, hw_label="H200-2c24G-1800", allow_resume=False, omp_threads=2)
 
@@ -297,6 +308,8 @@ def crown5_gen_h200(
     canary: bool = False,
     resume_from: str = "",
     ruler_limit: int = 0,
+    ifeval_n: int = 1,
+    lcb_n: int = 1,
 ) -> Dict[str, object]:
     cflag = "--canary" if canary else ""
     eff_work = min(int(work_s), 2520)
@@ -307,7 +320,8 @@ def crown5_gen_h200(
     cmd = (
         f"python3 -m nagi_quant.crown5_eval gen --prep-dir /results/{prep_dir} --out $OUT "
         f"--gguf {gpath!r} --model-tag {model_tag} --suites {suites!r} "
-        f"--parallel {int(parallel)} --work-s {eff_work - 90} {rflag} {lflag} {cflag}"
+        f"--parallel {int(parallel)} --work-s {eff_work - 90} --ifeval-n-samples {int(ifeval_n)} --lcb-n {int(lcb_n)} "
+        f"{rflag} {lflag} {cflag}"
     )
     return _run_bounded(job, bundle_b64, cmd, work_s=eff_work, hw_label="H200-2c24G", allow_resume=False, omp_threads=2)
 
@@ -390,6 +404,7 @@ def main(
                 job=job, bundle_b64=b64, prep_dir=prep_dir, gguf=gguf,
                 model_tag=model_tag, suites=suites, parallel=parallel,
                 work_s=work_s, canary=canary, resume_from=resume_from, ruler_limit=ruler_limit,
+                ifeval_n=ifeval_n, lcb_n=lcb_n,
             )
     elif action == "grade_cpu":
         res = crown5_grade_cpu.remote(

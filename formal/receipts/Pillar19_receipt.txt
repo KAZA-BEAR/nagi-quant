@@ -1,0 +1,23 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar19.theorem19a_gated_wreath_monomial_dichotomy' does not depend on any axioms
+'Pillar19.theorem19a_ungated_r2_hadamard_crest_contraction' does not depend on any axioms
+'Pillar19.theorem19b_adjoint_null_effect_vs_margin_hessian_and_gauge' does not depend on any axioms
+'Pillar19.theorem19c_eiv_free_bias_qep_and_pareto_alpha' does not depend on any axioms
+'Pillar19.theorem19d_minimax_multidomain_covariance_mixing' does not depend on any axioms
+'Pillar19.theorem19e_coverage_monotonicity_and_dyadic_near_lossless_ladder' does not depend on any axioms
+'Pillar19.theorem19f_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19a_wreath_monomial_and_h4_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19b_margin_hessian_and_adjoint_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19c_eiv_free_qep_pareto_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19d_minimax_mixing_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19e_coverage_and_dyadic_ladder_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar19.witness19a_wreath_monomial_and_h4_crest' does not depend on any axioms
+'Pillar19.witness19b_margin_hessian_and_adjoint_balance' does not depend on any axioms
+'Pillar19.witness19c_eiv_free_qep_pareto_alpha' does not depend on any axioms
+'Pillar19.witness19d_ifeval_minimax_floor_receipts' does not depend on any axioms
+'Pillar19.witness19e_e22_coverage_gap_and_near_lossless_ladder' does not depend on any axioms
+=== EXIT CODE: 0 ===

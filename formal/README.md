@@ -27,7 +27,10 @@ Every `.lean` file in this directory is **100% self-contained in pure Lean 4 cor
 | [`Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean`](Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean) | `Pillar15` | 15 | [`receipts/Pillar15_receipt.txt`](receipts/Pillar15_receipt.txt) |
 | [`Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean`](Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean) | `Pillar16` | 15 | [`receipts/Pillar16_receipt.txt`](receipts/Pillar16_receipt.txt) |
 | [`Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean`](Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean) | `Pillar17` | 15 | [`receipts/Pillar17_receipt.txt`](receipts/Pillar17_receipt.txt) |
-| **Total (17/17 Pillars)** | **Pure Lean 4.37.1 core** | **202** | **1,389 total `theorem` decls (1,921 total decls); `0 sorry`, `0` custom axioms** |
+| [`Pillar18_PredictiveBridge_SurrogateIdentifiability.lean`](Pillar18_PredictiveBridge_SurrogateIdentifiability.lean) | `Pillar18` | 17 | [`receipts/Pillar18_receipt.txt`](receipts/Pillar18_receipt.txt) |
+| [`Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean`](Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean) | `Pillar19` | 17 | [`receipts/Pillar19_receipt.txt`](receipts/Pillar19_receipt.txt) |
+| [`Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean`](Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean) | `Pillar20` | 17 | [`receipts/Pillar20_receipt.txt`](receipts/Pillar20_receipt.txt) |
+| **Total (20/20 Pillars)** | **Pure Lean 4.37.1 core** | **253** | **`0 sorry`, `0` custom axioms (`0 Classical.choice` in Pillars XVIII–XX)** |
 
 ## Pillar XVI Highlights (`E20`–`E21` Boundary Laws #19–#22 & Finite-`n` Saturation Certificate)
 

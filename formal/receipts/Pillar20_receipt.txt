@@ -1,0 +1,23 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar20.theorem20a_residual_signed_perm_exact_and_postnorm_nogo' does not depend on any axioms
+'Pillar20.theorem20b_hessian_ray_and_2d_bilinear_dominance' does not depend on any axioms
+'Pillar20.theorem20b_finite_state_lyapunov_nash_termination' does not depend on any axioms
+'Pillar20.theorem20c_six_component_stock_gguf_limit' does not depend on any axioms
+'Pillar20.theorem20d_qat_vs_ptq_effective_dof_barrier' does not depend on any axioms
+'Pillar20.theorem20e_softcapped_lmhead_cluster_hessian_and_lw_consistency' does not depend on any axioms
+'Pillar20.theorem20f_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20a_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20b_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20c_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20e_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar20.witness20a_muse_glimmer_731_tensors_and_softcap' does not depend on any axioms
+'Pillar20.witness20b_hessian_ray_2d_4corner_and_magr' does not depend on any axioms
+'Pillar20.witness20c_stock_gguf_limit_and_paradigms' does not depend on any axioms
+'Pillar20.witness20d_qat_ptq_effective_dof_receipts' does not depend on any axioms
+'Pillar20.witness20e_softcap_jacobian_and_lw_shrinkage' does not depend on any axioms
+=== EXIT CODE: 0 ===

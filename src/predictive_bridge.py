@@ -563,6 +563,7 @@ def evaluate_four_tier_screening_gate(candidate: dict[str, Any]) -> dict[str, An
     nope_donors = int(candidate.get("nope_donors", 0))
     strict_zero_donor = bool(candidate.get("strict_zero_donor", False))
     forbid_nope_donors = bool(candidate.get("forbid_nope_donors", False))
+    forbid_opkl = bool(candidate.get("forbid_opkl", False))
     require_tier2_on_saturated = bool(candidate.get("require_tier2_on_saturated", False))
     require_complete_telemetry = bool(candidate.get("require_complete_telemetry", False))
     matrix_win_rate = candidate.get("matrix_win_rate")
@@ -576,8 +577,18 @@ def evaluate_four_tier_screening_gate(candidate: dict[str, Any]) -> dict[str, An
         for req_t0 in ("file_type_valid", "zero_leak_verified", "native_template_delimiters_verified"):
             if candidate.get(req_t0) is not True:
                 tier0_reasons.append(f"missing_or_unverified_{req_t0}")
+        for req_t0_num in ("silent_fallback_pct", "size_bytes", "matrix_win_rate", "donor_count"):
+            if candidate.get(req_t0_num) is None:
+                tier0_reasons.append(f"missing_{req_t0_num}")
+        if candidate.get("step0_top1_match_ok") is not True:
+            tier1_reasons.append("missing_or_unverified_step0_top1_match_ok")
         if candidate.get("kl_improves_all") is not True:
             tier1_reasons.append("missing_or_unverified_kl_improves_all")
+        for req_t1_num in ("max_lp_diff", "beta_top10_delta", "fw_max"):
+            if candidate.get(req_t1_num) is None:
+                tier1_reasons.append(f"missing_{req_t1_num}")
+    if forbid_opkl and opkl_steps > 0:
+        tier0_reasons.append(f"opkl_steps={opkl_steps}>0_forbidden")
     silent_fallback_pct = candidate.get("silent_fallback_pct")
     if silent_fallback_pct is not None and float(silent_fallback_pct) > 5.0:
         tier0_reasons.append(f"silent_iq4_nl_fallback={float(silent_fallback_pct):.1f}pct>5pct")
@@ -622,6 +633,11 @@ def evaluate_four_tier_screening_gate(candidate: dict[str, Any]) -> dict[str, An
         tier1_reasons.append("harmony_jinja_kl_regressed")
     if candidate.get("margin_regressed") is True:
         tier1_reasons.append("top2_margin_regressed")
+
+    fw_max = candidate.get("fw_max")
+    max_fw_max = candidate.get("max_fw_max")
+    if fw_max is not None and max_fw_max is not None and float(fw_max) > float(max_fw_max):
+        tier1_reasons.append(f"fw_max_spike_regressed={float(fw_max):.4f}>{float(max_fw_max):.4f}")
 
     beta_delta = candidate.get("beta_top10_delta")
     if beta_delta is not None and float(beta_delta) < -0.010:
@@ -669,6 +685,12 @@ def evaluate_four_tier_screening_gate(candidate: dict[str, Any]) -> dict[str, An
 
     if candidate.get("canary_runaways_ok") is False:
         tier2_reasons.append("canary_runaway_loops_detected")
+    if candidate.get("censored") is True or (
+        candidate.get("n_completed") is not None
+        and candidate.get("n_expected") is not None
+        and int(candidate["n_completed"]) < int(candidate["n_expected"])
+    ):
+        tier2_reasons.append("censored_eval_completions_law18")
 
     if regime == "UNSATURATED":
         if not loops_ok:

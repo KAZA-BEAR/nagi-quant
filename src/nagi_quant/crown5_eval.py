@@ -27,6 +27,7 @@ import re
 import resource
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import tempfile
@@ -801,12 +802,16 @@ def _run_lcb_single(args_tuple: Tuple[str, List[Dict[str, Any]], str, float]) ->
 
         per_tc_alarm = max(1, int(math.ceil(timeout_s)))
         runner_code = f"""
-import io, json, resource, runpy, signal, sys, contextlib
+import io, json, resource, runpy, signal, sys
 
 try:
-    resource.setrlimit(resource.RLIMIT_AS, (4 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024))
+    resource.setrlimit(resource.RLIMIT_AS, (8 * 1024 * 1024 * 1024, 8 * 1024 * 1024 * 1024))
 except Exception:
     pass
+
+class _KeepOpenBytesIO(io.BytesIO):
+    def close(self):
+        self.flush()
 
 sys.path.insert(0, {str(tdir)!r})
 tests = json.loads(open({str(tests_path)!r}, encoding="utf-8").read())
@@ -891,19 +896,35 @@ for idx, tc in enumerate(tests):
                 sys.exit(1)
         else:
             old_in = sys.stdin
-            buf_out = io.StringIO()
-            sys.stdin = io.StringIO(inp)
+            old_out = sys.stdout
+            raw_in = _KeepOpenBytesIO(inp.encode("utf-8"))
+            raw_out = _KeepOpenBytesIO()
+            wrap_in = io.TextIOWrapper(raw_in, encoding="utf-8", errors="replace")
+            wrap_out = io.TextIOWrapper(raw_out, encoding="utf-8", errors="replace")
+            sys.stdin = wrap_in
+            sys.stdout = wrap_out
             try:
-                with contextlib.redirect_stdout(buf_out):
-                    ns = {{"__name__": "__main__"}}
-                    exec(sol_compiled, ns)
+                ns = {{"__name__": "__main__"}}
+                exec(sol_compiled, ns)
             except SystemExit as se:
                 if se.code not in (None, 0):
+                    try:
+                        wrap_out.flush()
+                    except Exception:
+                        pass
+                    sys.stdin = old_in
+                    sys.stdout = old_out
                     print(f"sysexit_tc{{idx}}")
                     sys.exit(1)
             finally:
+                try:
+                    wrap_out.flush()
+                except Exception:
+                    pass
                 sys.stdin = old_in
-            if not _stdio_match(buf_out.getvalue(), exp):
+                sys.stdout = old_out
+            got_stdout = raw_out.getvalue().decode("utf-8", errors="replace")
+            if not _stdio_match(got_stdout, exp):
                 print(f"wrong_ans_tc{{idx}}")
                 sys.exit(1)
     except _TCTimeout:
@@ -920,10 +941,17 @@ sys.exit(0)
 """
         runner_path.write_text(runner_code, encoding="utf-8")
         outer_timeout = min(90.0, max(timeout_s + 2.0, timeout_s * min(len(tests), 12) + 5.0))
+        lcb_env = {
+            **os.environ,
+            "OMP_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+            "NUMBA_CACHE_DIR": "/tmp/numba_cache",
+        }
         try:
             r = subprocess.run(
                 [sys.executable, str(runner_path)],
-                capture_output=True, text=True, timeout=outer_timeout,
+                capture_output=True, text=True, timeout=outer_timeout, env=lcb_env,
             )
         except subprocess.TimeoutExpired:
             return False, "timeout_outer"
@@ -1854,16 +1882,81 @@ def _grade_evalplus_suite(
     return out
 
 
+def _seed_ifeval_determinism(item_key: Optional[int] = None) -> None:
+    """Pin langdetect DetectorFactory.seed = 0 and optional per-item Python RNG seed for IFEval determinism."""
+    try:
+        from langdetect import DetectorFactory  # type: ignore
+
+        DetectorFactory.seed = 0
+    except Exception:
+        pass
+    if item_key is not None:
+        random.seed(int(item_key))
+
+
+def _patch_ifeval_letter_checker(instructions_mod: Any) -> bool:
+    """Runtime patch for upstream Google IFEval LetterFrequencyChecker.build_description.
+
+    Preserves literal single-character `letter` kwargs verbatim (including symbols/non-ASCII like '#' or '!')
+    instead of silently falling back to unseeded `random.choice(string.ascii_letters)`, and uses the
+    deterministically seeded `random.choice(string.ascii_lowercase)` when `letter` is missing/None.
+    """
+    checker_cls = getattr(instructions_mod, "LetterFrequencyChecker", None)
+    if checker_cls is None:
+        return False
+    if getattr(checker_cls.build_description, "_nagi_omega_patched", False):
+        return True
+    orig_build = checker_cls.build_description
+
+    def _patched_build_description(
+        self: Any,
+        *,
+        letter: Optional[str] = None,
+        let_frequency: Optional[int] = None,
+        let_relation: Optional[str] = None,
+    ) -> Any:
+        has_literal = isinstance(letter, str) and len(letter) == 1
+        if has_literal:
+            pass_letter = letter.lower() if letter.lower() in string.ascii_lowercase else "a"
+        else:
+            pass_letter = random.choice(string.ascii_lowercase)
+        desc = orig_build(
+            self,
+            letter=pass_letter,
+            let_frequency=let_frequency,
+            let_relation=let_relation,
+        )
+        if has_literal:
+            self._letter = letter.lower()
+        return desc
+
+    _patched_build_description._nagi_omega_patched = True  # type: ignore[attr-defined]
+    checker_cls.build_description = _patched_build_description
+    return True
+
+
 def _grade_ifeval_suite(
     prep_dir: Path,
     nagi_gens: Dict[Tuple[str, int], Dict[str, Any]],
     unsloth_gens: Dict[Tuple[str, int], Dict[str, Any]],
     out_dir: Path,
+    ifeval_lib: Any = None,
+    instructions_mod: Any = None,
 ) -> Dict[str, Any]:
     # Official Google instruction_following_eval files installed at /opt/ifeval in cpu_image
-    if "/opt/ifeval" not in sys.path and Path("/opt/ifeval").is_dir():
-        sys.path.insert(0, "/opt/ifeval")
-    import evaluation_lib as ifeval_lib  # type: ignore
+    if ifeval_lib is None:
+        if "/opt/ifeval" not in sys.path and Path("/opt/ifeval").is_dir():
+            sys.path.insert(0, "/opt/ifeval")
+        import evaluation_lib as ifeval_lib  # type: ignore
+
+    _seed_ifeval_determinism()
+    if instructions_mod is None:
+        try:
+            import instructions as instructions_mod  # type: ignore
+        except Exception:
+            instructions_mod = getattr(ifeval_lib, "instructions", None)
+    if instructions_mod is not None:
+        _patch_ifeval_letter_checker(instructions_mod)
 
     items = list(_iter_jsonl(prep_dir / "ifeval.jsonl"))
     nagi_tids = {tid for (tid, _) in nagi_gens}
@@ -1871,14 +1964,17 @@ def _grade_ifeval_suite(
     paired_items = [it for it in items if it["task_id"] in nagi_tids and it["task_id"] in uns_tids]
 
     def _score_one(item: Dict[str, Any], response: str) -> Tuple[float, float, float, float]:
+        item_key = int(item["key"])
         inp = ifeval_lib.InputExample(
-            key=int(item["key"]),
+            key=item_key,
             prompt=str(item["prompt"]),
             instruction_id_list=list(item["instruction_id_list"]),
             kwargs=[{k: v for k, v in (kw or {}).items() if v is not None} for kw in item["kwargs"]],
         )
         p2r = {inp.prompt: response}
+        _seed_ifeval_determinism(item_key)
         st = ifeval_lib.test_instruction_following_strict(inp, p2r)
+        _seed_ifeval_determinism(item_key)
         lo = ifeval_lib.test_instruction_following_loose(inp, p2r)
         p_strict = 1.0 if st.follow_all_instructions else 0.0
         p_loose = 1.0 if lo.follow_all_instructions else 0.0
@@ -2127,7 +2223,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_gen.add_argument("--resume-from", default="")
     p_gen.add_argument("--ruler-limit-per-task", type=int, default=0)
     p_gen.add_argument("--evalplus-n", type=int, default=3)
-    p_gen.add_argument("--ifeval-n", type=int, default=1)
+    p_gen.add_argument("--ifeval-n", "--ifeval-n-samples", dest="ifeval_n", type=int, default=1)
     p_gen.add_argument("--lcb-n", type=int, default=1)
     p_gen.add_argument("--canary", action="store_true")
 
