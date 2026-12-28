@@ -2663,6 +2663,14 @@ def compile_nagi_v3_omega(
                         buf.data[s0:s1].add_(delta.to(buf.data.dtype))
 
                 layer_logs.append({"il": il, "attn_accept": att_acc, "attn_reason": att_why, "ffn_accept": ff_acc, "ffn_reason": ff_why})
+                elapsed_l = time.time() - t0
+                eta_l = (elapsed_l / float(il + 1)) * float(n_layer - il - 1)
+                print(
+                    f"[omega] L{il:02d}/{n_layer} | attn={'WIN' if att_acc else 'KEEP'}({att_why}) "
+                    f"ffn={'WIN' if ff_acc else 'KEEP'}({ff_why}) | acc={n_accepted_matrices}/{n_total_matrices} | "
+                    f"wall={elapsed_l:.1f}s eta_body={eta_l:.0f}s",
+                    flush=True,
+                )
                 del H_attn, H_attn_bf, H_attn_g, H_attn_bf_g, H_o, H_o_wm, H_v_boa, H_v_boa_wm, H_ff_mix, H_ff_sw
                 del pc_256, pc_32, pc_ho, pc_256_bf, pc_32_bf, pc_ffn_in, pc_ffn_in_bf, pc_ffn_down
                 if torch.cuda.is_available():
