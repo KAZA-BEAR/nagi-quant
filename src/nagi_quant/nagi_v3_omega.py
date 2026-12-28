@@ -3855,7 +3855,9 @@ def run_tier012_gate(
         }
         print(f"[tier012] Header [{tag}]: {sz:,} B ({sz/(1024**3):.4f} GiB), ft={kv.get('general.file_type')}, iq4nl={n_iq4nl}", flush=True)
 
-    # Tier 0b: Live stock llama-server 3-prompt smoke test (confirms zero NaN & clean Harmony output)
+    # Tier 0b: Live stock llama-server 3-prompt smoke test (confirms zero NaN & clean Harmony output; never aborts Tier 1!)
+    import http.client
+
     smoke_prompts = [
         "Compute 17 * 23 + 41 step by step and put the final integer in \\boxed{}.",
         "Write a Python function `def is_pal(s: str) -> bool:` checking palindromes.",
@@ -3865,33 +3867,61 @@ def run_tier012_gate(
         if tag == "unsloth_q4_k_xl":
             continue
         port = 18970 + idx_m
-        srv, _lp = _start_llama_server(gpath, port=port, slot_ctx=1024, parallel=4, threads_http=8, reasoning_effort="low")
         ok_cnt = 0
         samples: List[Dict[str, Any]] = []
+        srv_err: Optional[str] = None
+        srv_log_tail = ""
         try:
-            for pi, pr in enumerate(smoke_prompts):
-                body = json.dumps({
-                    "messages": [{"role": "user", "content": pr}],
-                    "temperature": 0.0,
-                    "max_tokens": 256,
-                }).encode("utf-8")
-                req = urllib.request.Request(
-                    f"http://127.0.0.1:{port}/v1/chat/completions",
-                    data=body,
-                    headers={"Content-Type": "application/json"},
-                )
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    d = json.loads(resp.read().decode("utf-8"))
-                msg = d["choices"][0]["message"]
-                ct = str(msg.get("content") or "")
-                rc = str(msg.get("reasoning_content") or "")
-                clean = bool(ct.strip()) and ("nan" not in ct.lower())
-                if clean:
-                    ok_cnt += 1
-                samples.append({"i": pi, "ok": clean, "content_preview": ct[:120], "reasoning_len": len(rc)})
-        finally:
-            _stop_llama_server(srv)
-        report["tier0_smoke"][tag] = {"passed": ok_cnt, "total": len(smoke_prompts), "samples": samples}
+            srv, log_p = _start_llama_server(
+                gpath, port=port, slot_ctx=2048, parallel=4, threads_http=8, reasoning_effort="low"
+            )
+            try:
+                for pi, pr in enumerate(smoke_prompts):
+                    payload = json.dumps({
+                        "messages": [{"role": "user", "content": pr}],
+                        "temperature": 0.0,
+                        "max_tokens": 256,
+                        "seed": 42,
+                        "cache_prompt": False,
+                    }).encode("utf-8")
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=180.0)
+                    try:
+                        conn.request(
+                            "POST",
+                            "/v1/chat/completions",
+                            body=payload,
+                            headers={"Content-Type": "application/json"},
+                        )
+                        resp = conn.getresponse()
+                        raw_body = resp.read().decode("utf-8", errors="replace")
+                        if resp.status != 200:
+                            raise RuntimeError(f"HTTP {resp.status}: {raw_body[:300]}")
+                        d = json.loads(raw_body)
+                    finally:
+                        conn.close()
+                    msg = d["choices"][0]["message"]
+                    ct = str(msg.get("content") or "")
+                    rc = str(msg.get("reasoning_content") or "")
+                    clean = bool(ct.strip()) and ("nan" not in ct.lower())
+                    if clean:
+                        ok_cnt += 1
+                    samples.append({"i": pi, "ok": clean, "content_preview": ct[:120], "reasoning_len": len(rc)})
+            except Exception as exc:
+                srv_err = f"{type(exc).__name__}: {exc}"
+                if log_p.exists():
+                    srv_log_tail = log_p.read_text(errors="replace")[-2500:]
+                print(f"[tier012] Smoke [{tag}] ERROR: {srv_err}\n--- llama-server log tail ---\n{srv_log_tail}", flush=True)
+            finally:
+                _stop_llama_server(srv)
+        except Exception as exc:
+            srv_err = f"{type(exc).__name__}: {exc}"
+            print(f"[tier012] Smoke [{tag}] START ERROR: {srv_err}", flush=True)
+        entry_s: Dict[str, Any] = {"passed": ok_cnt, "total": len(smoke_prompts), "samples": samples}
+        if srv_err is not None:
+            entry_s["error"] = srv_err
+            if srv_log_tail:
+                entry_s["server_log_tail"] = srv_log_tail
+        report["tier0_smoke"][tag] = entry_s
         print(f"[tier012] Smoke [{tag}]: {ok_cnt}/{len(smoke_prompts)} clean", flush=True)
 
     # Tier 1a: Official llama-perplexity full WikiText-2 PPL + 64-chunk WT2 & C4 KLD vs BF16
