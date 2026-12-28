@@ -1819,8 +1819,16 @@ def _load_s2_tensor(fh: Any, tidx: Mapping[str, Any], name: str, device: torch.d
     info = tidx[name]
     raw = read_tensor_raw(fh, info)
     out_f, in_f = int(info.dims_gguf[1]), int(info.dims_gguf[0])
-    w_q = dequantize_blocks_torch(raw, info.qtype_id, device=device, out_dtype=torch.bfloat16).reshape(out_f, in_f)
-    return int(info.qtype_id), raw, w_q
+    qid = int(info.qtype_id)
+    if qid == 30:  # BF16
+        w_q = torch.from_numpy(np.frombuffer(raw.tobytes(), dtype=np.uint16).copy()).view(torch.bfloat16).reshape(out_f, in_f).to(device)
+    elif qid == 1:  # F16
+        w_q = torch.from_numpy(np.frombuffer(raw.tobytes(), dtype=np.float16).copy()).reshape(out_f, in_f).to(device=device, dtype=torch.bfloat16)
+    elif qid == 0:  # F32
+        w_q = torch.from_numpy(np.frombuffer(raw.tobytes(), dtype=np.float32).copy()).reshape(out_f, in_f).to(device=device, dtype=torch.bfloat16)
+    else:
+        w_q = dequantize_blocks_torch(raw, qid, device=device, out_dtype=torch.bfloat16).reshape(out_f, in_f)
+    return qid, raw, w_q
 
 
 @torch.no_grad()
@@ -3067,6 +3075,7 @@ def build_prep_v4_from_volume(
     guard_per_domain: int = OMEGA_GUARD_SEQS_PER_DOMAIN,
     parallel: int = 64,
     seed: int = 202628,
+    server_port: int = 18964,
 ) -> Dict[str, Any]:
     """Zero-leak H200 `prep_v4.pt` builder reusing cached E19/E21 pools + Harmony BF16 rollouts for IFEval/Code/Math."""
     import concurrent.futures
@@ -3081,6 +3090,7 @@ def build_prep_v4_from_volume(
     pools_tok: Dict[str, List[List[int]]] = {d: [] for d in OMEGA_DOMAINS}
 
     # 1. Load pre-existing zero-leak Harmony-tokenized volume pools
+    # OMEGA_DOMAINS = ("fineweb", "long_math", "code", "stem", "ifeval_format")
     if e21_longcot_pt.exists():
         lc_seqs, lc_doms = _extract_pt_input_ids(e21_longcot_pt)
         for seq, d_id in zip(lc_seqs, lc_doms or [2] * len(lc_seqs)):
@@ -3089,10 +3099,10 @@ def build_prep_v4_from_volume(
             elif d_id == 3:
                 pools_tok["code"].append(seq)
             else:
-                pools_tok["stem_science"].append(seq)
+                pools_tok["stem"].append(seq)
         print(
-            f"[prep-v4-vol] Loaded e21_longcot: math={len(pools_tok['long_math'])}, "
-            f"code={len(pools_tok['code'])}, stem={len(pools_tok['stem_science'])}",
+            f"[prep-v4-vol] Loaded e21_longcot: long_math={len(pools_tok['long_math'])}, "
+            f"code={len(pools_tok['code'])}, stem={len(pools_tok['stem'])}",
             flush=True,
         )
 
@@ -3100,9 +3110,9 @@ def build_prep_v4_from_volume(
         e19_seqs, e19_doms = _extract_pt_input_ids(e19_train_pt)
         for seq, d_id in zip(e19_seqs, e19_doms or [0] * len(e19_seqs)):
             if d_id == 0:
-                pools_tok["general_web"].append(seq)
+                pools_tok["fineweb"].append(seq)
             elif d_id in (1, 4):
-                pools_tok["stem_science"].append(seq)
+                pools_tok["stem"].append(seq)
             elif d_id == 2:
                 pools_tok["long_math"].append(seq)
             elif d_id == 3:
@@ -3130,29 +3140,39 @@ def build_prep_v4_from_volume(
         crown5_prep_dir / "evalplus.jsonl",
         crown5_prep_dir / "ifeval.jsonl",
         crown5_prep_dir / "livecodebench.jsonl",
-        crown5_prep_dir / "ruler.jsonl",
     ):
         if fp.exists():
             recs = _load_pool_records(fp)
             eval_texts.extend(str(r) for r in recs if isinstance(r, str) and len(r.strip()) >= 20)
             print(f"[prep-v4-vol] Eval corpus +{len(recs)} from {fp.name}", flush=True)
+    ruler_fp = crown5_prep_dir / "ruler.jsonl"
+    if ruler_fp.exists():
+        r_recs = _load_pool_records(ruler_fp)
+        r_dedup = [str(r)[:256] + "\n" + str(r)[-512:] for r in r_recs if isinstance(r, str) and len(r.strip()) >= 20]
+        eval_texts.extend(r_dedup[:256])
+        print(f"[prep-v4-vol] Eval corpus +{min(len(r_dedup), 256)} unique RULER prompts from {ruler_fp.name}", flush=True)
     for txt_p in (crown5_prep_dir / "wikitext2_test.txt", crown5_prep_dir / "c4_val.txt"):
         if txt_p.exists():
-            paras = [p.strip() for p in txt_p.read_text(encoding="utf-8", errors="ignore").split("\n\n") if len(p.strip()) >= 80]
-            eval_texts.extend(paras[:2000])
-            print(f"[prep-v4-vol] Eval text +{min(len(paras), 2000)} paras from {txt_p.name}", flush=True)
+            paras = [p.strip() for p in txt_p.read_text(encoding="utf-8", errors="ignore").split("\n\n") if len(p.strip()) >= 120]
+            eval_texts.extend(paras[:600])
+            print(f"[prep-v4-vol] Eval text +{min(len(paras), 600)} paras from {txt_p.name}", flush=True)
+    eval_texts = list(dict.fromkeys(eval_texts))
 
-    # 3. Prepare Harmony rollout prompts for `ifeval_format` + any top-up needed for `code` / `long_math`
-    need_code = max(0, need_per_dom[1] + 48 - len(pools_tok["code"]))
-    need_math = max(0, need_per_dom[2] + 32 - len(pools_tok["long_math"]))
+    # 3. Prepare Harmony rollout prompts for `ifeval_format` + any top-up needed for `long_math` / `code`
+    need_by_dom = {d: int(c) + int(guard_per_domain) for d, c in zip(OMEGA_DOMAINS, cal_counts)}
+    buf_m = min(48, max(2, need_by_dom["long_math"] // 4))
+    buf_c = min(48, max(2, need_by_dom["code"] // 4))
+    buf_i = min(64, max(2, need_by_dom["ifeval_format"] // 3))
+    need_math = max(0, need_by_dom["long_math"] + buf_m - len(pools_tok["long_math"]))
+    need_code = max(0, need_by_dom["code"] + buf_c - len(pools_tok["code"]))
     ifeval_prompts = generate_synthetic_ifeval_counting_prompts(
-        n_seqs=max(320, (need_per_dom[4] + 40) * 2), seed=seed
+        n_seqs=max((need_by_dom["ifeval_format"] + buf_i) * 3, 24), seed=seed
     )
     code_prompts: List[str] = []
     if need_code > 0:
         from datasets import load_dataset
 
-        n_code_prompts = int(need_code * 2.2) + 40
+        n_code_prompts = int(need_code * 2.8) + 48
         for ds_name, split_nm, key_cands in (
             ("ise-uiuc/Magicoder-Evol-Instruct-110K", "train", ("instruction", "prompt")),
             ("m-a-p/CodeFeedback-Filtered-Instruction", "train", ("query", "instruction")),
@@ -3178,7 +3198,7 @@ def build_prep_v4_from_volume(
     if need_math > 0:
         from datasets import load_dataset
 
-        n_math_prompts = int(need_math * 1.8) + 24
+        n_math_prompts = int(need_math * 2.8) + 40
         try:
             ds_m = load_dataset("AI-MO/NuminaMath-CoT", split="train", streaming=True)
             for row in ds_m:
@@ -3193,7 +3213,7 @@ def build_prep_v4_from_volume(
             print(f"[prep-v4-vol] WARNING NuminaMath-CoT failed: {exc}", flush=True)
 
     # 4. Boot BF16 llama-server once for exact Harmony rollouts + unified /tokenize of eval corpus
-    port = 18964
+    port = int(server_port)
     srv, _log_p = _start_llama_server(
         bf16_gguf, port=port, slot_ctx=2048, parallel=parallel, threads_http=16, reasoning_effort="low"
     )
@@ -3521,8 +3541,22 @@ def run_tier012_gate(
     models: List[Tuple[str, Path]] = [("omega_3p095", omega_3p095_gguf)]
     if omega_4p50_gguf is not None and omega_4p50_gguf.exists():
         models.append(("omega_4p50", omega_4p50_gguf))
-    if unsloth_q4_gguf is not None and unsloth_q4_gguf.exists():
-        models.append(("unsloth_q4_k_xl", unsloth_q4_gguf))
+    if unsloth_q4_gguf is not None:
+        if str(unsloth_q4_gguf) == "auto":
+            from huggingface_hub import hf_hub_download
+
+            q4_cache = Path("/results/cache/glimmer_ggufs")
+            q4_cache.mkdir(parents=True, exist_ok=True)
+            q4_local = Path(
+                hf_hub_download(
+                    repo_id="unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                    filename="Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+                    local_dir=str(q4_cache),
+                )
+            )
+            models.append(("unsloth_q4_k_xl", q4_local))
+        elif unsloth_q4_gguf.exists():
+            models.append(("unsloth_q4_k_xl", unsloth_q4_gguf))
 
     report: Dict[str, Any] = {
         "stage": "tier012_gate",

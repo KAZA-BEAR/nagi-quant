@@ -1418,3 +1418,173 @@ def test_14_prep_v4_cli_and_e2e_mini_gguf_dual_harvest(tmp_path: Path) -> None:
     assert mse_clean * 2.0 < mse_pois, f"Expected clean 4.50 to beat 2-bit-poisoned >2x: {mse_clean} vs {mse_pois}"
 
 
+def test_build_prep_v4_from_volume_and_streaming_val_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """End-to-end test of `build_prep_v4_from_volume` (all 5 OMEGA_DOMAINS + streaming JSONL) & `evaluate_gguf_teacher_targets_streaming`."""
+    import http.server
+    import threading
+    from nagi_quant import crown5_eval as c5_mod
+    from nagi_quant import nagi_v3_omega as om_mod
+
+    # 1. Build tiny synthetic volume fixtures
+    e19_train = tmp_path / "teacher_train_v3.pt"
+    e21_lc = tmp_path / "longcot_targets.pt"
+    e19_val = tmp_path / "teacher_val_128.pt"
+    bench_dir = tmp_path / "benchmarks"
+    c5_dir = tmp_path / "crown5_prep"
+    bench_dir.mkdir()
+    c5_dir.mkdir()
+
+    # Create clean disjoint token sequences across all E19 domains (0=fineweb, 1=stem, 2=math, 3=code, 4=sci)
+    n_per = 50
+    seq_len = 24
+    rows_e19, doms_e19 = [], []
+    base = 100
+    for d_id in (0, 1, 2, 3, 4):
+        for k in range(n_per):
+            rows_e19.append([base + (d_id * 100 + k) * 30 + j for j in range(seq_len)])
+            doms_e19.append(d_id)
+    torch.save({"input_ids": torch.tensor(rows_e19, dtype=torch.long), "domain_ids": torch.tensor(doms_e19, dtype=torch.long)}, e19_train)
+
+    rows_lc = [[9000 + k * 40 + j for j in range(32)] for k in range(6)]
+    torch.save({"input_ids": torch.tensor(rows_lc, dtype=torch.long), "domain_ids": torch.tensor([2, 2, 2, 3, 3, 4], dtype=torch.long)}, e21_lc)
+    torch.save({"val": {"input_ids": torch.tensor([[50000 + j for j in range(seq_len)]], dtype=torch.long)}}, e19_val)
+
+    (bench_dir / "math500_test.json").write_text(json.dumps([{"problem": "Compute exact prime factorization of 999983." * 2}]), encoding="utf-8")
+    (c5_dir / "livecodebench.jsonl").write_text(json.dumps({"question_content": "Given N integers, compute XOR sum." * 2, "private_test_cases": "HUGE_BLOB"}) + "\n", encoding="utf-8")
+    (c5_dir / "ruler.jsonl").write_text(json.dumps({"prompt": "Needle: 738192 is hidden in this long essay. " * 20}) + "\n", encoding="utf-8")
+    (c5_dir / "wikitext2_test.txt").write_text(("A long clean wikitext paragraph for zero leak testing. " * 4) + "\n\n", encoding="utf-8")
+
+    # 2. Start real local HTTP mock server for llama-server endpoints
+    tok_counter = {"n": 20000}
+
+    class _MockHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if self.path == "/apply-template":
+                resp = {"prompt": body["messages"][0]["content"]}
+            elif self.path == "/tokenize":
+                txt = str(body.get("content", ""))
+                if not txt:
+                    resp = {"tokens": [1]}
+                else:
+                    h = abs(hash(txt)) % 50000 + 60000
+                    resp = {"tokens": [h + i for i in range(16)]}
+            elif self.path == "/completion":
+                tok_counter["n"] += 1500
+                b0 = tok_counter["n"]
+                resp = {"tokens": [b0 + i for i in range(1100)], "stopped_eos": True}
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            raw = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockHandler)
+    mock_port = int(httpd.server_address[1])
+    th = threading.Thread(target=httpd.serve_forever, daemon=True)
+    th.start()
+    try:
+        monkeypatch.setattr(c5_mod, "_start_llama_server", lambda *a, **kw: (None, tmp_path / "srv.log"))
+        monkeypatch.setattr(c5_mod, "_stop_llama_server", lambda *a, **kw: None)
+        monkeypatch.setattr(
+            om_mod,
+            "compute_bf16_margin_weights_for_prep",
+            lambda cal_seqs, dom_ids, bf16: torch.ones((sum(len(s) for s in cal_seqs),), dtype=torch.float32),
+        )
+        out_pt = tmp_path / "prep_v4_vol.pt"
+        meta = om_mod.build_prep_v4_from_volume(
+            bf16_gguf=tmp_path / "dummy_bf16.gguf",
+            out_pt=out_pt,
+            e19_train_pt=e19_train,
+            e19_val128_pt=e19_val,
+            e21_longcot_pt=e21_lc,
+            e21_val_long_pt=tmp_path / "missing_vl.pt",
+            bench_dir=bench_dir,
+            ood_suite_json=tmp_path / "missing_ood.json",
+            crown5_prep_dir=c5_dir,
+            cal_counts=(4, 4, 4, 4, 4),
+            guard_per_domain=32,
+            parallel=4,
+            seed=202628,
+            server_port=mock_port,
+        )
+        assert meta["zero_leak_verified"] is True
+        assert meta["n_cal_seqs"] == 20 and meta["n_guard_seqs"] == 160
+        assert set(meta["per_domain"].keys()) == set(OMEGA_DOMAINS)
+        assert out_pt.exists()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+    # 3. Test `evaluate_gguf_teacher_targets_streaming` exact `[N, seq_len - 1, K]` shape alignment
+    import gguf
+
+    bf16_g = tmp_path / "tiny_bf16.gguf"
+    torch.manual_seed(77)
+    d_m, d_f, nh, nkv, hd, voc = 256, 256, 4, 2, 64, 256
+    w = gguf.GGUFWriter(str(bf16_g), "muse-glimmer")
+    w.add_uint32("general.file_type", 30)
+    w.add_uint32("muse-glimmer.block_count", 1)
+    w.add_uint32("muse-glimmer.attention.head_count", nh)
+    w.add_uint32("muse-glimmer.attention.head_count_kv", nkv)
+    w.add_uint32("muse-glimmer.attention.key_length", hd)
+    w.add_uint32("muse-glimmer.attention.sliding_window", 16)
+    w.add_float32("muse-glimmer.attention.layer_norm_rms_epsilon", 1e-5)
+    w.add_float32("muse-glimmer.logit_scale", 0.19611613513818404)
+    w.add_float32("muse-glimmer.final_logit_softcapping", 20.0)
+    w.add_float32("muse-glimmer.rope.freq_base", 500000.0)
+    for nm, shp in (
+        ("token_embd.weight", (voc, d_m)), ("output.weight", (voc, d_m)), ("output_norm.weight", (d_m,)),
+        ("blk.0.attn_q.weight", (nh * hd, d_m)), ("blk.0.attn_k.weight", (nkv * hd, d_m)),
+        ("blk.0.attn_v.weight", (nkv * hd, d_m)), ("blk.0.attn_gate.weight", (nh * hd, d_m)),
+        ("blk.0.attn_output.weight", (d_m, nh * hd)), ("blk.0.ffn_gate.weight", (d_f, d_m)),
+        ("blk.0.ffn_up.weight", (d_f, d_m)), ("blk.0.ffn_down.weight", (d_m, d_f)),
+        ("blk.0.attn_norm.weight", (d_m,)), ("blk.0.post_attention_norm.weight", (d_m,)),
+        ("blk.0.ffn_norm.weight", (d_m,)), ("blk.0.post_ffw_norm.weight", (d_m,)),
+        ("blk.0.attn_q_norm.weight", (hd,)), ("blk.0.attn_k_norm.weight", (hd,)),
+    ):
+        ten = torch.ones(shp) if len(shp) == 1 else torch.randn(shp) * 0.05
+        if len(shp) == 1:
+            w.add_tensor(nm, ten.numpy().astype(np.float32), raw_dtype=gguf.GGMLQuantizationType.F32)
+        else:
+            raw_bf16 = ten.to(torch.bfloat16).view(torch.uint16).numpy().view(np.uint8).reshape(shp[0], shp[1] * 2)
+            w.add_tensor(nm, raw_bf16, raw_dtype=gguf.GGMLQuantizationType.BF16)
+    w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
+
+    val_synth = tmp_path / "synth_val128.pt"
+    n_s, t_s, k_top = 4, 12, 16
+    ids_v = torch.randint(0, voc, (n_s, t_s), dtype=torch.long)
+    top_idx_v = torch.arange(k_top, dtype=torch.int32).view(1, 1, k_top).expand(n_s, t_s - 1, k_top).clone()
+    top_prob_v = torch.full((n_s, t_s - 1, k_top), 0.9 / k_top, dtype=torch.float16)
+    tail_prob_v = torch.full((n_s, t_s - 1), 0.1, dtype=torch.float16)
+    top10_v = torch.randn((n_s, t_s - 1, 10), dtype=torch.float16)
+    torch.save(
+        {
+            "val": {
+                "input_ids": ids_v,
+                "top_idx": top_idx_v,
+                "top_prob": top_prob_v,
+                "tail_prob": tail_prob_v,
+                "top10_logits": top10_v,
+            },
+            "slices": {"fineweb": [0, 2], "harmony_code": [2, 4]},
+        },
+        val_synth,
+    )
+    res_v = om_mod.evaluate_gguf_teacher_targets_streaming(bf16_g, val_synth, token_chunk=5)
+    assert res_v["t_eval"] == t_s - 1
+    assert res_v["overall_kl"] >= 0.0 and math.isfinite(res_v["overall_kl"])
+    assert set(res_v["channels"].keys()) == {"fineweb", "harmony_code"}
+    assert res_v["channels"]["fineweb"]["beta_top10"] is not None
+
+
+
