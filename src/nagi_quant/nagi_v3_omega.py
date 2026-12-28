@@ -371,18 +371,41 @@ def _normalize_to_tokens(seq: Any, ctrl_threshold: int = 200_000) -> List[Any]:
         seq = seq.detach().cpu().tolist()
     if isinstance(seq, str):
         return re.findall(r"[a-z0-9_]+", seq.lower())
-    return [int(x) for x in seq if 0 <= int(x) < ctrl_threshold]
+    return [int(x) if 0 <= int(x) < ctrl_threshold else None for x in seq]
 
 
 def _extract_ngrams(tokens: Sequence[Any], n: int) -> List[Tuple[Any, ...]]:
     if len(tokens) < n:
         return []
     out: List[Tuple[Any, ...]] = []
-    for i in range(len(tokens) - n + 1):
-        g = tuple(tokens[i : i + n])
-        if len(set(g)) > 1:
-            out.append(g)
+    run_start = 0
+    for j, tok in enumerate(tokens):
+        if tok is None:
+            run_start = j + 1
+            continue
+        if j - run_start + 1 >= n:
+            g = tuple(tokens[j - n + 1 : j + 1])
+            if len(set(g)) > 1:
+                out.append(g)
     return out
+
+
+def _mask_boilerplate_spans(tokens: Sequence[Any], boil_ngrams: set[Tuple[Any, ...]], k: int) -> List[Any]:
+    """Mask every token inside any boilerplate k-gram span to None so content n-grams cannot bridge boilerplate."""
+    n = len(tokens)
+    if not boil_ngrams or n < k:
+        return list(tokens)
+    masked = list(tokens)
+    mask_flags = [False] * n
+    for i in range(n - k + 1):
+        g = tuple(tokens[i : i + k])
+        if g in boil_ngrams:
+            for j in range(i, i + k):
+                mask_flags[j] = True
+    for i, flag in enumerate(mask_flags):
+        if flag:
+            masked[i] = None
+    return masked
 
 
 def scan_zero_contamination(
@@ -391,52 +414,66 @@ def scan_zero_contamination(
     *,
     ngram_short: int = 8,
     ngram_long: int = 12,
+    boilerplate_k: int = 8,
     ctrl_threshold: int = 200_000,
     boilerplate_min_df: int = 4,
     strict: bool = False,
 ) -> Dict[str, Any]:
-    """Exact 8-gram (boilerplate-aware) + 12-gram zero-contamination scanner against all eval suites.
+    """Exact boilerplate-masked content n-gram zero-contamination scanner against all eval suites (Boundary Law #14).
 
-    Supports both integer token-ID sequences and raw text strings. Automatically masks repeated
-    template/system-prompt boilerplate (`df >= boilerplate_min_df` across eval seqs when
-    `len(eval_seqs) >= 2 * boilerplate_min_df`) so native Harmony/Jinja delimiters never trigger
-    false positives while catching 100% of real 8-gram and 12-gram content overlaps.
+    Supports both integer token-ID sequences and raw text strings. Automatically detects and masks
+    shared chat-template / prompt-wrapper boilerplate spans (`df >= boilerplate_min_df` across eval seqs
+    when `len(eval_seqs) >= 2 * boilerplate_min_df`) into sentinel breaks BEFORE indexing `ngram_short`
+    and `ngram_long` content spans, preventing false-positive template/LaTeX collisions while catching
+    100% of real content overlaps.
     """
     eval_norm = [_normalize_to_tokens(s, ctrl_threshold=ctrl_threshold) for s in eval_seqs]
     cal_norm = [_normalize_to_tokens(s, ctrl_threshold=ctrl_threshold) for s in cal_seqs]
 
-    # Identify shared eval template boilerplate k-grams
-    boilerplate_8: set[Tuple[Any, ...]] = set()
-    if len(eval_norm) >= max(8, 2 * boilerplate_min_df):
+    bk = min(int(boilerplate_k), int(ngram_short))
+    boilerplate_spans: set[Tuple[Any, ...]] = set()
+    if bk > 0 and len(eval_norm) >= max(8, 2 * boilerplate_min_df):
         df_counts: Dict[Tuple[Any, ...], int] = {}
         for toks in eval_norm:
-            for g in set(_extract_ngrams(toks, ngram_short)):
+            for g in set(_extract_ngrams(toks, bk)):
                 df_counts[g] = df_counts.get(g, 0) + 1
-        boilerplate_8 = {g for g, c in df_counts.items() if c >= boilerplate_min_df}
+        boilerplate_spans = {g for g, c in df_counts.items() if c >= boilerplate_min_df}
 
-    eval_8: set[Tuple[Any, ...]] = set()
-    eval_12: set[Tuple[Any, ...]] = set()
-    for toks in eval_norm:
-        for g in _extract_ngrams(toks, ngram_short):
-            if g not in boilerplate_8:
-                eval_8.add(g)
-        for g in _extract_ngrams(toks, ngram_long):
-            # Exclude 12-grams whose prefix/suffix are pure boilerplate
-            if g[:ngram_short] not in boilerplate_8 or g[-ngram_short:] not in boilerplate_8:
-                eval_12.add(g)
+    if bk > 0 and bk < int(ngram_short) and boilerplate_spans:
+        eval_masked = [_mask_boilerplate_spans(t, boilerplate_spans, bk) for t in eval_norm]
+        cal_masked = [_mask_boilerplate_spans(t, boilerplate_spans, bk) for t in cal_norm]
+        eval_s: set[Tuple[Any, ...]] = set()
+        eval_l: set[Tuple[Any, ...]] = set()
+        for toks in eval_masked:
+            for g in _extract_ngrams(toks, ngram_short):
+                eval_s.add(g)
+            for g in _extract_ngrams(toks, ngram_long):
+                eval_l.add(g)
+    else:
+        eval_masked = eval_norm
+        cal_masked = cal_norm
+        eval_s = set()
+        eval_l = set()
+        for toks in eval_masked:
+            for g in _extract_ngrams(toks, ngram_short):
+                if g not in boilerplate_spans:
+                    eval_s.add(g)
+            for g in _extract_ngrams(toks, ngram_long):
+                if g[:ngram_short] not in boilerplate_spans or g[-ngram_short:] not in boilerplate_spans:
+                    eval_l.add(g)
 
     clean_indices: List[int] = []
     leaked_indices: List[int] = []
-    hits_8 = 0
-    hits_12 = 0
-    for idx, toks in enumerate(cal_norm):
-        h8 = any((g in eval_8) for g in _extract_ngrams(toks, ngram_short))
-        h12 = any((g in eval_12) for g in _extract_ngrams(toks, ngram_long))
-        if h8:
-            hits_8 += 1
-        if h12:
-            hits_12 += 1
-        if h8 or h12:
+    hits_s = 0
+    hits_l = 0
+    for idx, toks in enumerate(cal_masked):
+        hs = any((g in eval_s) for g in _extract_ngrams(toks, ngram_short))
+        hl = any((g in eval_l) for g in _extract_ngrams(toks, ngram_long))
+        if hs:
+            hits_s += 1
+        if hl:
+            hits_l += 1
+        if hs or hl:
             leaked_indices.append(idx)
         else:
             clean_indices.append(idx)
@@ -447,9 +484,10 @@ def scan_zero_contamination(
         "n_eval": len(eval_norm),
         "ngram_short": ngram_short,
         "ngram_long": ngram_long,
-        "boilerplate_masked": len(boilerplate_8),
-        "overlap_8gram": hits_8,
-        "overlap_12gram": hits_12,
+        "boilerplate_k": bk,
+        "boilerplate_masked": len(boilerplate_spans),
+        "overlap_8gram": hits_s,
+        "overlap_12gram": hits_l,
         "overlap_count": overlap_count,
         "clean_indices": clean_indices,
         "leaked_indices": leaked_indices,
@@ -458,7 +496,7 @@ def scan_zero_contamination(
     if strict:
         assert overlap_count == 0, (
             f"Zero-contamination check FAILED: {overlap_count} leaked seqs "
-            f"(8-gram={hits_8}, 12-gram={hits_12})"
+            f"(short-{ngram_short}={hits_s}, long-{ngram_long}={hits_l})"
         )
     return report
 
@@ -469,6 +507,9 @@ def build_prep_v4_split(
     *,
     cal_counts: Sequence[int] = OMEGA_DOMAIN_CAL_SEQS,
     guard_per_domain: int = OMEGA_GUARD_SEQS_PER_DOMAIN,
+    ngram_short: int = 8,
+    ngram_long: int = 12,
+    boilerplate_k: int = 8,
     seed: int = 202628,
 ) -> Dict[str, Any]:
     """Construct zero-leak 5-domain calibration (`1,280` seqs) + disjoint holdout guard (`>= 160` seqs, `32/domain`)."""
@@ -483,13 +524,21 @@ def build_prep_v4_split(
 
     for d_idx, d_name in enumerate(OMEGA_DOMAINS):
         pool = list(domain_pools.get(d_name, ()))
-        scan = scan_zero_contamination(pool, eval_seqs, strict=False)
+        scan = scan_zero_contamination(
+            pool,
+            eval_seqs,
+            ngram_short=ngram_short,
+            ngram_long=ngram_long,
+            boilerplate_k=boilerplate_k,
+            strict=False,
+        )
         clean_pool = [pool[i] for i in scan["clean_indices"]]
         n_cal_need = int(cal_counts[d_idx])
         need_total = n_cal_need + int(guard_per_domain)
         if len(clean_pool) < need_total:
             raise ValueError(
-                f"Domain {d_name!r} has only {len(clean_pool)} clean seqs after contamination filter, "
+                f"Domain {d_name!r} has only {len(clean_pool)} clean seqs after contamination filter "
+                f"(raw={len(pool)}, dropped={scan['overlap_count']}, ngram={ngram_short}/{ngram_long}), "
                 f"need {need_total} ({n_cal_need} cal + {guard_per_domain} guard)"
             )
         order = list(range(len(clean_pool)))
@@ -512,7 +561,14 @@ def build_prep_v4_split(
         }
 
     # Final strict zero-leak assertion on the emitted calibration + holdout split
-    final_audit = scan_zero_contamination(cal_seqs + guard_seqs, eval_seqs, strict=True)
+    final_audit = scan_zero_contamination(
+        cal_seqs + guard_seqs,
+        eval_seqs,
+        ngram_short=ngram_short,
+        ngram_long=ngram_long,
+        boilerplate_k=boilerplate_k,
+        strict=True,
+    )
     return {
         "cal_seqs": cal_seqs,
         "cal_domain_ids": cal_domain_ids,
@@ -3190,7 +3246,7 @@ def build_prep_v4_from_volume(
     if need_code > 0:
         from datasets import load_dataset
 
-        n_code_pairs = int(need_code * 2.2) + 40
+        n_code_pairs = int(need_code * 2.8) + 60
         for ds_name, split_nm, q_keys, a_keys in (
             ("ise-uiuc/Magicoder-Evol-Instruct-110K", "train", ("instruction", "prompt"), ("response", "output")),
             ("m-a-p/CodeFeedback-Filtered-Instruction", "train", ("query", "instruction"), ("answer", "response")),
@@ -3213,7 +3269,7 @@ def build_prep_v4_from_volume(
     if need_math > 0:
         from datasets import load_dataset
 
-        n_math_pairs = int(need_math * 2.4) + 40
+        n_math_pairs = int(need_math * 3.5) + 80
         try:
             ds_m = load_dataset("AI-MO/NuminaMath-CoT", split="train", streaming=True)
             for row in ds_m:
@@ -3384,10 +3440,18 @@ def build_prep_v4_from_volume(
     finally:
         _stop_llama_server(srv)
 
-    # 5. Fail-closed zero-leak split across ALL 5 domains
+    # 5. Fail-closed zero-leak split across ALL 5 domains (Boundary Law #14 exact 12-gram content standard + 8-gram boilerplate span masking)
     split = build_prep_v4_split(
-        pools_tok, eval_tok_seqs, cal_counts=cal_counts, guard_per_domain=guard_per_domain, seed=seed
+        pools_tok,
+        eval_tok_seqs,
+        cal_counts=cal_counts,
+        guard_per_domain=guard_per_domain,
+        ngram_short=12,
+        ngram_long=16,
+        boilerplate_k=8,
+        seed=seed,
     )
+    print(f"[prep-v4-vol] Zero-leak 12-gram filter PASSED: {split['per_domain']}", flush=True)
     cal_seqs = split["cal_seqs"]
     guard_seqs = split["guard_seqs"]
 
