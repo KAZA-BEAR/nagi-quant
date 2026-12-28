@@ -1,24 +1,49 @@
 # `nagi-quant`
 
-**New 2-Bit Stock-GGUF SOTA (`Nagi-v2-SOTA`) & Open-Source `Nagi-CDQ` + `Nagi-v3-Omega` Compiler — 20 Lean 4 Proof Pillars (`253` Theorems, `0 sorry`) & 24 Empirical Boundary Laws**
+**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL) & 2-Bit (`Nagi-v2-SOTA`) Stock-GGUF Flagships — 20 Lean 4 Proof Pillars (`253` Theorems, `0 sorry`) & 26 Empirical Boundary Laws**
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25604534.svg)](https://doi.org/10.5281/zenodo.25604534)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-253%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
-[![Tests](https://img.shields.io/badge/pytest-252%2F253%20PASS-1D4ED8.svg)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-PASS-1D4ED8.svg)](tests/)
 
 **Author:** Duong Quan (`nagisanzenin`)  
-**Quick Links:** [**Hugging Face Flagship `Nagi-v2-SOTA` & `E20` Weights**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [Model card source & build guide](docs/model-card/) · [**Technical Report `v2.0` PDF (arXiv `v2`, 8 pp.)**](paper/nagi_quant_theory_v2.pdf) · [**Crown-Jewel Master `v2` PDF (`Pillars XII–XVII`)**](paper/crown_jewel_master_v2.pdf) · [**Predictive Bridge & Identifiability (`Pillar XVIII`)**](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · [**arXiv `v2` Source Bundle**](paper/arxiv_v2_submission.tar.gz) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
+**Quick Links:** [**Hugging Face Flagships (`v3 Omega 4.49 bpw` & `v2 3.095 bpw`)**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [Model card source & build guide](docs/model-card/) · [**`E23` Empirical Closure & Laws #25–#26**](theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md) · [**Technical Report `v2.0` PDF (arXiv `v2`, 8 pp.)**](paper/nagi_quant_theory_v2.pdf) · [**Crown-Jewel Master `v2` PDF**](paper/crown_jewel_master_v2.pdf) · [**Predictive Bridge (`Pillar XVIII`)**](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
+
+![NAGI v3 Omega Near-Lossless 4.49 bpw Cover](docs/figures/omega45_cover.png)
+
+![NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL Paired Overview](docs/figures/omega45_paired.png)
+
+> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **20 self-contained pure Lean 4.37.1 proof pillars (`253` axiom-audited headline theorems / `2,500+` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 25 experiment suites (`E01–E23`, including `E18a/b/c`) including every falsified branch and `26` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
+
+---
+
+## 0. Flagship `Nagi-v3-Omega` Near-Lossless `4.492 bpw` (`E23`, `14.5655 GiB`) vs. `Unsloth UD-Q4_K_XL` (`14.6090 GiB`)
+
+Auditing the GGUF tensor headers revealed that `Unsloth UD-Q4_K_XL` (`15,686,273,120 B`) quantizes **all `418/418` linear tensors uniformly as `Q4_K`** (`0` `Q8_0` KV, `0` `Q6_K`, no gauges, no CDQ). In **`44.52 MiB` less space** (`15,639,589,152 B`, `file_type = 15`, `0` OPKL distillation, `0` custom kernels, bit-identical `mmproj` & `DFlash-2`), **`Nagi-v3-Omega` (`E23`)** packs **`104/104` `Q8_0` K/V + `21` `Q6_K` (`output.weight`, early/NoPE) + `9 Q5_K` + `156 Q4_K` + `127 IQ4_XS`** with ecosystem-safe bilinear gauges (`G_stock^eco`) and 6-cluster Softcap-Fisher Schur-CDQ (`374/417` matrix wins over v2, `1.53M` zero-leak tokens):
+
+| Paired Metric (Unmodified `llama.cpp`, Identical Prompts & Seeds) | `Nagi-v3-Omega 4.49` (`14.5655 GiB`) | `Unsloth UD-Q4_K_XL` (`14.6090 GiB`) | Delta / Ratio | Verdict |
+|---|---:|---:|---:|---|
+| **WikiText-2 Full PPL (`BF16 = 6.7090`)** | **`6.7686`** (`+0.89%` vs BF16) | `6.8984` (`+2.82%` vs BF16) | **`−0.1298`** (**`3.18×` closer**, `−68.5%` gap) | **CRUSH** |
+| **WikiText-2 / C4 KLD (`64` chunks) & Top-1** | **`0.01927` (`94.34%`)** / **`0.01753` (`94.45%`)** | `0.05309` (`90.88%`) / `0.05379` (`89.80%`) | **`−63.7%` / `−67.4%` KL**, **`+3.46` / `+4.65 pp`** | **CRUSH (`3×`)** |
+| **`val_128` BF16 KL (`131K` tok, `β = 0.995–1.002`)** | **`0.01897`** (Math **`0.01826`**, STEM `0.00646`) | `0.06479` (Math `0.10361`, STEM `0.02617`) | **`−70.7%` (`3.42×`)**, **Math `−82.4%` (`5.67×`!)** | **CRUSH (`3–5.7×`)** |
+| **Official `LiveCodeBench` (`201` paired, `1,500s` cap)** | **`88.56%`** (Hard **`77.78%`**; `284/335`, `341 tok/s`) | `84.08%` (Hard `66.67%`; `204/335`, `248 tok/s`) | **`+4.48 pp`** (`18–9`, Hard **`+11.11 pp`**) | **WIN** |
+| **Official Google `IFEval` (`539` paired)** | **`91.47%` strict / `94.25%` inst** (`0` loops) | `90.72%` strict / `93.94%` inst (`2` loops) | **`+0.74 pp`** (**`4/4` sweep**, `20–16`) | **WIN** |
+| **Official `EvalPlus` (`541` paired, `n=3`)** | **`84.47%` `avg@3`** / `87.43%` `pass@3` (`HE+ 92.78%`) | `84.10%` `avg@3` / `87.80%` `pass@3` (`HE+ 92.07%`) | **`+0.37 pp` `avg@3`** (`HE+ +0.71 pp`; `pass@3 −0.37 pp`) | **WIN (`avg@3`)** |
+| **Held-Out OOD (`192/192` incl. `64` probes)** | `80.47%` (`103/128`: **Math `46/64`**, Code `57/64`) | `81.25%` (`104/128`: Math `45/64`, Code `59/64`) | `−0.78 pp` (**Math `+1.56 pp`, `−7.9%` tok, `3 vs 5` trunc**) | **Tie (`0` loops)** |
+| **Total Repetition Loops (`2,635` gens)** | **`0`** | `3` (`2` IFEval + `1` LCB) | **`−100%` loops** | **WIN** |
+
+> **Honest 2-Bit Ablation (`Boundary Law #26`, withheld):** Compiling the same Softcap-Fisher weights at `3.095 bpw` (`10.0346 GiB`) set a new 2-bit **WT2 PPL record (`7.1359` vs `v2 7.1419`)** and beat Unsloth on **IFEval (`91.48%`, `+0.37 pp`)**, but triggered `domain_0` (FineWeb) guard rejections on all `6/6` early attention layers (`L0..L5`), raised prose KLD (`+8.8%`), and dropped EvalPlus `avg@3` (`83.61%` vs `v2 85.41%`) and LiveCodeBench (`−3.10 pp`). We withheld `omega_3p095` and keep **`Nagi-v2-SOTA` (`E22-S2`)** as the flagship 2-bit release — full mathematical forensics in [`theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md`](theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md) and receipts in [`experiments/receipts/omega_v3/`](experiments/receipts/omega_v3/).
+
+![NAGI v3 Omega 4.49 bpw BF16 Fidelity Comparison](docs/figures/omega45_fidelity.png)
+
+---
+
+## 1. Flagship 2-Bit `Nagi-v2-SOTA` (`E22`, `10.0346 GiB`) & `< 10 GiB` Campaigns (`Muse-Glimmer-1.5-30B`)
 
 ![Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS Official Crown 5-Suite Benchmark](docs/figures/crown5_nagi_v2_benchmark.png)
 
 ![Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS SOTA Gold n=5 & OOD Benchmark Overview](docs/figures/e22_nagi_v2_sota_benchmark.png)
-
-> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **18 self-contained pure Lean 4.37.1 proof pillars (`219` axiom-audited headline theorems / `2,095` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 24 experiment suites (`E01–E22`, including `E18a/b/c`) including every falsified branch and `24` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + Bilinear Gauge + Tail-Aware OPKL compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py), `19/19` [`test_predictive_bridge.py`](tests/test_predictive_bridge.py) PASS)**.
-
----
-
-## 1. Flagship `Nagi-v2-SOTA` (`E22`) & `< 10 GiB` Campaigns (`Muse-Glimmer-1.5-30B`, Paired Gold `n = 5` & `n = 3`)
 
 All Gold-Standard evaluations run identically on **unmodified stock `llama-server`** (`-ngl 99 -fa on --jinja`, `temp=0.6`, `top_p=0.95`, `top_k=40`, `reasoning_effort=low`, uniform `max_tokens=8192`, `ctx_size=10240`, `v2` canonical + symbolic grader, `0` C++ changes, `0` custom kernels).
 
@@ -96,9 +121,9 @@ Evaluated identically on **100% unmodified stock `llama.cpp` (`llama-perplexity`
 
 ---
 
-## 3. Eighteen-Pillar Pure Lean 4 Proof Canon (`219` Theorems, `0 sorry`)
+## 3. Twenty-Pillar Pure Lean 4 Proof Canon (`253` Theorems, `0 sorry`)
 
-> **Crown-Jewel Master Monograph `v2` (`0` warnings):** [`paper/crown_jewel_master_v2.pdf`](paper/crown_jewel_master_v2.pdf) *(supersedes [`Pillar XII v1.1`](paper/crown_jewel_pillar12_master_kl_eiv.pdf))* · **Full arXiv `v2` Paper:** [`paper/nagi_quant_theory_v2.pdf`](paper/nagi_quant_theory_v2.pdf) · **Complete 18-Pillar Theory:** [`theory/00_UNIFIED_THEORY.md`](theory/00_UNIFIED_THEORY.md) · **Pillar XVIII Monograph:** [`theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md`](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md)
+> **Crown-Jewel Master Monograph `v2` (`0` warnings):** [`paper/crown_jewel_master_v2.pdf`](paper/crown_jewel_master_v2.pdf) · **Full arXiv `v2` Paper:** [`paper/nagi_quant_theory_v2.pdf`](paper/nagi_quant_theory_v2.pdf) · **Complete 20-Pillar Theory:** [`theory/00_UNIFIED_THEORY.md`](theory/00_UNIFIED_THEORY.md) · **Pillar XVIII Monograph:** [`theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md`](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · **`E23` Empirical Closure (`Pillars XIX–XX`):** [`theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md`](theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md)
 
 > **Pillar XVIII — Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near the BF16 Ceiling) & 4-Tier Zero-False-Kill Verification Cascade ([`Pillar18`](formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean), [`04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md`](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md), [`src/predictive_bridge.py`](src/predictive_bridge.py), [`tests/test_predictive_bridge.py`](tests/test_predictive_bridge.py)):** Across all `E01–E22` + `Crown 5-Suite` receipts ([`experiments/receipts/retro_predictive_bridge/`](experiments/receipts/retro_predictive_bridge/)), **no scalar teacher-forced proxy is globally monotone with reasoning accuracy**. Near the BF16 ceiling (`< 10 GiB` frontier), pooled `val_128` composite KL **inverts sign** against `Gold n=3 MATH-500` (`r = +0.8679`, `ρ = +0.9429`, `6.7%` pairwise accuracy; `0.0%` excluding censored `E19`). Pillar XVIII proves the three exact mathematical walls (`T18a` margin-weighted blindness, `T18b` Goodhart inversion cone, `T18c` two-regime phase boundary & $1/\rho^2$ blowup), the `T18d` Youden-$J$ 4-tier cascade (`5/5` true winners retained, `0` false kills, `14/15` losers blocked [`15/15` strict zero-donor]), and the `T18e` `Nagi-PI` identifiability envelope. **Honest small-$n$ caveat:** Frontier regressions rest on retrospective **`n = 4`–`7`** checkpoints (3-feature OLS explodes to `LOO-R² = -59.24` before `λ=1` ridge; `[is_zero_opkl, donor_count]` `LOO-R² = +0.9639` [`n=7`] on `MATH-500` and `+0.7486` [`n=6`] on `Macro Avg` are within-architecture retrospective bounds, and the `$38.20–$47.19` primary / `$53.96–$62.94` full 36-ledger savings are in-sample counterfactuals requiring prospective validation on new model families).
 
@@ -140,7 +165,7 @@ Every Lean 4 module is pure zero-dependency Lean 4.37.1 (`0` Mathlib, computable
 
 ---
 
-## 4. Twenty-Four Empirical Boundary Laws (`#1–#24`: What Breaks at 2-Bit & Why)
+## 4. Twenty-Six Empirical Boundary Laws (`#1–#26`: What Breaks at 2-Bit & 4-Bit & Why)
 
 Every failed or mixed branch was isolated to its mathematical root cause instead of buried — complete receipt-exact tables in [`theory/01_EMPIRICAL_SYNTHESIS.md`](theory/01_EMPIRICAL_SYNTHESIS.md) and [`experiments/INDEX.md`](experiments/INDEX.md):
 
@@ -170,23 +195,25 @@ Every failed or mixed branch was isolated to its mathematical root cause instead
 | **22** | **Short-Horizon `seq_len=1024` Teacher-KL Anti-Proxy** | `E21-C2` cut `val_128` KL `-23.0%` & won `4/4` non-long STEM subjects (`+1.1 pp`), yet dropped `-22.2 pp` on `MATH [2048, ∞)` & `-4.4 pp` on `MMLU Eng` | Within `~0.99 pp` of BF16 (`96.07%` vs `95.08%`), `1024`-tok scale/norm optimization is an anti-proxy for `[2048, 8192]` self-verification (`T16d–T16e`) |
 | **23** | **Over-Distillation Inversion on Zero-Donor Substrates** | Adding `96`st Stage 3A Hazard-Lock OPKL + `439` Polyak flips on `E22-S2` cut `val_128` KL `0.1289→0.1259`, yet dropped OOD `83.59%→79.69%` & `MATH-500` `97.40%→97.00%` | Once zero-donor bilinear gauges + Schur-CDQ already hit `-14.2%` KL (`E22-S2`), pure weight-space compilation strictly dominates gradient OPKL |
 | **24** | **Native Template Delimiter Alignment** | Generic Harmony tags (`<\|channel\|>/<\|end\|>`) returned silent `exit_prob_mean = None` in `E21` & failed Stage 0 | `Muse-Glimmer-1.5-30B`'s actual `chat_template.jinja` uses `to=self/<\|eom\|>` (`200007`) and `to=user/<\|eot\|>` (`200008`); parsing template IDs restored exact `h_star_cum = 0.99943` |
+| **25** | **Uniform-Q4 Allocation Deficit** | `Unsloth UD-Q4_K_XL` (`14.61 GiB`) put all `418/418` linear tensors in uniform `Q4_K`, incurring `2.8×–5.7×` higher BF16 KL & `3.18×` larger WT2 PPL gap | Reinvesting `127` mid/late FFN `Q4_K→IQ4_XS` bytes into `104 Q8_0` K/V + `21 Q6_K` + `G_stock^eco` gauges + Schur-CDQ (`Nagi-v3-Omega`, `14.57 GiB`, `-44.5 MiB`) hits `+0.89%` PPL vs BF16 (`Pillar XIX/XX`) |
+| **26** | **2-Bit Softcap-Fisher Domain Saturation** | Running Softcap-Fisher weighting at `3.095 bpw` set a WT2 PPL record (`7.1359`) & IFEval (`+0.37 pp`), yet dropped EvalPlus `85.41%→83.61%` & LCB `-3.10 pp` | Rejected `6/6` early `L0..L5` attention blocks on FineWeb (`domain_0`), popping prose KLD `+8.8%` on the saturated 2-bit lattice (`Pillar XX :: T20c/e`); `E22-S2` sits at the stock-GGUF 2-bit Pareto floor |
 
 ---
 
 ## 5. Repository Map, Acknowledgments & Reproducibility
 
 ```text
-theory/          Unified 18-pillar monograph, Pillar XVIII surrogate-identifiability & 4-tier cascade (04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md), empirical synthesis (E01–E22, 24 Boundary Laws)
-formal/          18 pure Lean 4.37.1 proof pillars (219 axiom-audited headline theorems / 2,095 decls, 0 sorry) + verify_all.sh + axiom receipts
-src/             13-format bit-exact GPU GGML codecs, Bilinear VO/SwiGLU Gauges, Schur Nagi-CDQ, Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge & 4-Tier Cascade (src/predictive_bridge.py)
-tests/           Unit test suite (15 GGML formats, VO/SwiGLU gauges, Schur CDQ, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, plus 19/19 test_predictive_bridge.py)
-experiments/     Master ledger (INDEX.md), experiment plans, and raw JSON benchmark, diagnostic & retrospective predictive-bridge audit receipts
+theory/          Unified 20-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure & Laws #25–#26 (06_), empirical synthesis (E01–E23, 26 Boundary Laws)
+formal/          20 pure Lean 4.37.1 proof pillars (253 axiom-audited headline theorems / 2,500+ decls, 0 sorry) + verify_all.sh + axiom receipts
+src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauges, Softcap-Fisher Schur-CDQ (`Nagi-v3-Omega`), Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge (src/predictive_bridge.py)
+tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)
+experiments/     Master ledger (INDEX.md, E01–E23), experiment plans, and raw JSON receipts (incl. omega_v3/, crown5_suite/, e22_nagi_v2/, retro_predictive_bridge/)
 paper/           Technical Report v2.0 (arXiv v2 PDF + submission tarball) & Crown-Jewel Master Monograph v2 PDF + LaTeX sources
-docs/            Technical reports, Hugging Face Model Cards & publication benchmark figures
+docs/            Reproducible HF Model Card generator (docs/model-card/) & publication benchmark figures (docs/figures/)
 ```
 
 ### Community Acknowledgments
-- Retroactive thanks to **Chris ([`@scientist42-lab`](https://github.com/scientist42-lab))** for filing [GitHub Issue #1](https://github.com/nagisanzenin/nagi-quant/issues/1), identifying the `E17` validation/inference mismatch issues (including `val_24 ⊂ val_64` overlap, counterfactual `hv_u` fallback, `general.file_type` metadata, and the `gguf_rotate.py` / inference mismatch audit trail) that directly catalyzed our zero-leak rebuild (`E18c`) and the full `v2` paired Gold `n = 3` / `n = 5` audit pipeline.
+- Retroactive thanks to **Chris ([`@scientist42-lab`](https://github.com/scientist42-lab))** for filing [GitHub Issue #1](https://github.com/nagisanzenin/nagi-quant/issues/1), identifying the `E17` validation/inference mismatch issues (including `val_24 ⊂ val_64` overlap, counterfactual `hv_u` fallback, `general.file_type` metadata, and the `gguf_rotate.py` / inference mismatch audit trail) that directly catalyzed our zero-leak rebuild (`E18c`) and the full `v2`/`v3` paired audit pipeline.
 
 ### Run Unit Tests Locally
 ```bash
@@ -195,7 +222,7 @@ PYTHONPATH=src uv run --with torch --with numpy --with gguf --with jsonschema --
 uv run --with pytest pytest -q tests/test_predictive_bridge.py
 ```
 
-### Re-Verify All 219 Lean 4 Theorems (`18` Pillars, `0 sorry`, Core Axioms Only)
+### Re-Verify All 253 Lean 4 Theorems (`20` Pillars, `0 sorry`, Core Axioms Only)
 ```bash
 ./formal/verify_all.sh
 ```
