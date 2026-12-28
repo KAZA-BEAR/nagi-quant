@@ -1,4 +1,4 @@
-"""Build the Muse-Glimmer HF card locally. No Hub credentials required."""
+"""Build the Muse-Glimmer HF card locally (NAGI v3 Omega 4.49 bpw + NAGI v2 3.095 bpw). No Hub credentials required."""
 
 import csv
 import html
@@ -16,6 +16,9 @@ o = root / "build"
 for folder in ("assets", "svg"):
     (o / folder).mkdir(parents=True, exist_ok=True)
 
+# ---------------------------------------------------------------------------
+# Load NAGI v2 (3.095 bpw) metrics snapshot
+# ---------------------------------------------------------------------------
 subtitles = {
     "EvalPlus": "537 problems   /   3 attempts   /   extended tests",
     "LiveCodeBench": "276 problems   /   Aug 2024 – Feb 2025",
@@ -45,6 +48,17 @@ if [len(rows) for rows in groups.values()] != [6, 4, 5, 5, 3, 8, 4, 4, 8, 4, 4]:
     raise ValueError(
         "Check suite lengths and overview indices before changing the card layout."
     )
+
+# ---------------------------------------------------------------------------
+# Load NAGI v3 Omega (4.49 bpw Near-Lossless) metrics snapshot
+# ---------------------------------------------------------------------------
+groups_45: dict[str, list[tuple]] = {}
+with (root / "metrics_4p50.csv").open(encoding="utf-8", newline="") as f:
+    reader = csv.reader(f)
+    next(reader)
+    for title, k, x, y, difference, unit in reader:
+        groups_45.setdefault(title, []).append((k, x, y, float(difference), unit))
+
 pw = sync_playwright().start()
 b = pw.chromium.launch(
     channel="chrome"
@@ -86,6 +100,8 @@ red = "#b03c22"
 mut = "#4d5a6c"
 line = "#c8cbd0"
 bg = "#faf8f1"
+slate = "#69758a"
+ochre = "#94611e"
 
 
 def ser(x, y, v, size, c=fg, align="start", w=400):
@@ -96,17 +112,56 @@ def label(x, y, v, c=fg, align="start"):
     return t(x, y, v, 14, c, 600, align, 1.65)
 
 
+def val(x):
+    return float(x.rstrip("%").replace(",", ""))
+
+
+def fmt(d, rel):
+    return (f"{d:+.2f}".replace("-", "−") if d else "0.00") + ("%" if rel else "")
+
+
+def fmt1(d, rel):
+    if not d:
+        return "0.0%" if rel else "0.00"
+    if rel:
+        return f"{d:+.1f}%".replace("-", "−")
+    return f"{d:+.2f}".replace("-", "−")
+
+
+def head(h, no, name, sub):
+    return (
+        r(0, 0, 800, h, bg)
+        + r(26, 20, 748, 2, fg)
+        + label(27, 52, no, blue)
+        + ser(26, 100, name, 42)
+        + t(26, 135, sub, 18, mut, 400)
+    )
+
+
+def legend(multi=False, labels=None):
+    if labels is None:
+        items = [(28, "NAGI v2", blue), (157, "Unsloth UD-IQ2_XXS", slate)] + (
+            [(423, "NAGI E20", ochre)] if multi else []
+        )
+    else:
+        items = labels
+    a = ""
+    for x, k, c in items:
+        a += r(x, 157, 17, 13, c) + t(x + 25, 170, k, 18, fg, 500)
+    return a
+
+
 def cover():
     a = (
         r(0, 0, 800, 480, bg)
         + r(28, 22, 744, 3, fg)
         + label(28, 53, "MUSE-GLIMMER   1.5    /    30B")
-        + label(772, 53, "QUANTIZATION     ·     E22-S2", fg, "end")
+        + label(772, 53, "NEAR-LOSSLESS  ·  2-BIT", fg, "end")
         + r(28, 68, 744, 1, fg)
     )
-    a += ser(20, 205, "NAGI", 146) + ser(377, 153, "v2", 48, blue)
-    a += t(31, 251, "10.0346 GiB   /   IQ2_XXS   /   3.095 bpw", 20, fg, 500) + t(
-        31, 285, "Mixed-precision GGUF for llama.cpp", 19, mut, 400
+    a += ser(20, 205, "NAGI", 146) + ser(377, 153, "v3", 48, blue)
+    a += t(31, 251, "14.5655 GiB  /  4.492 bpw   ·   v2  10.0346 GiB  /  3.095 bpw", 18, fg, 500) + t(
+        31, 285, "Stock-GGUF mixed-precision builds for llama.cpp", 19, mut, 400
     )
     for i in range(52):
         u = i / 51
@@ -121,17 +176,17 @@ def cover():
             a += f'<polygon points="{" ".join(pts)}" stroke="{blue if j else fg}" stroke-width="1.1" fill="{bg}" fill-opacity=".18"/>'
     a += r(28, 327, 744, 1, fg)
     for x, n, k in [
-        (30, "95.42%", "Gold avg@5"),
-        (218, "−8.2%", "EvalPlus tokens"),
-        (411, "+7.81 pp", "Held-out code"),
-        (608, "−14.2%", "Composite KL"),
+        (30, "−70.7%", "BF16 KL (3.4×)"),
+        (218, "+0.89%", "WT2 PPL vs BF16"),
+        (411, "+4.48 pp", "LiveCodeBench"),
+        (608, "−82.4%", "Math KL (5.7×)"),
     ]:
         a += ser(x, 385, n, 44, blue) + t(x, 417, k, 18, fg)
     a += t(
         30,
         457,
-        "Changes relative to Unsloth UD-IQ2_XXS   ·   pp = percentage points",
-        16,
+        "NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL (−44.5 MiB smaller)   ·   2-bit NAGI v2 below",
+        15.5,
         mut,
         400,
     )
@@ -141,33 +196,357 @@ def cover():
 cover()
 
 
-def head(h, no, name, sub):
-    return (
-        r(0, 0, 800, h, bg)
-        + r(26, 20, 748, 2, fg)
-        + label(27, 52, no, blue)
-        + ser(26, 100, name, 42)
-        + t(26, 135, sub, 18, mut, 400)
+# ---------------------------------------------------------------------------
+# NAGI v3 Omega 4.49 bpw figures (FIG. 01 – FIG. 05)
+# ---------------------------------------------------------------------------
+def _row45(suite, idx):
+    return groups_45[suite][idx]
+
+
+def omega45_overview():
+    sections = [
+        (
+            "Coding ↑",
+            [
+                ("EvalPlus", 0, "EvalPlus · avg@3"),
+                ("EvalPlus", 1, "EvalPlus · pass@3"),
+                ("EvalPlus", 2, "HumanEval+ · avg@3"),
+                ("LiveCodeBench", 0, "LiveCodeBench · 201"),
+            ],
+        ),
+        (
+            "Hard code & format ↑",
+            [
+                ("LiveCodeBench", 3, "LiveCodeBench · Hard"),
+                ("IFEval", 0, "IFEval · strict prompt"),
+                ("IFEval", 2, "IFEval · strict inst."),
+                ("Out-of-distribution tests", 1, "OOD AIME / Olympiad"),
+            ],
+        ),
+        (
+            "Top-1 match & OOD ↑",
+            [
+                ("Top-1 BF16 agreement", 0, "WikiText-2 · Top-1"),
+                ("Top-1 BF16 agreement", 1, "C4 · Top-1"),
+                ("Out-of-distribution tests", 0, "OOD Combined · 128"),
+                ("Out-of-distribution tests", 2, "OOD MBPP+ code · 64"),
+            ],
+        ),
+        (
+            "Language modeling ↓",
+            [
+                ("Language modeling", 0, "WikiText-2 · perplexity"),
+                ("Language modeling", 1, "WikiText-2 · KL"),
+                ("Language modeling", 2, "C4 · KL"),
+                ("Language modeling", 3, "WT2 · Maximum KL"),
+            ],
+        ),
+        (
+            "BF16 fidelity · val_128 ↓",
+            [
+                ("BF16 fidelity", 0, "Overall mean KL"),
+                ("BF16 fidelity", 1, "FineWeb-Edu"),
+                ("BF16 fidelity", 2, "College / grad STEM"),
+                ("BF16 fidelity", 3, "Harmony math"),
+            ],
+        ),
+        (
+            "Harmony & tails ↓",
+            [
+                ("BF16 fidelity", 4, "Harmony code"),
+                ("BF16 fidelity", 5, "Science / chat / JSON"),
+                ("BF16 fidelity", 6, "val_128 · 99th pct KL"),
+                ("Language modeling", 4, "C4 · Maximum KL"),
+            ],
+        ),
+    ]
+    a = head(
+        1428,
+        "FIG. 01    /    NEAR-LOSSLESS 4.49 BPW",
+        "NAGI v3 Omega at a glance",
+        "Paired scores vs Unsloth UD-Q4_K_XL   ·   ↑ higher is better   ·   ↓ lower is better",
+    ) + legend(labels=[(28, "NAGI v3 Omega 4.49", blue), (252, "Unsloth UD-Q4_K_XL", slate)])
+    alt_parts = ["NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL."]
+    for i, (name, items) in enumerate(sections):
+        x = 28 + 385 * (i % 2)
+        y = 199 + (i // 2) * 329
+        a += r(x, y, 358, 1.5, fg) + ser(x, y + 34, name, 28)
+        for j, (suite, idx, k) in enumerate(items):
+            _, u, v, d, unit = _row45(suite, idx)
+            alt_parts.append(f"{k} {u} vs {v}.")
+            Y = y + 63 + 68 * j
+            higher = unit == "pp"
+            dstr = (fmt(d, False) + " pp") if higher else fmt1(d, True)
+            a += t(x, Y, k, 17, fg, 600) + t(
+                x + 357, Y, dstr, 16, mut, 500, "end"
+            )
+            for m, (z, c) in enumerate([(u, blue), (v, slate)]):
+                width = 254 * val(z) / (100 if higher else max(val(u), val(v)))
+                a += (
+                    r(x, Y + 10 + m * 18, 254, 10, "#e6e5e0")
+                    + r(x, Y + 10 + m * 18, width, 10, c)
+                    + t(
+                        x + 357,
+                        Y + 21 + m * 18,
+                        z,
+                        17,
+                        c if not m else fg,
+                        600 if not m else 400,
+                        "end",
+                    )
+                )
+    a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & GENERATION  ·  4.49 BPW", bg)
+    for x, k, v, d in [
+        (28, "File size", "14.5655 GiB", "−44.5 MiB vs Unsloth"),
+        (233, "LCB throughput", "341 tok/s", "vs 248 tok/s (284 vs 204)"),
+        (445, "Total loops", "0 vs 3", "2,635 generations"),
+        (612, "BF16 PPL gap", "−68.5%", "3.18× closer to BF16"),
+    ]:
+        a += (
+            t(x, 1259, k, 17, bg)
+            + ser(x, 1296, v, 30, bg)
+            + t(x, 1325, d, 15, "#ccd8f2")
+        )
+    a += t(
+        28,
+        1378,
+        "Accuracy and Top-1 bars span 0–100%. Perplexity and KL bars start at zero per pair.",
+        16.5,
+        fg,
+        400,
+    ) + t(
+        28,
+        1405,
+        "NAGI v3 Omega packs 104 Q8_0 KV + 21 Q6_K + gauges + CDQ; Unsloth Q4_K_XL is uniform Q4_K.",
+        15.5,
+        fg,
+        400,
     )
+    save("omega45_paired", 1428, a)
+    return " ".join(alt_parts)
 
 
-slate = "#69758a"
-ochre = "#94611e"
+alt_omega45_paired = omega45_overview()
 
 
-def legend(multi=False):
-    a = ""
-    for x, k, c in [(28, "NAGI v2", blue), (157, "Unsloth UD-IQ2_XXS", slate)] + (
-        [(423, "NAGI E20", ochre)] if multi else []
+def omega45_bench():
+    rows = [
+        ("EvalPlus · Overall+ avg@3 (541)", *_row45("EvalPlus", 0)[1:4]),
+        ("EvalPlus · Overall+ pass@3 (541)", *_row45("EvalPlus", 1)[1:4]),
+        ("EvalPlus · HumanEval+ avg@3 (164)", *_row45("EvalPlus", 2)[1:4]),
+        ("EvalPlus · MBPP+ avg@3 (377)", *_row45("EvalPlus", 4)[1:4]),
+        ("LiveCodeBench · Overall (201 paired)", *_row45("LiveCodeBench", 0)[1:4]),
+        ("LiveCodeBench · Easy (57)", *_row45("LiveCodeBench", 1)[1:4]),
+        ("LiveCodeBench · Medium (72)", *_row45("LiveCodeBench", 2)[1:4]),
+        ("LiveCodeBench · Hard (72)", *_row45("LiveCodeBench", 3)[1:4]),
+        ("IFEval · Prompt strict (539)", *_row45("IFEval", 0)[1:4]),
+        ("IFEval · Prompt loose (539)", *_row45("IFEval", 1)[1:4]),
+        ("IFEval · Instruction strict (539)", *_row45("IFEval", 2)[1:4]),
+        ("IFEval · Instruction loose (539)", *_row45("IFEval", 3)[1:4]),
+    ]
+    step = 86
+    h = 226 + len(rows) * step
+    a = head(
+        h,
+        "FIG. 02    /    ACCURACY  ·  4.49 BPW",
+        "External benchmarks",
+        "EvalPlus (541)   /   LiveCodeBench (201 paired)   /   IFEval (539)",
+    ) + legend(labels=[(28, "NAGI v3 Omega 4.49", blue), (252, "Unsloth UD-Q4_K_XL", slate)])
+    a += t(773, 170, "Higher is better", 17, mut, 500, "end")
+    for j, (k, x, y, d) in enumerate(rows):
+        Y = 212 + j * step
+        a += t(28, Y, k, 20, fg, 600) + t(
+            772, Y, fmt(d, False) + " pp", 18, mut, 500, "end"
+        )
+        for m, z in enumerate([x, y]):
+            c = [blue, slate][m]
+            w = 613 * val(z) / 100
+            a += (
+                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
+                + r(28, Y + 12 + m * 22, w, 14, c)
+                + t(
+                    772,
+                    Y + 25 + m * 22,
+                    z,
+                    19,
+                    blue if m == 0 else fg,
+                    600 if not m else 400,
+                    "end",
+                )
+            )
+    a += t(
+        28,
+        h - 19,
+        "Scale 0–100%. LCB completed 284/335 (NAGI) vs 204/335 (Unsloth) in 1,500s; scored on 201 paired items.",
+        14.5,
+        mut,
+        400,
+    )
+    save("omega45_bench", h, a)
+
+
+omega45_bench()
+
+
+def omega45_ood():
+    a = (
+        r(0, 0, 800, 444, fg)
+        + label(30, 44, "FIG. 03    /    HELD-OUT TESTS  ·  4.49 BPW", "#abcbff")
+        + ser(28, 99, "Code and mathematics", 42, bg)
+    )
+    a += t(
+        30,
+        141,
+        "NAGI v3 Omega  80.47% (103/128)   /   Unsloth Q4_K_XL  81.25% (104/128)   /   −0.78 pp",
+        18.5,
+        bg,
+    )
+    for j, (k, ns, c, change) in enumerate(
+        [
+            ("AIME / Olympiad math", [46, 45], "#91d6ff", "+1.56 pp"),
+            ("MBPP+ code", [57, 59], "#ffab8b", "−3.12 pp"),
+        ]
     ):
-        a += r(x, 157, 17, 13, c) + t(x + 25, 170, k, 18, fg, 500)
-    return a
+        x = 30 + 380 * j
+        a += (
+            r(x, 170, 350, 1, "#8796aa")
+            + t(x, 207, k, 21, bg)
+            + t(x + 349, 207, change, 20, c, 600, "end")
+        )
+        for l, n in enumerate(ns):
+            y = 244 + l * 93
+            a += t(x, y, ["NAGI v3 Omega", "Unsloth Q4_K_XL"][l], 17, bg) + t(
+                x + 348, y, f"{n}/64    {n / 64:.2%}", 17, bg, 500, "end"
+            )
+            for m in range(64):
+                a += dot(
+                    x + 6 + m % 16 * 22.25,
+                    y + 17 + m // 16 * 14,
+                    5,
+                    ["#91d6ff", "#faf8f1"][l] if m < n else "#42526b",
+                )
+    a += t(
+        30,
+        426,
+        "192/192 complete (incl. 64 probes)   ·   0 loops   ·   Truncations: 3 vs 5   ·   Math: 1,273 vs 1,382 tok (−7.9%)",
+        14,
+        "#ccd8f2",
+        400,
+    )
+    save("omega45_ood", 444, a)
 
 
-def val(x):
-    return float(x.rstrip("%").replace(",", ""))
+omega45_ood()
 
 
+def omega45_fidelity():
+    rows = [
+        ("WikiText-2 · Perplexity (BF16 = 6.7090)", *_row45("Language modeling", 0)[1:4]),
+        ("WikiText-2 · Mean KL (64 chunks)", *_row45("Language modeling", 1)[1:4]),
+        ("WikiText-2 · Maximum KL", *_row45("Language modeling", 3)[1:4]),
+        ("C4 · Mean KL (64 chunks)", *_row45("Language modeling", 2)[1:4]),
+        ("C4 · Maximum KL", *_row45("Language modeling", 4)[1:4]),
+        ("val_128 · Overall mean KL (131K tokens)", *_row45("BF16 fidelity", 0)[1:4]),
+        ("val_128 · FineWeb-Edu", *_row45("BF16 fidelity", 1)[1:4]),
+        ("val_128 · College / grad STEM", *_row45("BF16 fidelity", 2)[1:4]),
+        ("val_128 · Harmony math (5.67× lower)", *_row45("BF16 fidelity", 3)[1:4]),
+        ("val_128 · Harmony code (2.95× lower)", *_row45("BF16 fidelity", 4)[1:4]),
+        ("val_128 · Science / chat / JSON (3.02× lower)", *_row45("BF16 fidelity", 5)[1:4]),
+        ("val_128 · 99th percentile KL", *_row45("BF16 fidelity", 6)[1:4]),
+        ("val_128 · Single-token max KL (Harmony code)", *_row45("BF16 fidelity", 7)[1:4]),
+    ]
+    step = 84
+    h = 250 + len(rows) * step
+    a = head(
+        h,
+        "FIG. 04    /    FIDELITY  ·  4.49 BPW",
+        "BF16 fidelity & language modeling",
+        "WikiText-2, C4, and val_128 (131K tokens)   ·   2.8× to 5.7× lower KL across every domain",
+    ) + legend(labels=[(28, "NAGI v3 Omega 4.49", blue), (252, "Unsloth UD-Q4_K_XL", slate)])
+    a += t(773, 170, "Lower is better", 17, mut, 500, "end")
+    for j, (k, x, y, d) in enumerate(rows):
+        Y = 212 + j * step
+        dc = red if d > 0 else mut
+        a += t(28, Y, k, 19.5, fg, 600) + t(
+            772, Y, fmt1(d, True), 18, dc, 600 if d > 0 else 500, "end"
+        )
+        mx = max(val(x), val(y))
+        for m, z in enumerate([x, y]):
+            c = [blue, slate][m]
+            w = 613 * val(z) / mx
+            a += (
+                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
+                + r(28, Y + 12 + m * 22, w, 14, c)
+                + t(
+                    772,
+                    Y + 25 + m * 22,
+                    z,
+                    19,
+                    blue if m == 0 else fg,
+                    600 if not m else 400,
+                    "end",
+                )
+            )
+    a += t(
+        28,
+        h - 42,
+        "Zero-based scale per pair. Relative change vs Unsloth UD-Q4_K_XL.",
+        15,
+        mut,
+        400,
+    ) + t(
+        28,
+        h - 19,
+        "Exact Top-1 BF16 match: 94.34% vs 90.88% (WikiText-2) and 94.45% vs 89.80% (C4).",
+        15,
+        mut,
+        400,
+    )
+    save("omega45_fidelity", h, a)
+
+
+omega45_fidelity()
+
+
+def omega45_3p095_ablation():
+    a = head(
+        396,
+        "FIG. 05    /    2-BIT ABLATION",
+        "Why NAGI v2 remains the 3.095 bpw flagship",
+        "NAGI v2 (E22-S2)   →   NAGI v3 Omega at 3.095 bpw (same 10.0346 GiB size)",
+    )
+    for j, (name, n1, n2, delta, sub, c) in enumerate(
+        [
+            ("WikiText-2 PPL", "7.1419", "7.1359", "−0.0060", "New 2-bit PPL record", blue),
+            ("IFEval strict", "90.17%", "91.48%", "+1.31 pp", "+0.37 pp vs Unsloth", blue),
+            ("EvalPlus avg@3", "85.41%", "83.61%", "−1.80 pp", "Prose KLD +8.8% · withheld", red),
+        ]
+    ):
+        x = 26 + 255 * j
+        a += (
+            r(x, 165, 233, 1, mut)
+            + t(x, 198, name, 20, fg, 600)
+            + ser(x, 265, delta, 44, c)
+            + t(x, 309, n1 + "  →  " + n2, 18.5, fg)
+            + t(x, 338, sub, 16, mut)
+        )
+    a += t(
+        26,
+        376,
+        "Softcap-Fisher shifted 2-bit capacity to Harmony math (−19.2% KL) at code expense. Shipped: v3 Omega 4.49 + v2 3.095.",
+        13.5,
+        mut,
+        400,
+    )
+    save("omega45_3p095_ablation", 396, a)
+
+
+omega45_3p095_ablation()
+
+
+# ---------------------------------------------------------------------------
+# NAGI v2 (3.095 bpw) figures preserved intact (FIG. 06 – FIG. 18)
+# ---------------------------------------------------------------------------
 def overview():
     global alt
     sections = [
@@ -229,9 +608,9 @@ def overview():
     a = (
         head(
             1428,
-            "FIG. 01    /    MUSE-GLIMMER 1.5 30B",
+            "FIG. 06    /    2-BIT 3.095 BPW  ·  E22-S2",
             "NAGI v2 at a glance",
-            "Paired scores   ·   ↑ higher is better   ·   ↓ lower is better",
+            "Paired scores vs Unsloth UD-IQ2_XXS   ·   ↑ higher is better   ·   ↓ lower is better",
         )
         + legend()
     )
@@ -269,7 +648,7 @@ def overview():
                         "end",
                     )
                 )
-    a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & GENERATION", bg)
+    a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & GENERATION  ·  3.095 BPW", bg)
     for x, k, v, d in [
         (28, "File size", "10.0346 GiB", "vs 10.0029 GiB"),
         (233, "EvalPlus tokens", "−8.2%", "vs Unsloth"),
@@ -291,16 +670,12 @@ def overview():
     ) + t(
         28,
         1405,
-        "Differences compare NAGI v2 with Unsloth. Gold token and loop counts use n = 5.",
+        "Differences compare NAGI v2 with Unsloth UD-IQ2_XXS. Gold token and loop counts use n = 5.",
         17,
         fg,
         400,
     )
     save("paired", 1428, a)
-
-
-def fmt(d, rel):
-    return (f"{d:+.2f}".replace("-", "−") if d else "0.00") + ("%" if rel else "")
 
 
 overview()
@@ -343,9 +718,9 @@ def plot(i, number):
         28,
         h - 19,
         (
-            "Zero-based scale per pair. Relative change vs Unsloth."
+            "Zero-based scale per pair. Relative change vs Unsloth UD-IQ2_XXS."
             if rel
-            else "Scale 0–100%. Differences in percentage points for NAGI v2 vs Unsloth."
+            else "Scale 0–100%. Differences in percentage points for NAGI v2 vs Unsloth UD-IQ2_XXS."
         ),
         16,
         mut,
@@ -357,7 +732,7 @@ def plot(i, number):
 def ood():
     a = (
         r(0, 0, 800, 430, fg)
-        + label(30, 44, "FIG. 08    /    HELD-OUT TESTS", "#abcbff")
+        + label(30, 44, "FIG. 13    /    HELD-OUT TESTS  ·  3.095 BPW", "#abcbff")
         + ser(28, 99, "Code and mathematics", 42, bg)
     )
     a += t(
@@ -392,12 +767,13 @@ def ood():
 
 ood()
 order = [1, 2, 6, 7, 3, 4, 5, 8, 9, 10, 11]
-for n, i in enumerate(order, 2):
+for n, i in enumerate(order, 7):
     if i != 5:
         plot(i, n)
+
 a = head(
     368,
-    "FIG. 13    /    DISTILLATION",
+    "FIG. 18    /    DISTILLATION  ·  3.095 BPW",
     "Effect of additional distillation",
     "E22-S2   →   E22-3A after 96 OPKL steps",
 )
@@ -423,7 +799,7 @@ save("decision", 368, a)
 
 def img(i):
     title0, _sub, rows, _unit = panels[i - 1]
-    alt = (
+    alt_str = (
         title0
         + ". NAGI v2 vs Unsloth. "
         + "; ".join(
@@ -431,19 +807,23 @@ def img(i):
             for k, x, y, d, *e in rows
         )
     )
-    return f"![{alt}](assets/fig{i}.png)"
+    return f"![{alt_str}](assets/fig{i}.png)"
 
 
 md = (
     (root / "card.md.in")
     .read_text(encoding="utf-8")
+    .replace("{{omega45_paired}}", "![" + alt_omega45_paired + "](assets/omega45_paired.png)")
     .replace("{{paired}}", "![" + alt + "](assets/paired.png)")
 )
 for i in order:
     md = md.replace("{{fig" + str(i) + "}}", img(i))
 files = re.findall(r"\]\((assets/[^)]+\.png)\)", md)
-if len(set(files)) != 14 or "{{fig" in md:
-    raise ValueError("Check image references in card.md.in")
+expected_assets = 19
+if len(set(files)) != expected_assets or "{{" in re.sub(r"\{\{SHA256:[^}]+\}\}", "", md):
+    raise ValueError(
+        f"Check image references in card.md.in (got {len(set(files))}, expected {expected_assets})"
+    )
 (o / "README.md").write_text(md, encoding="utf-8")
 with zipfile.ZipFile(o / "card.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for name in ["README.md", *files]:
@@ -465,7 +845,7 @@ body = re.sub(
 )
 page = (
     """<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>NAGI v2 • model card</title><style>
+<title>NAGI v3 Omega & v2 • model card</title><style>
 body{margin:20px auto;max-width:850px;padding:0 18px 64px;color:#23324a;font:17px/1.6 system-ui;overflow-wrap:anywhere}
 img{max-width:100%;vertical-align:middle}pre{overflow:auto;background:#f5f5f5;padding:12px}a{color:#1647aa}
 </style><main>"""
@@ -477,9 +857,9 @@ p.route("https://**", lambda route: route.abort())
 p.goto((o / "index.html").as_uri())
 for width in (390, 940):
     p.set_viewport_size({"width": width, "height": 900})
-    if not p.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
- [...document.querySelectorAll('img[src^="assets/"]')].filter(i=>i.naturalWidth===1600).length===14"""):
+    if not p.evaluate(f"""() => document.documentElement.scrollWidth <= innerWidth &&
+ [...document.querySelectorAll('img[src^="assets/"]')].filter(i=>i.naturalWidth===1600).length==={expected_assets}"""):
         raise RuntimeError(f"Preview failed at {width}px")
-print(b.version, o / "index.html")
+print(b.version, o / "index.html", f"({expected_assets} assets @ 1600px verified)")
 b.close()
 pw.stop()

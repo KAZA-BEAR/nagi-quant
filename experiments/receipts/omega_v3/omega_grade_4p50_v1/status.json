@@ -1,0 +1,8 @@
+{
+  "job": "omega_grade_4p50_v1",
+  "hw": "CPU-8c16G",
+  "status": "ok",
+  "rc": 0,
+  "elapsed_s": 506.92,
+  "cmd": "python3 -m nagi_quant.crown5_eval grade --prep-dir /results/crown5_prep_v1 --out $OUT --nagi-dirs '/results/omega45_ep_v1,/results/omega45_iflcb_v1' --unsloth-dirs '/results/unslothq4_ep_v1,/results/unslothq4_iflcb_v1'  --workers 8"
+}

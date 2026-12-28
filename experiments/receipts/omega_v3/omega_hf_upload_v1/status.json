@@ -1,0 +1,39 @@
+{
+  "status": "ok",
+  "repo_id": "nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF",
+  "commit_url": "https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/commit/f5561fa6ab2f8857e66992ad075c0aaf661f6457",
+  "commit_oid": "f5561fa6ab2f8857e66992ad075c0aaf661f6457",
+  "commit_message": "Release NAGI v3 Omega Near-Lossless 4.49 bpw (14.57 GiB) + refreshed dual-tier Model Card & 19 assets",
+  "uploaded_ggufs": [
+    {
+      "vol_path": "/results/omega_compile_v2/Muse-Glimmer-1.5-30B-Nagi-v3-Omega-NearLossless-4p50bpw.gguf",
+      "path_in_repo": "Muse-Glimmer-1.5-30B-Nagi-v3-Omega-NearLossless-4p50bpw.gguf",
+      "bytes": 15639589152,
+      "gib": 14.5655,
+      "sha256": "f9aac3180c8bb22181c7787abe1379f4db32f5acf92c898001cd43791563d468"
+    }
+  ],
+  "uploaded_assets": [
+    "assets/cover.png",
+    "assets/decision.png",
+    "assets/fig1.png",
+    "assets/fig10.png",
+    "assets/fig11.png",
+    "assets/fig2.png",
+    "assets/fig3.png",
+    "assets/fig4.png",
+    "assets/fig5.png",
+    "assets/fig6.png",
+    "assets/fig7.png",
+    "assets/fig8.png",
+    "assets/fig9.png",
+    "assets/omega45_3p095_ablation.png",
+    "assets/omega45_bench.png",
+    "assets/omega45_fidelity.png",
+    "assets/omega45_ood.png",
+    "assets/omega45_paired.png",
+    "assets/paired.png"
+  ],
+  "uploaded_figure": false,
+  "wall_s": 73.67
+}

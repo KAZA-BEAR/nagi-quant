@@ -12,9 +12,9 @@ python3.12 -m venv .venv
 .venv/bin/python build.py
 ```
 
-Open `build/index.html` for a local preview. External badges require internet access. The build checks the 14 local images and page width at 390 and 940 px. Inspect the badges, text fit and chart labels visually too. Hugging Face uses its own CSS.
+Open `build/index.html` for a local preview. External badges require internet access. The build checks all 19 local images (`1600px` wide) and page width at 390 and 940 px. Inspect the badges, text fit and chart labels visually too. Hugging Face uses its own CSS.
 
-- `build/card.zip` contains only the Hub README and the 14 referenced PNGs. Keep the relative `assets/` paths when publishing. Leave unrelated Hub files untouched.
+- `build/card.zip` contains only the Hub README and the 19 referenced PNGs (NAGI v3 Omega 4.49 bpw + NAGI v2 3.095 bpw). Keep the relative `assets/` paths when publishing. Leave unrelated Hub files untouched.
 - `build/svg/` contains the editable vector figures.
 - `reference.sha256` records the original README, SVG sources and rendered PNGs. Run the following from this directory to check a fresh build.
 

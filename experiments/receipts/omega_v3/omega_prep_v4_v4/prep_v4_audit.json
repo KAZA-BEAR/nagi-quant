@@ -1,0 +1,60 @@
+{
+  "out_pt": "/results/omega_prep_v4_v4/prep_v4.pt",
+  "n_cal_seqs": 1280,
+  "n_guard_seqs": 160,
+  "total_cal_tokens": 1527808,
+  "margin_weight_mean": 1.0557,
+  "has_token_margin_weights": true,
+  "zero_leak_verified": true,
+  "n_eval_seqs_scanned": 15450,
+  "per_domain": {
+    "fineweb": {
+      "pool_raw": 691,
+      "pool_clean": 691,
+      "dropped_leaked": 0,
+      "n_cal": 384,
+      "n_guard": 32
+    },
+    "long_math": {
+      "pool_raw": 459,
+      "pool_clean": 428,
+      "dropped_leaked": 31,
+      "n_cal": 320,
+      "n_guard": 32
+    },
+    "code": {
+      "pool_raw": 468,
+      "pool_clean": 435,
+      "dropped_leaked": 33,
+      "n_cal": 256,
+      "n_guard": 32
+    },
+    "stem": {
+      "pool_raw": 543,
+      "pool_clean": 534,
+      "dropped_leaked": 9,
+      "n_cal": 192,
+      "n_guard": 32
+    },
+    "ifeval_format": {
+      "pool_raw": 246,
+      "pool_clean": 246,
+      "dropped_leaked": 0,
+      "n_cal": 128,
+      "n_guard": 32
+    }
+  },
+  "zero_leak_audit": {
+    "n_cal": 1440,
+    "n_eval": 15450,
+    "ngram_short": 12,
+    "ngram_long": 16,
+    "boilerplate_k": 8,
+    "boilerplate_masked": 5088,
+    "overlap_8gram": 0,
+    "overlap_12gram": 0,
+    "overlap_count": 0,
+    "zero_leak_verified": true
+  },
+  "wall_s": 648.9
+}

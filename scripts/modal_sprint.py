@@ -1535,6 +1535,51 @@ def sprint_e21_ood_gate_h200(
 
 @app.function(
     image=spin_image,
+    gpu="H200",
+    cpu=2.0,
+    memory=24576,
+    volumes={"/results": vol},
+    timeout=840,
+    startup_timeout=60,
+    retries=0,
+    max_containers=2,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+    single_use_containers=True,
+)
+def sprint_e21_ood_pair_h200(
+    job: str,
+    bundle_b64: str,
+    gguf_a: str,
+    gguf_b: str,
+    tag_a: str = "omega_4p50",
+    tag_b: str = "unsloth_q4",
+    suite_cache: str = "/results/e21_ood_suite_v1/suite.json",
+    max_gguf_bytes: int = 16_000_000_000,
+    parallel: int = 48,
+    max_tokens: int = 4096,
+    work_s: int = 720,
+) -> Dict[str, object]:
+    eff_ws = min(int(work_s), 750)
+    per_s = max(200, (eff_ws - 40) // 2)
+    cmd = (
+        f"python -m nagi_quant.run_sprint e21-ood-gate "
+        f"--gguf '{_results_path(gguf_a)}' --out-dir $OUT/{tag_a} "
+        f"--suite-cache '{_results_path(suite_cache)}' --skip-val-eval "
+        f"--max-gguf-bytes {max_gguf_bytes} --parallel {parallel} "
+        f"--max-tokens {max_tokens} --work-s {per_s} && "
+        f"python -m nagi_quant.run_sprint e21-ood-gate "
+        f"--gguf '{_results_path(gguf_b)}' --out-dir $OUT/{tag_b} "
+        f"--suite-cache '{_results_path(suite_cache)}' --skip-val-eval "
+        f"--max-gguf-bytes {max_gguf_bytes} --parallel {parallel} "
+        f"--max-tokens {max_tokens} --work-s {per_s}"
+    )
+    return _exec_bounded(job, bundle_b64, cmd, work_s=eff_ws, hw_label="H200-2c-24G-e21-ood-pair", omp_threads=2)
+
+
+@app.function(
+    image=spin_image,
     gpu="A100-80GB",
     cpu=2.0,
     memory=32768,
@@ -2271,6 +2316,17 @@ def main(
             parallel=(48 if parallel is None else parallel),
             max_tokens=(4096 if max_tokens is None else max_tokens),
             work_s=(1050 if work_s is None else work_s),
+        )
+    elif action == "e21_ood_pair":
+        res = sprint_e21_ood_pair_h200.remote(
+            job=job, bundle_b64=b64,
+            gguf_a=(gguf or src_gguf).strip(),
+            gguf_b=unsloth_gguf.strip(),
+            suite_cache=suite_cache,
+            max_gguf_bytes=max_gguf_bytes,
+            parallel=(48 if parallel is None else parallel),
+            max_tokens=(4096 if max_tokens is None else max_tokens),
+            work_s=(720 if work_s is None else work_s),
         )
     elif action == "e20_stage23_h200":
         e21_only_flags = [

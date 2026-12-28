@@ -1,0 +1,33 @@
+Suite,Metric,NAGI v3 Omega,Unsloth UD-Q4_K_XL,Difference,Unit
+EvalPlus,Overall  avg@3,84.47%,84.10%,0.37,pp
+EvalPlus,Overall  pass@3,87.43%,87.80%,-0.37,pp
+EvalPlus,HumanEval+  avg@3,92.78%,92.07%,0.71,pp
+EvalPlus,HumanEval+  pass@3,94.51%,93.90%,0.61,pp
+EvalPlus,MBPP+  avg@3,80.86%,80.64%,0.22,pp
+EvalPlus,MBPP+  pass@3,84.35%,85.15%,-0.80,pp
+LiveCodeBench,Overall  ·  201 paired,88.56%,84.08%,4.48,pp
+LiveCodeBench,Easy  ·  57,98.25%,96.49%,1.75,pp
+LiveCodeBench,Medium  ·  72,91.67%,91.67%,0.00,pp
+LiveCodeBench,Hard  ·  72,77.78%,66.67%,11.11,pp
+IFEval,Prompt · strict,91.47%,90.72%,0.74,pp
+IFEval,Prompt · loose,92.76%,92.58%,0.19,pp
+IFEval,Instruction · strict,94.25%,93.94%,0.31,pp
+IFEval,Instruction · loose,95.11%,94.93%,0.19,pp
+Out-of-distribution tests,Combined  ·  128,80.47%,81.25%,-0.78,pp
+Out-of-distribution tests,AIME / Olympiad  ·  64,71.88%,70.31%,1.56,pp
+Out-of-distribution tests,MBPP+ code  ·  64,89.06%,92.19%,-3.12,pp
+Top-1 BF16 agreement,WikiText-2 · Top-1,94.34%,90.88%,3.46,pp
+Top-1 BF16 agreement,C4 · Top-1,94.45%,89.80%,4.65,pp
+Language modeling,WT2 · perplexity,6.7686,6.8984,-1.88,%
+Language modeling,WT2 · KL,0.01927,0.05309,-63.7,%
+Language modeling,C4 · KL,0.01753,0.05379,-67.4,%
+Language modeling,WT2 · Maximum KL,2.06,5.16,-60.1,%
+Language modeling,C4 · Maximum KL,7.21,8.47,-14.9,%
+BF16 fidelity,Overall mean · val_128,0.01897,0.06479,-70.7,%
+BF16 fidelity,FineWeb-Edu,0.01463,0.04460,-67.2,%
+BF16 fidelity,College / grad STEM,0.00646,0.02617,-75.3,%
+BF16 fidelity,Harmony math,0.01826,0.10361,-82.4,%
+BF16 fidelity,Harmony code,0.04237,0.12502,-66.1,%
+BF16 fidelity,Science / chat / JSON,0.03429,0.10357,-66.9,%
+BF16 fidelity,val_128 · 99th percentile,0.278,1.028,-72.9,%
+BF16 fidelity,val_128 · Maximum KL,14.36,8.66,65.7,%
