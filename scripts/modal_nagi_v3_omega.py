@@ -410,14 +410,20 @@ try:
         unsloth_q4_gguf: str = "",
         kld_chunks: int = 64,
     ) -> None:
-        audit = _dry_run_report(
-            dual_harvest=dual_harvest,
-            enable_p_res=enable_p_res,
-            ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+        _validate_omega_flags_inline(
             cdq_passes=cdq_passes,
             lmhead_row_chunk=lmhead_row_chunk,
+            enable_p_res=enable_p_res,
+            ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
         )
         if dry_run or mode == "dry-run":
+            audit = _dry_run_report(
+                dual_harvest=dual_harvest,
+                enable_p_res=enable_p_res,
+                ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+                cdq_passes=cdq_passes,
+                lmhead_row_chunk=lmhead_row_chunk,
+            )
             print(json.dumps(audit, indent=2), flush=True)
             return
         b64 = base64.b64encode(_build_bundle(REPO_ROOT)).decode("ascii")
