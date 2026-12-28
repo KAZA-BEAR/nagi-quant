@@ -1,0 +1,503 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.66in,top=0.70in,bottom=0.70in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+
+\graphicspath{{figures/}{../docs/figures/}}
+
+\setlist{nosep,leftmargin=1.35em}
+\captionsetup{font=footnotesize,labelfont=bf}
+\setlength{\columnsep}{0.24in}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.72}
+\renewcommand{\dblfloatpagefraction}{0.72}
+
+\definecolor{accent}{HTML}{1E40AF}
+\definecolor{deep}{HTML}{0B2545}
+\definecolor{ink}{HTML}{0F172A}
+\definecolor{muted}{HTML}{475569}
+\definecolor{boxbg}{HTML}{F8FAFC}
+\definecolor{rulecol}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  citecolor=accent,
+  urlcolor=accent,
+  pdftitle={Why Low-Bit Stock-GGUF Quantization Fails and How to Reach Near-Lossless Fidelity: 26 Empirical Boundary Laws, 253 Machine-Checked Lean 4 Theorems Across 20 Proof Pillars, and Pure Weight-Space Compilation (Nagi-v3-Omega and Nagi-v2-SOTA)},
+  pdfauthor={Duong Quan}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{law}{Boundary Law}
+
+\newcommand{\leanid}[1]{\texttt{\scriptsize\color{deep}#1}}
+\newcommand{\crownbox}[2]{%
+  \par\smallskip\noindent
+  \fcolorbox{accent}{boxbg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+      {\small\bfseries\color{accent}#1}\par\vspace{3pt}
+      #2
+    \end{minipage}%
+  }\par\smallskip
+}
+
+\title{\vspace{-1.4em}\textbf{\Large Why Low-Bit Stock-GGUF Quantization Fails---and How to Reach Near-Lossless Fidelity:\\[2pt]
+26 Empirical Boundary Laws, 253 Machine-Checked Lean~4 Theorems,\\[2pt]
+and Pure Weight-Space Compilation (\texttt{Nagi-v3-Omega} \& \texttt{Nagi-v2-SOTA})}}
+
+\author{\textbf{Duong Quan} (\texttt{nagisanzenin})\\
+{\small Independent Researcher}\\
+{\footnotesize \href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}} \;\;$\cdot$\;\; DOI: \href{https://doi.org/10.5281/zenodo.25680328}{\texttt{10.5281/zenodo.25680328}}}\\
+{\footnotesize \href{https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}{\texttt{huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}}}}
+
+\date{\small December 29, 2026 \;\;$\cdot$\;\; Technical Report \texttt{v3.0} (Supersedes \texttt{v2.0}) \;\;$\cdot$\;\; Apache-2.0 Open Research Monograph}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Deploying 30B-class reasoning language models locally on consumer 12--24\,GB GPUs and 16--32\,GB unified-memory workstations depends on unmodified stock \texttt{llama.cpp} GGUF formats (\texttt{IQ2\_XXS} through \texttt{Q8\_0}). While widely downloaded GGUF releases ship strong binaries, their calibration corpora, layer-sensitivity schedules, and failure boundaries remain undocumented; meanwhile, academic post-training quantization (PTQ) papers rarely audit unmodified stock GGUFs across long-horizon reasoning templates ($[1024, 8192]$ tokens) or external execution benchmarks. We present a complete, fully open-source, machine-checked scientific record spanning \textbf{20 self-contained pure Lean~4.37.1 proof pillars} (\textbf{253 axiom-audited headline theorems / 2,500+ declarations}, $0$~\texttt{sorry}, $0$ custom axioms, $0$ \texttt{Classical.choice} in Pillars~XVIII--XX, explicit rational \texttt{QField} non-vacuity), \textbf{25 controlled experimental suites (\texttt{E01--E23})} from $1.5\text{B}$ to $30\text{B}$ dense and 128-expert MoE models, \textbf{26 Empirical Boundary Laws}, and an open-source 13-format GPU GGML compiler.
+
+In \texttt{v3.0}, we close both the theoretical and empirical arcs of stock-GGUF quantization:
+\textbf{(1)~Surrogate Identifiability (Pillar~XVIII):} Across \texttt{E01--E22}, no scalar teacher-forced proxy is globally monotone with reasoning accuracy; near the BF16 ceiling ($<10$\,GiB), pooled \texttt{val\_128} KL \emph{inverts sign} against \texttt{MATH-500} ($r{=}+0.868$), motivating a formal 4-tier verification cascade.
+\textbf{(2)~True Stock-GGUF Limit \& Dual-Harvest Compiler (Pillars~XIX--XX, \texttt{E23}):} Formalizing the ecosystem-safe automorphism group $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ (\texttt{mmproj}/\texttt{DFlash-2} bit-identical), 6-cluster Softcap-Fisher Schur-CDQ, and the 6-component stock-GGUF rate-distortion floor, we compile \texttt{Muse-Glimmer-1.5-30B} from BF16 with \emph{zero} distillation steps and \emph{zero} custom kernels.
+\textbf{(3)~Near-Lossless 4.49\,bpw Knockout (\texttt{Nagi-v3-Omega}, $14.5655$\,GiB):} Auditing \texttt{Unsloth UD-Q4\_K\_XL} ($14.6090$\,GiB) revealed that all $418/418$ linear tensors are uniformly quantized as \texttt{Q4\_K}. In \textbf{44.52\,MiB less space}, \texttt{Nagi-v3-Omega} places all $104/104$ K/V matrices in \texttt{Q8\_0} and $21$ critical projections in \texttt{Q6\_K} with $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ gauges and Schur-CDQ---achieving \textbf{WikiText-2 PPL $6.7686$} ($+0.89\%$ over BF16 $6.7090$ vs.\ $6.8984$, \textbf{$3.18\times$ closer}, $-68.5\%$ gap), cutting BF16 KL by \textbf{$2.76\times$--$5.67\times$} across every corpus (\texttt{val\_128} $-70.7\%$, \textbf{Harmony Math $-82.4\%$}), sweeping \textbf{$3/3$ paired external Crown benchmarks} (\texttt{LiveCodeBench} $88.56\%$ vs.\ $84.08\%$ [$+4.48$\,pp; Hard $+11.11$\,pp; $284$ vs.\ $204$ solved in $1{,}500$\,s at $341$ vs.\ $248$\,tok/s], \texttt{IFEval} $91.47\%$ vs.\ $90.72\%$ [$4/4$], \texttt{EvalPlus avg@3} $84.47\%$ vs.\ $84.10\%$), and recording \textbf{$0$ vs.\ $3$ repetition loops} across $2{,}635$ generations.
+\textbf{(4)~2-Bit Pareto Floor Confirmation (Law~\#26):} Compiling the exact same Softcap-Fisher objective on the fixed $3.095$\,bpw layout sets a new 2-bit WT2 PPL record ($7.1359$) and wins \texttt{IFEval} ($+0.37$\,pp), but triggers FineWeb guard rejections on all $6/6$ early attention layers (\texttt{L0--L5}) and drops \texttt{EvalPlus} ($85.41\%\to 83.61\%$). We withhold that 2-bit build and retain \textbf{\texttt{Nagi-v2-SOTA} (\texttt{E22-S2}, $10.0346$\,GiB)}---now verified with a \textbf{$3/5$ Official Crown 5-Suite win} ($0$ loops) alongside its \texttt{Gold n=5} ($95.42\%$) and Zero-Leak OOD ($+2.34$\,pp) wins---as our flagship 2-bit release.
+\end{abstract}
+
+\noindent\fcolorbox{accent}{boxbg}{\begin{minipage}{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}
+{\scriptsize\textbf{\color{accent}Changes in \texttt{v3.0} (Supersedes \texttt{v2.0}):} Expands the formal Lean~4 canon from $17 \to 20$ pillars ($202 \to 253$ theorems, $0$~\texttt{sorry}); adds Official External Crown 5-Suite verification for \texttt{Nagi-v2-SOTA} (\S\ref{sec:crown5}); formalizes Pillar~XVIII Surrogate-Identifiability (\S\ref{sec:p18}) and Pillars~XIX--XX Stock-GGUF Limits; reports \texttt{E23} (\texttt{Nagi-v3-Omega} Near-Lossless $4.492$\,bpw $3\times$--$5.7\times$ KL crush and the withheld $3.095$\,bpw ablation, \S\ref{sec:omega}); and documents Boundary Laws~\texttt{\#25--\#26} explaining the exact Q2-vs-Q4 divergence.}
+\end{minipage}}\par\smallskip
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Running frontier 30B-class open-weight reasoning models locally on consumer hardware spans two primary operating points inside unmodified stock \texttt{llama.cpp}~\cite{llamacpp}: an \emph{ultra-compact 2-bit tier} (${\sim}10$\,GiB, ${\sim}3.09$\,bpw for 12\,GB VRAM / 16\,GB unified memory) and a \emph{near-lossless 4-bit tier} (${\sim}14.6$\,GiB, ${\sim}4.49$\,bpw for 16--24\,GB VRAM / 24--32\,GB unified memory). Academic low-bit quantization systems such as QuIP\#~\cite{tseng2024quip}, QTIP~\cite{tseng2024qtip}, and PV-Tuning~\cite{malinovskii2024pv} achieve strong perplexity via custom trellis or codebook kernels, whereas practical deployment requires unmodified native GGML super-blocks (\texttt{IQ2\_XXS} through \texttt{Q8\_0}) with exact compatibility for multimodal projectors (\texttt{mmproj}) and speculative drafters (\texttt{DFlash-2}).
+
+Across 25 controlled experimental suites (\texttt{E01--E23}, including \texttt{E18a/b/c}) spanning $1.5\text{B}$, $8\text{B}$, $30\text{B}$ dense, and $30\text{B}$ 128-expert MoE models, we discovered that transplanting standard PTQ and distillation recipes into stock GGUFs fails in 26 distinct, algebraically predictable ways---even when aggregate 1-step teacher KL falls by $-18\%$ to $-25\%$. By diagnosing every negative branch to its mathematical mechanism, formalizing all 20 pillars in pure Lean~4~\cite{demoura2021lean4}, and testing our limit theorems directly at both $3.095$\,bpw and $4.492$\,bpw, we uncover a sharp dual-regime phase transition:
+\begin{itemize}
+  \item At \textbf{$3.095$\,bpw (2-bit tier)}, pure weight-space \texttt{Nagi-v2-SOTA} (\texttt{E22-S2}, $0$ OPKL) already sits against the irreducible 6-component stock-GGUF Pareto floor (Pillar~XX, \texttt{T20c}): reweighting curvature further toward Harmony reasoning in \texttt{E23} creates a zero-sum waterbed across \texttt{L0--L5} (Boundary Law~\#26).
+  \item At \textbf{$4.492$\,bpw (Q4-class tier)}, widely used baselines such as \texttt{Unsloth UD-Q4\_K\_XL} ($14.6090$\,GiB) quantize all $418/418$ linear tensors uniformly as \texttt{Q4\_K}, leaving a massive allocation deficit (Boundary Law~\#25). Reinvesting mid/late FFN bytes into $104$ \texttt{Q8\_0} K/V and $21$ \texttt{Q6\_K} critical projections alongside $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ gauges and Softcap-Fisher Schur-CDQ (\texttt{Nagi-v3-Omega}, $14.5655$\,GiB) cuts BF16 KL by \textbf{$2.76\times$--$5.67\times$} inside a \emph{smaller} file and approaches BF16 within $+0.89\%$ WikiText-2 perplexity.
+\end{itemize}
+
+\begin{figure*}[!t]
+  \centering
+  \begin{minipage}[t]{0.485\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{omega45_paired.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{omega45_fidelity.png}
+  \end{minipage}
+  \caption{\textbf{Flagship Near-Lossless Certification (\texttt{E23}): \texttt{Nagi-v3-Omega} ($14.5655$\,GiB, $4.492$\,bpw, $0$ OPKL) vs.\ \texttt{Unsloth UD-Q4\_K\_XL} ($14.6090$\,GiB, uniform \texttt{Q4\_K}).} \emph{Left:} 24-metric paired overview on unmodified stock \texttt{llama.cpp} ($-44.52$\,MiB smaller, $3/3$ Crown sweep, $341$ vs.\ $248$\,tok/s on LCB, $0$ vs.\ $3$ loops across $2{,}635$ generations, $3.18\times$ closer to BF16 WT2 PPL). \emph{Right:} Full BF16 fidelity breakdown across WikiText-2, C4, and all five \texttt{val\_128} domains ($131\text{K}$ zero-leak tokens), cutting KL by $63.7\%$--$82.4\%$ ($2.76\times$--$5.67\times$) while disclosing the worst-case single-token Harmony Code tail ($14.36$ vs.\ $8.66$).}
+  \label{fig:omega45_paired}
+\end{figure*}
+
+\paragraph{Contributions (100\% Open-Source, Apache-2.0).}
+\begin{enumerate}
+  \item \textbf{20-Pillar Pure Lean~4 Canon \& Master Formulation \texttt{v3} (\S\ref{sec:formal}):} $253$ axiom-audited headline theorems ($2{,}500+$ declarations, $0$~\texttt{sorry}, $0$ custom axioms, zero Mathlib dependencies), covering single-weight geometry through surrogate-identifiability limits (Pillar~XVIII) and the true ecosystem-safe stock-GGUF limit (Pillars~XIX--XX).
+  \item \textbf{Complete 26-Law Empirical Ledger (\S\ref{sec:laws}):} Systematic root-cause isolation of 26 positive and negative laws across \texttt{E01--E23}, culminating in Uniform-Q4 Allocation Deficit (Law~\#25) and 2-Bit Softcap-Fisher Domain Saturation (Law~\#26).
+  \item \textbf{Dual-Tier Pure Weight-Space Stock-GGUF Flagships (\S\ref{sec:compiler}--\S\ref{sec:omega}):} Bit-exact 13-format GPU GGML compiler releasing both \texttt{Nagi-v3-Omega} ($14.5655$\,GiB, Near-Lossless $4.492$\,bpw) and \texttt{Nagi-v2-SOTA} ($10.0346$\,GiB, 2-bit $3.095$\,bpw), backed by full external Crown benchmarks, Zero-Leak OOD suites, raw JSON receipts, and reproducible model-card code.
+\end{enumerate}
+
+% ============================================================================
+\section{Formal Canon: 20 Lean~4 Pillars \& Master Formulation \texorpdfstring{\texttt{v3}}{v3}}
+\label{sec:formal}
+
+Throughout \texttt{E01--E23} we enforced a \emph{mathematics-first gate}: every structural mechanism was proved in pure Lean~4.37.1 inside \texttt{formal/} prior to 30B GPU execution. Running \texttt{./formal/verify\_all.sh} compiles all 20 files in ${\sim}21$\,s on Apple Silicon, verifies zero occurrences of \texttt{sorry}/\texttt{admit}/\texttt{axiom}, audits every headline theorem with \texttt{\#print axioms} ($0$ \texttt{Classical.choice} in Pillars~XVIII--XX), and instantiates computable rational \texttt{QField} non-vacuity proofs.
+
+\crownbox{Master Formulation \texttt{v3} (20-Pillar Constrained Objective)}{%
+\vspace{-4pt}{\small
+\begin{equation}
+  \min_{\substack{g \,\in\, \mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}} \\[1pt] Q \,\in\, \mathcal{G}_{\mathrm{stock}}^{\text{0-donor}}(\le B)}} \;\;
+  \sup_{w \in \Delta^{C-1}} \sum_{c=1}^{C} w_c\, D_{\mathrm{KL}}\!\Big(P_c \,\Big\|\, Q_c\big(g \cdot W_{\mathrm{BF16}}\big)\Big)
+  \label{eq:master}
+\end{equation}
+subject to four operational invariants:
+\begin{align}
+  D_{\mathrm{KL}}(P_c \| Q_c) &\le D_{\mathrm{KL}}(P_c \| Q_c^{\mathrm{ref}}) \quad \forall c \in \mathcal{C}_{\mathrm{guard}}, \label{eq:c1}\\
+  b_j(Q) &\ge b_j(Q^{\mathrm{ref}}) \;\;\forall j \quad (\Delta_B^{\mathrm{donor}} = 0 \text{ at 2-bit}), \label{eq:c2}\\
+  \beta_{\mathrm{eff},c}(Q) &\ge 1 - \eta_c, \;\; D_{\mathrm{KL}}(h_t^\star \| h_t^Q) \le \varepsilon_h, \label{eq:c3}\\
+  \mathrm{Acc}_{\mathrm{exec}}(Q) &\ge \mathrm{Acc}_{\mathrm{exec}}(Q^{\mathrm{ref}}) - \varepsilon_{\mathrm{stat}}, \;\; \mathrm{Loop}_{3\text{-ch}} \le \tau_{\mathrm{loop}}. \label{eq:c4}
+\end{align}}
+}
+
+Table~\ref{tab:pillars} summarizes all 20 pillars ($253$ theorems). Pillars~XVIII--XX extend the v2.0 canon (\texttt{I--XVII}) to surrogate identifiability, wreath-monomial GQA invariance, softcap Jacobian Fisher curvature, and the exact stock-GGUF ceiling.
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{2.6pt}
+  \renewcommand{\arraystretch}{1.02}
+  \caption{\textbf{The 20-Pillar Machine-Checked Lean~4.37.1 Mathematical Canon (\texttt{formal/}, $253$ Theorems, $0$~\texttt{sorry}, $0$ Custom Axioms).} Verified end-to-end by \texttt{formal/verify\_all.sh} with saved \texttt{\#print axioms} receipts and computable \texttt{QField} non-vacuity instances.}
+  \label{tab:pillars}
+  \begin{tabularx}{\textwidth}{@{}llrlX@{}}
+    \toprule
+    \textbf{Pillar} & \textbf{Lean~4 Module} & \textbf{Thms} & \textbf{Laws / Exps} & \textbf{Core Formalized Theorems} \\
+    \midrule
+    \textbf{I} & \texttt{Pillar1\_RateDistortion\_LUT} & 30 & Foundations & Bennett non-uniform bit gain~\cite{bennett1948}, mirror folding, Hadamard spike contraction, GPTQ-EM descent, branchless NEON \texttt{TBL}. \\
+    \textbf{II} & \texttt{Pillar2\_Calibration\_EBMoE} & 16 & \texttt{E04--E05} & MSE-optimal Empirical-Bayes per-expert shrinkage ($\alpha_e^\star$), stock GGUF imatrix realizability, $E/k$ MoE risk, router-margin bound. \\
+    \textbf{III} & \texttt{Pillar3\_PostRCO\_Horizon\_Gauge} & 15 & Laws \#1,\#3 & Deep-horizon variance compounding, 15-format GGML homogeneity, \texttt{SalientRMSMomentum} bound, \textbf{\texttt{W2A16} RMSNorm-fold blowup}. \\
+    \textbf{IV} & \texttt{Pillar4\_SOTA\_Breakthrough\_T1\_T4} & 11 & Law \#4 & \textbf{T1} embd-vs-depth KKT, \textbf{T2a--c} angular floor + closed-form \texttt{IQ2\_S}/\texttt{IQ3\_S}, \textbf{T3} $2^{-2b}$ bottleneck, \textbf{T4} diagonal blindness \& Top-2 margin. \\
+    \textbf{V} & \texttt{Pillar5\_Polyak\_Discrete\_Descent} & 8 & Law \#5 & \textbf{T5a} Polyak efficiency-ranked multi-flip descent, \textbf{T5b} $4L_0$ overshoot cliff, \textbf{T5c} exact \texttt{IQ2\_XXS} parity, \textbf{T5d} calibration SNR wall. \\
+    \textbf{VI} & \texttt{Pillar6\_NagiApex\_QEP\_KKT} & 9 & \texttt{E13--E14} & \textbf{T6a} damped QEP, \textbf{T6b} Block-Cholesky Schur LDLQ, \textbf{T6c--d} KKT \& $16\times$ GQA K/V, \textbf{T6e} AWQ gauge, \textbf{T6f} \texttt{IQ3\_XXS} parity, \textbf{T6g} EvoPress. \\
+    \textbf{VII} & \texttt{Pillar7\_ParetoSOTA\_Dominance} & 10 & Laws \#6--\#7 & \textbf{T7a} zero allocation deficit, \textbf{T7b} $(1{+}\kappa)^k$ early compounding, \textbf{T7c--e} $\Delta^2$ Pareto dominance, \textbf{T7f--h} trajectory survival \& Cantelli. \\
+    \textbf{VIII} & \texttt{Pillar8\_JinjaControlShift\_Sprint} & 8 & Law \#8 & \textbf{T8a} Harmony control-token shift, \textbf{T8b} stopping-hazard length \& truncation law, \textbf{T8c--d} $\Delta^4$ Pareto recovery, \textbf{T8e--f} $k$-shard eval. \\
+    \textbf{IX} & \texttt{Pillar9\_Nullspace\_ForwardKL\_Shrinkage} & 7 & Laws \#9--\#10 & \textbf{T9a} zero-Hessian nullspace blowup ($4.66\times$ KL), \textbf{T9b} \textbf{Forward-KL logit shrinkage $\beta^\star = v/(v{+}s) < 1$}, \textbf{T9c--e} margin compression. \\
+    \textbf{X} & \texttt{Pillar10\_CalibrationSupport\_DonorTradeoff} & 7 & Law \#11 & \textbf{T10a} Simpson calibration overfitting, \textbf{T10b} convex-knee donor asymmetry (0 FFN donors), \textbf{T10c} truncation identity, \textbf{T10d--e} \texttt{P8} band. \\
+    \textbf{XI} & \texttt{Pillar11\_InversionFree\_CDQuant\_DualOracle} & 7 & Law \#12 & \textbf{T11a} inversion-free quadratic exactness, \textbf{T11b} monotone CDQuant guard, \textbf{T11c} full-$H_{I_t,I_t}$ dominance, \textbf{T11d--e} 3-stream oracle. \\
+    \textbf{XII} & \texttt{Pillar12\_MasterKL\_Saturation\_EIV} & 8 & Laws \#12--\#13 & \textbf{Crown Jewel:} Exact perfect-square EIV optimum $R(u){-}R^\star$, \textbf{T12d} variance restoration, \textbf{T12f} finite-$N$ Cantelli saturation floor. \\
+    \textbf{XIII} & \texttt{Pillar13\_SchurCDQ\_DeployedOracle\_ZeroLeak} & 8 & Law \#14 & \textbf{T13b} diagonal energy loss $\rho^2\|q^\star\|_H^2$, \textbf{T13c} Schur precision $p_1 \le a$, \textbf{T13d} deployed \texttt{hv\_q} gate, \textbf{T13e} 4-face \texttt{Q4\_K} KKT. \\
+    \textbf{XIV} & \texttt{Pillar14\_OODTail\_Condorcet\_PostNorm} & 13 & \texttt{E19} & \textbf{T14a} Zero-QEP minimax + Ledoit-Wolf, \textbf{T14b} dispersion chains, \textbf{T14c} Condorcet $4.6\times$ compression, \textbf{T14d} Huber, \textbf{T14e} post-norm defect. \\
+    \textbf{XV} & \texttt{Pillar15\_ScaleBypass\_ExposureBifurcation\_Censoring} & 15 & Laws \#15--\#18 & \textbf{T15a} RMSNorm directional bypass, \textbf{T15b} asym Huber + $185\times$ flipped margin, \textbf{T15c} DC-bias \& NoPE, \textbf{T15d} attractor trap, \textbf{T15e} censoring. \\
+    \textbf{XVI} & \texttt{Pillar16\_HorizonAntiProxy\_AttnQRouting\_SaturationLimit} & 15 & Laws \#19--\#22 & \textbf{T16a} exit cliff, \textbf{T16b} $4\,\mathrm{JSD}$ secant decay \& KV lever, \textbf{T16c} \texttt{attn\_q} trade-off, \textbf{T16d} $1024$-tok anti-proxy, \textbf{T16e} sharp Cantelli bound. \\
+    \textbf{XVII} & \texttt{Pillar17\_GaugeEquivalence\_HazardLock\_ScaleRLVR\_Power99} & 15 & Laws \#23--\#24 & \textbf{T17a} SwiGLU + GQA/RoPE2$\times$2 exact gauges, \textbf{T17b} zero-donor dominance, \textbf{T17c} hazard chain rule, \textbf{T17d} scale-RLVR, \textbf{T17e} two-level variance. \\
+    \textbf{XVIII} & \texttt{Pillar18\_PredictiveBridge\_SurrogateIdentifiability} & 17 & \texttt{E01--E22} & \textbf{T18a} margin-weighted KL blindness, \textbf{T18b} Goodhart inversion cone, \textbf{T18c} BF16-ceiling phase boundary, \textbf{T18d} Youden-$J$ 4-tier cascade, \textbf{T18e} \texttt{Nagi-PI}. \\
+    \textbf{XIX} & \texttt{Pillar19\_WreathMonomial\_MarginHessian\_EIVFreeQEP\_MinimaxRD} & 17 & Law \#25, \texttt{E23} & \textbf{T19a} GQA Wreath-Monomial invariance, \textbf{T19b} Top-2 margin Hessian, \textbf{T19c} EIV-free QEP, \textbf{T19d} 5-domain minimax gate, \textbf{T19e} dyadic near-lossless RD ladder. \\
+    \textbf{XX} & \texttt{Pillar20\_TrueStockGGUFLimit\_ResidualPerm\_HessianRayCDQ\_QATBarrier} & 17 & Laws \#25--\#26 & \textbf{T20a} ecosystem-safe $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ ($1{,}750{,}528$ DOFs), \textbf{T20b} Lyapunov Nash CDQ, \textbf{T20c} 6-component stock-GGUF ceiling, \textbf{T20d} QAT barrier, \textbf{T20e} softcap Jacobian $(1{-}(z/20)^2)^2$ 6-cluster Fisher. \\
+    \midrule
+    \textbf{Total} & \textbf{20 pure Lean~4.37.1 files} & \textbf{253} & \textbf{\texttt{E01--E23}} & \textbf{Complete end-to-end theory (2,500+ verified declarations, $0$~\texttt{sorry}, core axioms only).} \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+\subsection{Pillar XVIII: Why Scalar KL Inverts Near the BF16 Ceiling}
+\label{sec:p18}
+
+Auditing all \texttt{E01--E22} and Crown~5-Suite receipts (\texttt{experiments/receipts/retro\_predictive\_bridge/}) reveals a fundamental measurement barrier: \emph{no single scalar teacher-forced metric is globally monotone with autoregressive reasoning accuracy}. Across the $<10$\,GiB frontier, pooled \texttt{val\_128} composite KL \textbf{inverts sign} against \texttt{Gold n=3 MATH-500} ($r{=}+0.8679$, Spearman $\rho{=}+0.9429$, $6.7\%$ pairwise concordance; $0.0\%$ excluding censored \texttt{E19}). Pillar~XVIII formalizes the three exact mathematical obstructions (\texttt{T18a} margin-weighted blindness, \texttt{T18b} Goodhart inversion cone, \texttt{T18c} two-regime phase boundary and $1/\rho^2$ sample blowup) and proves the \texttt{T18d} Youden-$J$ 4-tier verification cascade (\texttt{src/predictive\_bridge.py}, $19/19$ tests PASS), which retains $5/5$ true winners with $0$ false kills while blocking $14/15$ losers ($15/15$ under strict zero-donor). \emph{Honest small-$n$ caveat:} frontier linear fits rest on retrospective $n{=}4\text{--}7$ checkpoints (requiring $\lambda{=}1$ ridge regularization) and in-sample counterfactual compute savings require prospective validation on unseen model families.
+
+% ============================================================================
+\section{Bit-Exact 13-Format GPU GGML Codecs}
+\label{sec:codecs}
+
+Standard GGUF files pack 256-weight super-blocks (or 32-weight \texttt{Q8\_0}/\texttt{Q2\_0} blocks) into heterogeneous binary layouts. In \texttt{src/nagi\_quant/}, we implement pure-PyTorch GPU-vectorized unpack, dequantize, projection, and repack kernels for all 13 GGML formats used across 8B--30B checkpoints: \texttt{Q8\_0}, \texttt{Q2\_0}, \texttt{Q2\_K}, \texttt{Q3\_K}, \texttt{Q4\_K}, \texttt{Q5\_K}, \texttt{IQ4\_XS}, \texttt{IQ1\_S}, \texttt{IQ1\_M}, \texttt{IQ2\_XXS}, \texttt{IQ2\_XS}, \texttt{IQ2\_S}, \texttt{IQ3\_XXS}, and \texttt{IQ3\_S} (plus \texttt{Q6\_K} parity):
+\begin{itemize}
+  \item \textbf{Bit-Exact Dequantization \& Zero-Byte Roundtrip:} $\max|W_{\text{torch}} - W_{\text{gguf.quants}}| = 0.0$ in FP32 across all formats; unmodified tensors roundtrip with $0$ differing bytes; valid \texttt{general.file\_type} metadata (\texttt{15} for $4.49$\,bpw, \texttt{19} for $3.095$\,bpw) and $0$ silent \texttt{IQ4\_NL} fallbacks verified in headers.
+  \item \textbf{Closed-Form Vector-Lattice \& KKT Projectors:} Branchless global Euclidean projection onto \texttt{IQ2\_S} ($262{,}144$ signed 8D codewords, \texttt{T2c}), \texttt{IQ3\_S} ($8{,}192$ 4D codewords), \texttt{IQ2\_XXS} ($32{,}768$ even-parity codewords, \texttt{T5c}), and \texttt{IQ3\_XXS} ($8{,}388{,}608$ paired-parity codewords, \texttt{T6f}), plus exact 4-face non-negative KKT \texttt{Q4\_K} projection (\texttt{T13e}).
+  \item \textbf{Live Stock \texttt{llama-server} Parity:} Every 30B checkpoint executes on unmodified CUDA \texttt{llama.cpp} (\texttt{verify\_logits} $3/3$ exact top-1 match, $\max|\Delta\log p|{=}0.0032\text{--}0.0130$; $3/3$ Tier-0 smoke PASS on both \texttt{Nagi-v3-Omega} builds).
+\end{itemize}
+
+% ============================================================================
+\section{Twenty-Six Empirical Boundary Laws (\texorpdfstring{\texttt{E01--E23}}{E01-E23})}
+\label{sec:laws}
+
+Every falsified or constrained branch across our 25 experimental suites was isolated to its algebraic mechanism rather than discarded.
+
+\subsection{Foundational PTQ, Allocation \& Template Laws (\#1--\#12)}
+
+\begin{enumerate}
+  \item \textbf{\texttt{W2A16} Rotation Paradox (\texttt{T6}, \texttt{E07}):} Folding FP32 \texttt{RMSNorm} gains $\gamma$ into 2-bit weights for offline $R_1{+}R_2$ rotation~\cite{ashkboos2024quarot,liu2025spinquant} destroys the FP32 outlier shield, worsening \texttt{Qwen3-8B} \texttt{IQ2\_XXS}/\texttt{Q2\_K} KL by \textbf{$3.32\times$--$3.65\times$}.
+  \item \textbf{Silent \texttt{IQ4\_NL} MoE Fallback \& Starvation (\texttt{Pillar~II}, \texttt{E04--E05}):} \texttt{llama-quantize IQ3\_XXS} silently leaves $97\%$ of non-256-divisible MoEs at $4.5$-bpw \texttt{IQ4\_NL}; \texttt{EB-MoE} shrinkage $\alpha_e^\star$ cures $368\times$ cold-expert starvation ($100\%$ JSON), exposing a top-$k$ router-margin ceiling.
+  \item \textbf{Uniform-Step STE Cliff (\texttt{T5a--b}, \texttt{E08--E12}):} \texttt{Lion}/\texttt{AdamW} trigger synchronized rounding cliffs (KL $0.115\to 1.733$); cured by \texttt{SalientRMSMomentum} + hysteresis or Polyak flips capped below $4L_0$.
+  \item \textbf{Embedding KKT \& Super-Scale Inversion (\texttt{T1--T4}, \texttt{E11}):} Leaving 202K \texttt{token\_embd} in BF16 starves 47 layers into 1-bit; on sharp 30B quants, super-scale-only FKL cuts KL $-12.8\%$ while dropping \texttt{MATH-500} $-1.40$\,pp.
+  \item \textbf{$226\text{K}$-Token Post-Hoc SNR Wall (\texttt{T5d}, \texttt{E12}):} Low-SNR post-hoc patching stalls at $-5.3\%$ held-out KL ($6/6$ lattice backtracks); breaking the SNR wall requires $1.5\text{M}\text{--}2.0\text{M}$ unique tokens.
+  \item \textbf{Silent \texttt{output.weight} Omission (\texttt{T7b}, \texttt{E13}):} Stock \texttt{llama-imatrix} skips \texttt{output.weight} ($416/417$) unless \texttt{-{}-collect-output-weight} is passed (upstream PR~\#35810), corrupting EvoPress~\cite{sieberling2024evopress} early layers.
+  \item \textbf{Non-Pareto Generalization \& Pinsker Law (\texttt{T7c--d}, \texttt{E13}):} On greedy 30B arms, $\mathrm{Acc}_{\text{3-bench}} \approx 91.18\% - 23.28\sqrt{\mathrm{KL}_{\text{FW}}}$ ($R^2{=}0.9593$); winning aggregate KL while losing \texttt{FineWeb} $+13.7\%$ loses $-1.34$\,pp live.
+  \item \textbf{Chat-Template Control-Token Covariate Shift (\texttt{T8a--d}, \texttt{E11--E15}):} Stripping special tokens ($\text{tid}\ge 200{,}000$) inflates greedy \texttt{-{}-jinja} latency $+9\%\text{--}22\%$ even after $10/10$ plain-text Pareto sweeps.
+  \item \textbf{Zero-Hessian Harmony Nullspace Explosion (\texttt{T9a}, \texttt{E15}):} Plain-text second-order Hessians beat \texttt{FineWeb} $-13.3\%$ while exploding \textbf{$4.66\times$ KL} ($7.33\times$ margin) on native \texttt{-{}-jinja} control tokens; cured in \texttt{E16--E17}.
+  \item \textbf{Forward-KL Logit-Scale Shrinkage (\texttt{T9b--e}, $4/4$ runs):} Under angular noise $s>0$, Forward-KL uniquely forces $\beta^\star = v/(v{+}s) < 1$, compressing stopping margins and inflating \texttt{MATH} truncations ($20/250$ in \texttt{E15} despite a $16/16$ Harmony sweep).
+  \item \textbf{Calibration Overfitting \& Convex-Knee FFN Raid (\texttt{T10a--e}, \texttt{E16}):} Low-rank $n_{\text{cal}}{=}160$ ($4.0$ tok/channel vs.\ $d_{\text{ff}}{=}20{,}480$) + downgrading $14$ FFN donors ($1.47\text{B}$ params) degraded \texttt{FineWeb} $+8.79\%$ and \texttt{MATH-64} $-4.69$\,pp.
+  \item \textbf{EIV Slope Attenuation \& Heavy-Tail X-Ray (\texttt{T12a--d}, \texttt{E17/E18a}):} Asymmetric L2 on noisy $x_q$ plus contraction Bug~\#1 cut LM-head MSE $-38.3\%$ and won median \texttt{FineWeb p50} $-10.7\%$, yet raised mean \texttt{FineWeb} KL $+10.6\%$ via $1\%$ tail spikes (\texttt{p99} $+24.4\%$, $\max +62.7\%$, $95.2\%$ from \texttt{blk.0..51}).
+\end{enumerate}
+
+\subsection{Long-Horizon, Distillation \& Dual-Regime Laws (\#13--\#26)}
+
+\begin{enumerate}
+  \setcounter{enumi}{12}
+  \item \textbf{30B Saturation Wall \& Guard Fragmentation (\texttt{T12f}, \texttt{E18b}):} Cutting \texttt{val\_64} KL to $0.0764$ ($-19.1\%$, beating $+737$\,MiB \texttt{UD-IQ2\_XS} $4/4$ on Harmony) froze \texttt{MATH-500} ($78.8\%$) while overly tight \texttt{fw\_tol}$=1.000$ rejected $60/417$ matrices, dropping \texttt{MMLU} $-4.0$\,pp.
+  \item \textbf{Counterfactual \texttt{hv\_u} Regret \& Boilerplate Filtering (\texttt{T13d}, \texttt{E18c}, closes Issue~\#1):} Gating strictly on deployed \texttt{hv\_q} lifted wins to $416/417$ ($0$ FFN rollbacks) and hit \texttt{HumanEval} $98.17\%$ ($+1.22$\,pp greedy record). Masking $\text{df}\ge 4$ 8-gram template boilerplate rescued $83$ clean Harmony sequences while catching all $54$ leaks.
+  \item \textbf{RMSNorm Directional Bypass \& $185\times$ Flipped-Margin Collapse (\texttt{T15a--b}, \texttt{E19$\to$E20}):} Upstream norms rotate hidden states into the unembedding nullspace ($\beta_{\mathrm{eff}}^2 = a/(a{+}b)$), crashing \texttt{E19} \texttt{beta\_top10} on Math ($0.9536$) and Code ($0.9610$); scale-invariant margin hinge + symmetric Huber locked all $5/5$ domains to $[0.989, 1.008]$ in \texttt{E20}.
+  \item \textbf{Teacher-Forced KL vs.\ Attractor Bifurcation (\texttt{T15d}, \texttt{E19}):} Cutting Code \texttt{p99} $-40.1\%$ did not prevent $3$ $8{,}192$-tok \texttt{HumanEval} loops: shifting self-loop probability $0.85\to 0.91$ multiplies 20-step trap probability by $3.91\times$ while changing 1-step KL by $<10^{-5}$\,nats.
+  \item \textbf{Late-NoPE \texttt{dmin}-Stripping DC-Bias (\texttt{T15c}, \texttt{E19$\to$E20}):} Downgrading $4$ late RoPE-free Global NoPE \texttt{attn\_q} matrices (\texttt{Q4\_K}$\to$\texttt{IQ4\_XS}) strips \texttt{dmin}, injecting block DC bias ($4/12$ \texttt{he\_145} runaways); leaving all $13/13$ Global NoPE layers intact cured \texttt{HumanEval} loops to $0/492$ in \texttt{E20}.
+  \item \textbf{Censored Straggler Survivorship Bias (\texttt{T15e}, \texttt{E19}):} Deadline-missing trajectories are strictly the hardest items ($+0.90$\,pp false headline inflation in \texttt{E19}); $100\%$ single-pooled coverage + \texttt{SIGTERM} drain is mandatory.
+  \item \textbf{Over-Sharpening \& \texttt{seq\_len}$=1024$ Premature-Exit Cliff (\texttt{T16a}, \texttt{E20}):} Pulling $\beta\to 1.000$ + $1024$-tok Math rollouts collapsed \texttt{MATH [1024, 2048)} by $-7.1$\,pp vs.\ Unsloth ($89.3\%$ of non-loop losses shorter, $-37.5\%$ verification markers).
+  \item \textbf{Bounded $4\,\mathrm{JSD}$ Saturation \& Early-K/V Leverage (\texttt{T16b}, \texttt{E20}):} Dropping $20$ early K/V upgrades drove $71.1\%$ of \texttt{E20}'s KL gap; Huber-Tail on bounded $4\,\mathrm{JSD}\le 4\ln 2$ drove $105.6\%$ of \texttt{fw\_max} gap.
+  \item \textbf{The \texttt{attn\_q} Donor Horizon Trade-Off (\texttt{T16c}, \texttt{E21}):} Downgrading $12\text{--}18$ SWA \texttt{attn\_q} matrices immediately cut Hard OOD Math by $-6.2$ to $-7.8$\,pp \emph{before} Stage~3 while lifting short OOD Code to $92.2\%$.
+  \item \textbf{Short-Horizon Teacher-KL Anti-Proxy Under Saturation (\texttt{T16d--e}, \texttt{E21}):} Within ${\sim}0.99$\,pp of BF16, $1024$-tok scale/norm KL optimization swept $4/4$ non-long STEM subjects yet plunged $-22.2$\,pp on \texttt{MATH [2048, $\infty$)} (\texttt{E21-C2} withheld).
+  \item \textbf{Over-Distillation Inversion on Gauge-Compiled Zero-Donor Substrates (\texttt{T17a--c}, \texttt{E22}):} Adding $96$ steps of Stage-3A OPKL + $439$ Polyak flips (\texttt{E22-3A}) onto \texttt{E22-S2} lowered KL ($0.1289\to 0.1259$) yet degraded OOD ($83.59\%\to 79.69\%$, Code $-7.81$\,pp) and \texttt{MATH-500} ($97.40\%\to 97.00\%$).
+  \item \textbf{Native Template Delimiter Alignment (\texttt{E22} Stage~0):} \texttt{Muse-Glimmer-1.5-30B}'s actual \texttt{chat\_template.jinja} uses \texttt{to=self/<|eom|>} (\texttt{200007}) and \texttt{to=user/<|eot|>} (\texttt{200008}), not generic \texttt{<|channel|>/<|end|>}.
+  \item \textbf{Uniform-Q4 Allocation Deficit (\texttt{T19e}, \texttt{T20a--c}, \texttt{E23}, New in \texttt{v3.0}):} Uniform \texttt{Q4\_K} ($418/418$ linear tensors in \texttt{Unsloth UD-Q4\_K\_XL}, $14.6090$\,GiB) over-allocates bits to redundant mid/late FFNs while starving K/V and logit/NoPE projections, incurring \textbf{$2.76\times$--$5.67\times$ higher BF16 KL} and \textbf{$3.18\times$ larger WikiText-2 PPL gap} than a $44.52$\,MiB smaller $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ mixed-precision gauge + Schur-CDQ build.
+  \item \textbf{2-Bit Softcap-Fisher Domain Saturation (\texttt{T20c,e}, \texttt{E23}, New in \texttt{v3.0}):} Inside the fixed $3.095$\,bpw \texttt{E22-S2} budget, concentrating Softcap-Fisher curvature on Harmony tokens sets a new WT2 PPL record ($7.1359$) and wins \texttt{IFEval} ($+0.37$\,pp), but triggers FineWeb (\texttt{domain\_0}) guard rejections across all $6/6$ early attention layers (\texttt{L0--L5}), raises prose KLD ($+8.8\%$), and degrades \texttt{EvalPlus} ($85.41\%\to 83.61\%$) and \texttt{LiveCodeBench} ($-3.10$\,pp)---confirming \texttt{E22-S2} already sits on the stock-GGUF 2-bit Pareto floor.
+\end{enumerate}
+
+% ============================================================================
+\section{Pure Weight-Space Compilation: \texorpdfstring{\texttt{Nagi-v2-SOTA} \& \texttt{Nagi-v3-Omega}}{Nagi-v2-SOTA and Nagi-v3-Omega}}
+\label{sec:compiler}
+
+Both flagship releases compile directly from BF16 into unmodified stock GGUF with \emph{zero} gradient distillation steps ($0$ OPKL) and \emph{zero} custom kernels:
+
+\begin{enumerate}
+  \item \textbf{Ecosystem-Safe Bilinear \& Wreath-Monomial Gauges ($\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$, \texttt{T17a}, \texttt{T19a}, \texttt{T20a}):} Post-norm/gated transformers forbid global orthogonal rotations (\texttt{T14e}), and residual-stream permutations break \texttt{mmproj} / \texttt{DFlash-2} compatibility (\texttt{T20a}). We restrict strictly to the $1{,}750{,}528$-DOF layer-internal automorphism group $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$: shared per-head \emph{Gated-VO} balancing (\textbf{$52/52$ accepted}) and \emph{SwiGLU Up$\leftrightarrow$Down} balancing (\textbf{$48/52$ accepted}) with FP16 subnormal-safe super-scale clamping ($\ge 5.96\times 10^{-8}$).
+  \item \textbf{6-Cluster Softcap-Fisher Schur-CDQ (\texttt{T13a--d}, \texttt{T14a}, \texttt{T20b,e}):} In \texttt{Nagi-v3-Omega} (\texttt{E23}), we collect a zero-leakage $1{,}280$-sequence ($1.53\text{M}$-token, $0$ overlap across $15{,}450$ eval items) multi-domain corpus (\texttt{prep\_v4.pt}), weight curvature by the exact softcap Jacobian $(1-(z/20)^2)^2$ across 6 logit clusters, apply Ledoit-Wolf shrinkage ($\eta{=}0.28$, Zero-QEP), minimize $\mathrm{tr}(Q H_q Q^\top - 2 Q P^\top)$ via FP64 Block-Newton Schur-CDQ, and enforce a dual \texttt{p99.9 + L\_max} per-domain monotone guard (\textbf{$374/417$ [$89.69\%$] matrix wins over \texttt{v2}}, $51/52$ FFN $-8.61\%$ mean MSE, $44/52$ attention, \texttt{output.weight} KL $-1.85\%$).
+  \item \textbf{Bitrate-Matched Structural Allocation:}
+  \begin{itemize}
+    \item \emph{2-Bit Tier (\texttt{Nagi-v2-SOTA}, $10.0346$\,GiB, $3.095$\,bpw, \texttt{file\_type=19}):} Zero-donor monotone upgrades ($+32.40$\,MiB over \texttt{UD-IQ2\_XXS}) lifting all $104/104$ K/V $\ge$\texttt{Q4\_K}, \texttt{L3/L7} NoPE K/V to \texttt{Q8\_0}, plus \texttt{blk.\{0..3\}.attn\_q} and \texttt{blk.23.attn\_gate} ($16.9$\,min / \$1.61 on $1\times$ H200).
+    \item \emph{Near-Lossless Tier (\texttt{Nagi-v3-Omega}, $14.5655$\,GiB, $4.492$\,bpw, \texttt{file\_type=15}):} Reallocates $127$ low-sensitivity mid/late FFNs from \texttt{Q4\_K} to \texttt{IQ4\_XS} to place all \textbf{$104/104$ K/V in \texttt{Q8\_0}}, \textbf{$21$ critical projections} (\texttt{output.weight}, early/NoPE) in \textbf{\texttt{Q6\_K}}, \textbf{$9$ in \texttt{Q5\_K}}, and \textbf{$156$ in \texttt{Q4\_K}}---staying \textbf{$44.52$\,MiB smaller} than uniform-\texttt{Q4\_K} \texttt{Unsloth UD-Q4\_K\_XL} ($14.6090$\,GiB).
+  \end{itemize}
+\end{enumerate}
+
+% ============================================================================
+\section{Near-Lossless 4.49\,bpw Knockout \& Q2-vs-Q4 Divergence (\texorpdfstring{\texttt{E23}}{E23})}
+\label{sec:omega}
+
+\subsection{Paired 4.49\,bpw Results vs.\ \texorpdfstring{\texttt{Unsloth UD-Q4\_K\_XL}}{Unsloth UD-Q4\_K\_XL}}
+
+Figure~\ref{fig:omega45_paired} and Table~\ref{tab:omega45} summarize the complete \texttt{E23} paired audit on unmodified stock \texttt{llama.cpp} (\texttt{experiments/receipts/omega\_v3/}):
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{2.5pt}
+  \caption{\textbf{Complete Paired \texttt{E23} Scorecard: \texttt{Nagi-v3-Omega Near-Lossless 4.49\,bpw} ($14.5655$\,GiB) vs.\ \texttt{Unsloth UD-Q4\_K\_XL} ($14.6090$\,GiB).} Unmodified \texttt{llama.cpp}, identical prompts, decoding parameters, and seeds (\texttt{experiments/receipts/omega\_v3/}).}
+  \label{tab:omega45}
+  \begin{tabularx}{\textwidth}{@{}lrrrX@{}}
+    \toprule
+    \textbf{Benchmark / Fidelity Channel} & \textbf{\texttt{Nagi-v3 4.49}} & \textbf{\texttt{Unsloth Q4\_K\_XL}} & \textbf{Delta / Ratio} & \textbf{Paired Detail / Verdict} \\
+    \midrule
+    Exact GGUF Size / BPW ($27.855\text{B}$) & \textbf{14.5655\,GiB} & 14.6090\,GiB & \textbf{$-$44.52\,MiB} & $104$ \texttt{Q8\_0} + $21$ \texttt{Q6\_K} vs.\ $418{\times}$\texttt{Q4\_K} \\
+    WikiText-2 PPL (\texttt{BF16} $= 6.7090$) & \textbf{6.7686} ($+0.89\%$) & 6.8984 ($+2.82\%$) & \textbf{$-$0.1298} (\textbf{$3.18\times$}) & Closes \textbf{68.5\%} of gap to BF16 \\
+    WikiText-2 KLD (64c) / Max / Top-1 & \textbf{0.0193} / \textbf{2.06} / \textbf{94.3\%} & 0.0531 / 5.16 / 90.9\% & \textbf{$-$63.7\%} / \textbf{$+$3.46\,pp} & $2.76\times$ lower KL, $-60.1\%$ max \\
+    C4 KLD (64c) / Max / Top-1 & \textbf{0.0175} / \textbf{7.21} / \textbf{94.4\%} & 0.0538 / 8.47 / 89.8\% & \textbf{$-$67.4\%} / \textbf{$+$4.65\,pp} & $3.07\times$ lower KL, $-14.9\%$ max \\
+    \texttt{val\_128} Overall KL ($131\text{K}$) / \texttt{p99} & \textbf{0.0190} / \textbf{0.278} & 0.0648 / 1.028 & \textbf{$-$70.7\%} (\textbf{$3.42\times$}) & \texttt{p99} $-72.9\%$; $\beta_{\mathrm{top10}} \in [0.995, 1.002]$ \\
+    \texttt{val\_128} FineWeb / College STEM & \textbf{0.0146} / \textbf{0.0065} & 0.0446 / 0.0262 & \textbf{$-$67.2\%} / \textbf{$-$75.3\%} & $3.05\times$ / $4.05\times$ lower KL \\
+    \texttt{val\_128} Math / Code / Sci-Chat & \textbf{.0183} / \textbf{.0424} / \textbf{.0343} & .1036 / .1250 / .1036 & \textbf{$-$82.4\%} / \textbf{$-$66.1\%} & \textbf{$5.67\times$} lower Math KL; Sci $-66.9\%$ \\
+    \texttt{val\_128} Single-Token Max KL & 14.36 (Code) & \textbf{8.66} (Sci) & $+65.7\%$ & Worst-case tail disclosed (FW 4.84 vs.\ 4.51) \\
+    \midrule
+    \textbf{LiveCodeBench} (201 paired) & \textbf{88.56\%} (H \textbf{77.8\%}) & 84.08\% (H 66.7\%) & \textbf{$+$4.48\,pp} (H \textbf{$+$11.1}) & \textbf{WIN} (18--9; $284$ vs.\ $204$, $341$ vs.\ $248$\,tok/s) \\
+    \textbf{IFEval} (539 paired, strict / inst) & \textbf{91.47\%} / \textbf{94.25\%} & 90.72\% / 93.94\% & \textbf{$+$0.74\,pp} / $+$0.31\,pp & \textbf{WIN 4/4} (20--16; $0$ vs.\ $2$ loops) \\
+    \textbf{EvalPlus} (541 paired, $n{=}3$) & \textbf{84.47\%} / 87.43\% & 84.10\% / \textbf{87.80\%} & \textbf{$+$0.37} / $-$0.37\,pp & \textbf{WIN \texttt{avg@3}} (\texttt{HE+} $+0.71$\,pp; \texttt{p@3} 6--8) \\
+    \textbf{Held-Out OOD} ($192/192$ full) & 80.47\% (\textbf{46/64} M) & \textbf{81.25\%} (45/64 M) & $-$0.78\,pp (M \textbf{$+$1.56}) & 1-item diff; Math $-7.9\%$ tok, $3$ vs.\ $5$ truncs \\
+    \textbf{Total Loops} ($2{,}635$ gens) & \textbf{0} & 3 (2 IF, 1 LCB) & \textbf{$-$100\% loops} & \textbf{WIN} \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+\begin{enumerate}
+  \item \textbf{Near-Lossless BF16 Fidelity ($3\times$--$5.7\times$ Reduction):} On WikiText-2, \texttt{Nagi-v3-Omega} reaches $6.7686$ PPL ($+0.89\%$ over BF16 $6.7090$) vs.\ $6.8984$ ($+2.82\%$) for \texttt{Unsloth UD-Q4\_K\_XL}---eliminating $68.5\%$ of Unsloth's entire perplexity penalty while occupying $44.52$\,MiB less disk space. Exact Top-1 BF16 token agreement rises from $90.88\% \to \mathbf{94.34\%}$ (WT2) and $89.80\% \to \mathbf{94.45\%}$ (C4), and \texttt{val\_128} logit slopes sit at $\beta_{\mathrm{top10}} \in [0.995, 1.002]$ across all 5 domains (vs.\ $0.961\text{--}0.980$).
+  \item \textbf{External Crown Sweep ($3/3$) \& Zero Loops:} Inside identical $1{,}500$\,s H200 budgets (\texttt{-np 48}) on LiveCodeBench, \texttt{Nagi-v3-Omega} completed $284/335$ problems at $341$\,tok/s ($0$ loops) vs.\ $204/335$ at $248$\,tok/s ($1$ loop) for Unsloth; on the $201$ paired problems (8\,GiB \texttt{sys.stdin.buffer}-safe runner), NAGI won $18\text{--}9$ ($+4.48$\,pp, $95\%$ CI $[-0.50, +9.45]$), led by $+11.11$\,pp on Hard ($14\text{--}6$, CI $[0.00, +23.61]$). On \texttt{IFEval} ($539$ pairs), NAGI swept all $4/4$ strict/loose metrics ($0$ vs.\ $2$ loops). On \texttt{EvalPlus} ($541$ pairs, $n{=}3$), NAGI led Overall+ \texttt{avg@3} ($+0.37$\,pp), \texttt{HumanEval+} \texttt{avg@3} ($+0.71$\,pp) and \texttt{pass@3} ($+0.61$\,pp), and Base \texttt{avg@3} ($+0.31$\,pp), while Unsloth edged Overall+ \texttt{pass@3} by two problems ($8\text{--}6$, $527$ ties).
+  \item \textbf{Held-Out OOD ($192/192$):} Both builds finished all $192$ generations with $0$ loops; NAGI won AIME/Olympiad Math ($46/64 = 71.88\%$ vs.\ $45/64 = 70.31\%$, $-7.9\%$ fewer tokens at $1{,}273$ vs.\ $1{,}382$, fewer 4K truncations $3$ vs.\ $5$) while Unsloth led MBPP+ ($59/64$ vs.\ $57/64$), leaving a 1-problem combined difference ($103/128$ vs.\ $104/128$).
+\end{enumerate}
+
+\subsection{Why Q2 (\texorpdfstring{$3.095$\,bpw}{3.095 bpw}) Hit a Wall While Q4 (\texorpdfstring{$4.49$\,bpw}{4.49 bpw}) Won by \texorpdfstring{$3\times$--$5.7\times$}{3x-5.7x}}
+
+Our layer-level compiler logs (\texttt{nagi\_v3\_omega\_summary.json}) expose the exact physical mechanism behind the Q2-vs-Q4 divergence:
+\begin{enumerate}
+  \item \textbf{Allocation Headroom Asymmetry (Law~\#25):} At $3.095$\,bpw, \texttt{omega\_3p095} shared the exact byte layout of \texttt{Nagi-v2-SOTA} (\texttt{net\_delta\_bytes}$=0$, already within $<0.7$\,pp of BF16 on Gold). At $4.492$\,bpw, \texttt{Unsloth UD-Q4\_K\_XL} uses uniform \texttt{Q4\_K} across all $418/418$ linear tensors; moving $104$ K/V to \texttt{Q8\_0} cuts K/V variance by $2^{-2(8.5-4.5)}\approx 1/256\times$, and elevating $21$ critical tensors to \texttt{Q6\_K} cuts logit/NoPE variance by $\approx 1/16\times$, all funded by \texttt{IQ4\_XS} on redundant mid/late FFNs.
+  \item \textbf{Early-Layer (\texttt{L0--L5}) Guard Rejection on FineWeb (Law~\#26):} At $3.095$\,bpw, 6-cluster Softcap-Fisher weighting shifted coarse 2-bit grid capacity ($4\text{--}8$ levels/weight) toward Harmony reasoning (\texttt{val\_128} Math KL $-19.2\%$ below \texttt{v2}; WT2 PPL record $7.1359$; \texttt{IFEval} $91.48\%$, $+0.37$\,pp vs.\ Unsloth). However, on the saturated 2-bit lattice this triggered a zero-sum waterbed: \textbf{all $6/6$ early attention layers (\texttt{L0--L5}) plus NoPE \texttt{L11} and \texttt{L45} were rejected by the monotone guard} (e.g., \texttt{L01 attn} achieved $-62.0\%$ overall MSE yet triggered \texttt{domain\_0\_regress}: $0.005763 > 0.005724$; \texttt{L00 attn} $-44.8\%$ MSE rejected on \texttt{l\_max\_spike}), leaving \texttt{L0--L5} on \texttt{v2} weights while \texttt{L6--L51} followed the new objective. Prose KLD rose $+8.8\%$ (\texttt{WT2} $0.09819$ vs.\ $0.09025$) and coding dropped (\texttt{EvalPlus avg@3} $83.61\%$ vs.\ \texttt{v2} $85.41\%$; \texttt{LCB} $-3.10$\,pp vs.\ Unsloth).
+  \item \textbf{Dense Lattice Escape at $4.49$\,bpw:} On dense 4--8-bit lattices ($16\text{--}256$ levels/weight), zero-sum cannibalization vanishes: Softcap-Fisher Schur-CDQ simultaneously crushes \emph{both} prose (\texttt{FineWeb} $-67.2\%$, \texttt{WT2} $-63.7\%$, \texttt{C4} $-67.4\%$) and reasoning (\texttt{Math} $-82.4\%$, \texttt{STEM} $-75.3\%$, \texttt{Code} $-66.1\%$), directly validating both Pillar~XIX (\texttt{T19e}) and Pillar~XX (\texttt{T20c}).
+\end{enumerate}
+
+% ============================================================================
+\section{2-Bit Flagship (\texorpdfstring{\texttt{Nagi-v2-SOTA}}{Nagi-v2-SOTA}) \& Cross-Scale Results}
+\label{sec:results}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{e22_nagi_v2_sota_benchmark.png}
+  \caption{\textbf{2-Bit Flagship Certification (\texttt{E22-S2}): \texttt{Nagi-v2-SOTA} ($10.0346$\,GiB, $16.9$\,min / \$1.61, $0$ OPKL) vs.\ \texttt{Unsloth UD-IQ2\_XXS} ($10.0029$\,GiB).} Pure weight-space compilation beats Unsloth on \texttt{Gold n=5} Macro ($+0.07$\,pp), \texttt{Gold n=3} ($+0.32$\,pp, \texttt{maj@3} $+0.50$\,pp), \texttt{HumanEval} ($+0.37$\,pp), Zero-Leak OOD ($+2.34$\,pp; Code $+7.81$\,pp), \texttt{val\_128} KL ($-14.2\%$), \texttt{val\_long\_2048} KL ($-9.4\%$), and tokens ($-1.26\%$).}
+  \label{fig:e22_hero}
+\end{figure*}
+
+\subsection{Official External Crown 5-Suite Verification of \texorpdfstring{\texttt{Nagi-v2-SOTA}}{Nagi-v2-SOTA}}
+\label{sec:crown5}
+
+Table~\ref{tab:crown5_v2} adds the official external Crown 5-Suite verification (\texttt{experiments/receipts/crown5\_suite/}) of \texttt{Nagi-v2-SOTA} ($10.0346$\,GiB) vs.\ \texttt{Unsloth UD-IQ2\_XXS} ($10.0029$\,GiB) on unmodified \texttt{llama.cpp}: \textbf{$3/5$ clear wins + $1$ statistical tie} ($0$ loops vs.\ $3$ Unsloth loops on \texttt{IFEval}), while honestly noting that all four downstream $95\%$ CIs include zero.
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{2.2pt}
+  \caption{\textbf{Official External Crown 5-Suite Audit (\texttt{Nagi-v2-SOTA} $10.0346$\,GiB vs.\ \texttt{Unsloth UD-IQ2\_XXS} $10.0029$\,GiB).} Unmodified stock \texttt{llama.cpp}, official external graders (\texttt{experiments/receipts/crown5\_suite/}).}
+  \label{tab:crown5_v2}
+  \begin{tabularx}{\textwidth}{@{}llrrrX@{}}
+    \toprule
+    \textbf{\#} & \textbf{Official External Suite} & \textbf{\texttt{Nagi-v2}} & \textbf{\texttt{Unsloth XXS}} & \textbf{Delta} & \textbf{Verdict ($95\%$ CI)} \\
+    \midrule
+    \textbf{1} & \texttt{llama-perplexity} WT2 / C4 KLD & \textbf{7.1419} / \textbf{.0903} / \textbf{.0934} & 7.1692 / .0930 / .0964 & \textbf{$-$0.0273} / \textbf{$-$3.0\%} & \textbf{WIN 3/3} (max $-16.9\%$) \\
+    \textbf{2} & \texttt{EvalPlus} (537 paired $\times 3$) & \textbf{85.41\%} / \textbf{88.64\%} & 84.64\% / 87.71\% & \textbf{$+$0.78} / \textbf{$+$0.93\,pp} & \textbf{WIN 4/4} ($-8.2\%$ tok; $[-0.56, +2.42]$) \\
+    \textbf{3} & \texttt{LiveCodeBench} (276 paired) & \textbf{77.54\%} (M \textbf{86.3\%}) & 76.09\% (M 81.4\%) & \textbf{$+$1.45} (M \textbf{$+$4.90}) & \textbf{WIN} (21--17; $[-2.90, +5.80]$) \\
+    \textbf{4} & \texttt{RULER} (4K--16K, 189 paired) & 98.94\% (16K 100\%) & 99.47\% (16K 100\%) & $-$0.53\,pp (1 item) & \textbf{Stat.\ Tie} ($p{=}1.000$; $[-1.59, 0]$) \\
+    \textbf{5} & Google \texttt{IFEval} (529 strict) & 90.17\% (\textbf{0 loops}) & \textbf{91.12\%} (3 loops) & $-$0.95\,pp (12--17) & Unsloth edge ($p{=}0.458$; $[-2.84, +1.13]$) \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+\subsection{Full Paired \texorpdfstring{\texttt{Gold n=5}}{Gold n=5} (\texorpdfstring{$4{,}520$}{4,520} Gens), OOD \& Cross-Scale Validation}
+
+Table~\ref{tab:gold_master}, Table~\ref{tab:e22_ood}, Figure~\ref{fig:e22_hero}, and Figure~\ref{fig:qwen8b} summarize the full 2-bit progression across \texttt{E01--E22}: \texttt{Nagi-v2-SOTA} (\texttt{E22-S2}) leads on \texttt{Gold n=5} ($95.42\%$ vs.\ $95.35\%$, $-1.26\%$ tokens), \texttt{Gold n=3} ($95.40\%$ vs.\ $95.08\%$, \texttt{maj@3} $+0.50$\,pp), Zero-Leak OOD ($83.59\%$ vs.\ $81.25\%$, Code $+7.81$\,pp), \texttt{val\_128} KL ($-14.2\%$), and \texttt{val\_long\_2048} KL ($-9.4\%$), whereas adding $96$ steps of Stage-3A OPKL (\texttt{E22-3A}) lowers KL further yet degrades OOD ($-3.91$\,pp) and \texttt{MATH-500} ($-0.40$\,pp, Law~\#23). Cross-scale \texttt{Qwen3-8B} (\texttt{E08--E09}) and \texttt{30B GSQ-RCO} (\texttt{E10}) results confirm consistent gains ($+13.87$\,pp GSM8K, $+11.80$\,pp MATH-500 on broken \texttt{IQ2\_XXS}; $+2.60$\,pp MATH-500 stacked on NeurIPS~2026 \texttt{GSQ Q2\_K}~\cite{dadgarnia2026gsq}).
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{1.6pt}
+  \caption{\textbf{Master 2-Bit \texttt{Gold n=5} ($4{,}520$ gens) \& \texttt{Gold n=3} ($2{,}792$ gens) Leaderboard on \texttt{Muse-Glimmer-1.5-30B} (Stock \texttt{llama-server}, $T{=}0.6$, \texttt{max\_tok}$=8{,}192$).}}
+  \label{tab:gold_master}
+  \begin{tabular}{@{}lrllrrrrrrr@{}}
+    \toprule
+    \textbf{Model (\texttt{Muse-Glimmer-1.5-30B})} & \textbf{GiB} & \textbf{Scope} & \textbf{MATH}$\uparrow$ & \textbf{MMLU}$\uparrow$ & \textbf{HE}$\uparrow$ & \textbf{Macro}$\uparrow$ & \textbf{\texttt{maj@3}}$\uparrow$ & \textbf{JSON}$\uparrow$ & \textbf{Loop}$\downarrow$ & \textbf{\texttt{v128} KL}$\downarrow$ \\
+    \midrule
+    \texttt{BF16} Reference & 51.90 & MMLU $n{=}1$ & $\sim 99.2$ & 87.50 & $\sim 99.8$ & $\sim 96.07$ & --- & --- & 0.000\% & 0.0000 \\
+    \midrule
+    \texttt{Unsloth UD-IQ2\_XXS} & 10.0029 & \texttt{n=3} ($2{,}792$) & 97.47 & 88.17 & 99.59 & 95.08 & 95.63 & 100.0 & 0.000\% & 0.1502 \\
+    \texttt{Nagi E18c} (0-leak CDQ) & 9.9999 & \texttt{n=3} ($2{,}792$) & 96.53 & 87.33 & 98.98 & 94.28 & 94.86 & 100.0 & 0.215\% & \emph{(.081 v64)} \\
+    \texttt{Nagi E19} (Law \#18) & 9.9983 & $2{,}754/2{,}792$ & 97.38$^\ast$ & 90.62$^\ast$ & 98.58 & 95.53$^\ast$ & 96.33$^\ast$ & 100.0 & 0.109\%$^\ast$ & \textbf{0.1132} \\
+    \texttt{Nagi E20} (Sub-10G, Live) & \textbf{9.9998} & \texttt{n=3} ($2{,}792$) & 96.73 & 88.00 & 99.19 & 94.64 & \textbf{96.17} & 100.0 & 0.036\% & 0.1225 \\
+    \texttt{Nagi E21-C2} (Law \#22) & 9.9996 & $2{,}790/2{,}792$ & 96.33 & 88.00 & 99.18 & 94.50 & --- & 100.0 & 0.107\% & 0.1156 \\
+    \textbf{\texttt{Nagi-v2-SOTA} (0 OPKL)} & 10.0346 & \texttt{n=3} ($2{,}792$) & 97.40 & \textbf{89.00} & \textbf{99.80} & \textbf{95.40} & \textbf{96.13} & \textbf{100.0} & 0.107\% & \textbf{0.1289} \\
+    \midrule
+    \texttt{Unsloth UD-IQ2\_XXS} & 10.0029 & \textbf{\texttt{n=5} ($4{,}520$)} & \textbf{97.36} & 89.30 & 99.39 & 95.35 & --- & 100.0 & \textbf{0.022\%} & 0.1502 \\
+    \textbf{\texttt{Nagi-v2-SOTA} (0 OPKL)} & 10.0346 & \textbf{\texttt{n=5} ($4{,}520$)} & 97.20 & \textbf{89.30} & \textbf{99.76} & \textbf{95.42} & --- & \textbf{100.0} & 0.088\% & \textbf{0.1289} \\
+    \textbf{Delta (\texttt{v2} $-$ \texttt{Unsloth}, \texttt{n=5})} & $+32.4$\,M & \textbf{Paired $4{,}520$} & $-0.16$ & \textbf{0.00} & \textbf{$+0.37$} & \textbf{$+0.07$} & \textbf{$+0.50$} & \textbf{TIE} & $+0.066$ & \textbf{$-14.2\%$} \\
+    \bottomrule
+  \end{tabular}
+  \\[2pt]
+  \scriptsize{$^\ast$\texttt{E19} headline inflated by $38$ deadline-censored stragglers (Boundary Law~\#18). On \texttt{Gold n=5}, \texttt{Nagi-v2-SOTA} uses \textbf{$-1.26\%$ fewer tokens} ($1{,}751{,}911$ vs.\ $1{,}774{,}294$).}
+\end{table*}
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{1.6pt}
+  \caption{\textbf{Zero-Leak OOD ($192$ Gens) + \texttt{val\_long\_2048} Ablation (\texttt{E21--E22}).} Isolates Laws~\#21 and~\#23.}
+  \label{tab:e22_ood}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    \textbf{Arm} & \textbf{\texttt{v128}} & \textbf{\texttt{l2048}} & \textbf{Math} & \textbf{Code} & \textbf{OOD} \\
+    \midrule
+    \texttt{Unsloth XXS} & 0.1502 & 0.0977 & \textbf{75.0\%} & 87.5\% & 81.25\% \\
+    \texttt{E21 S2-L23} & 0.1437 & 0.0971 & 67.2\% & 90.6\% & 78.91\% \\
+    \texttt{E21 S2-18SWA} & 0.1431 & 0.0970 & 68.8\% & 92.2\% & 80.47\% \\
+    \texttt{E21-C2} (96st) & \textbf{0.1156} & 0.0890 & 70.3\% & 87.5\% & 78.91\% \\
+    \midrule
+    \textbf{\texttt{E22-S2} (0 OP)} & 0.1289 & 0.0886 & 71.9\% & \textbf{95.3\%} & \textbf{83.59\%} \\
+    \texttt{E22-3A} (96st) & 0.1259 & \textbf{0.0850} & 71.9\% & 87.5\% & 79.69\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{v0.4.0_2bit_gguf_sota.png}
+  \caption{\textbf{Cross-Scale 2-Bit Stock GGUF Validation on \texttt{Qwen3-8B} (\texttt{E08--E09}, $2{,}019$ Greedy Prompts per Arm).} \emph{Left:} Standalone $5.0$\,min \texttt{Nagi-OPKL} lifts stock \texttt{IQ2\_XXS} by $+13.9$\,pp GSM8K and $+11.8$\,pp MATH-500 ($5.6\times$ fewer loops). \emph{Right:} Stacking $3.4$\,min onto NeurIPS~2026 \texttt{GSQ Q2\_K} adds $+2.6$\,pp MATH-500 at $0$\,B diff.}
+  \label{fig:qwen8b}
+\end{figure*}
+
+\paragraph{Compute Accounting.}
+Reproducing \texttt{Nagi-v2-SOTA} (\texttt{E22-S2}) takes $16.9$\,minutes (\$1.61 on $1\times$ H200). The entire \texttt{E23} \texttt{Nagi-v3-Omega} dual-harvest compilation (emitting both $4.492$\,bpw and $3.095$\,bpw checkpoints in $4{,}728.5$\,s, \$8.11 H200) plus $1.53\text{M}$-token zero-leak prep (\$1.04) and full paired \texttt{EvalPlus}/\texttt{LiveCodeBench}/\texttt{IFEval}/\texttt{RULER}/OOD/PPL/KLD verification across both tiers totaled ${\sim}\$31$ on Modal.
+
+% ============================================================================
+\section{Honest Trade-Offs, Limitations \& Open Problems}
+\label{sec:open}
+
+\begin{enumerate}
+  \item \textbf{Statistical Power on Single Downstream Benchmarks:} While BF16 fidelity gains at $4.492$\,bpw ($-63.7\%$ to $-82.4\%$ KL, $+3.46\text{--}4.65$\,pp Top-1 match) are massive and consistent across every dataset, individual downstream $95\%$ CIs overlap zero (\texttt{LiveCodeBench} Hard touches $0.00$), \texttt{EvalPlus pass@3} ($-2$ items) and OOD~128 ($-1$ item) leaned \texttt{UD-Q4\_K\_XL}, and one \texttt{val\_128} Harmony Code token spiked to $14.36$ vs.\ $8.48$ despite \texttt{p99} falling $-72.9\%$.
+  \item \textbf{Baseline Scope at 4.49\,bpw:} Our paired $4.492$\,bpw audit benchmarks against \texttt{Unsloth UD-Q4\_K\_XL} (the primary community Q4 baseline for \texttt{Muse-Glimmer-1.5-30B}); comparing against \texttt{llama-imatrix Q4\_K\_M/L} or non-stock \texttt{ik\_llama.cpp} trellis formats remains future work.
+  \item \textbf{2-Bit Pareto Ceiling (Law~\#26):} Pushing materially past \texttt{Nagi-v2-SOTA} at ${\sim}3.0$\,bpw requires exiting scalar/block stock-GGUF lattices (e.g., high-dimensional vector quantization or trellis codes) rather than reweighting the same grid.
+  \item \textbf{Multi-Family 30B--70B Validation:} Certifying $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ gauges + Softcap-Fisher Schur-CDQ across \texttt{Llama}, \texttt{Qwen}, and \texttt{Gemma} dense/MoE architectures and upstreaming native gauge passes to \texttt{llama.cpp} remain open frontiers.
+\end{enumerate}
+
+% ============================================================================
+\section{Acknowledgments \& Reproducibility}
+\label{sec:repro}
+
+We gratefully acknowledge \textbf{Chris (\texttt{@scientist42-lab})} for filing \href{https://github.com/nagisanzenin/nagi-quant/issues/1}{GitHub Issue~\#1}, whose audit of \texttt{E17} directly catalyzed our zero-leak rebuild (\texttt{E18c}), deployed-\texttt{hv\_q} gating (Law~\#14), and full paired evaluation pipeline.
+
+\paragraph{Open Artifacts (Apache-2.0).}
+\begin{itemize}
+  \item \textbf{Compiler, 20 Lean~4 Pillars (\texttt{253} thms), Tests (\texttt{254/255} PASS) \& Receipts (\texttt{E01--E23}):} \url{https://github.com/nagisanzenin/nagi-quant}
+  \item \textbf{Flagship 30B Weights:} \url{https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF} (\texttt{v3-Omega 4.49\,bpw} SHA-256 \texttt{f9aac318\ldots 63d468}; \texttt{v2-SOTA 3.095\,bpw} SHA-256 \texttt{36188755\ldots c7018})
+  \item \textbf{Companion 8B Weights \& Zenodo DOI:} \url{https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF} and \url{https://doi.org/10.5281/zenodo.25680328}
+  \item \textbf{Upstream \texttt{llama.cpp} Discussion \& PR:} \url{https://github.com/ggml-org/llama.cpp/discussions/35799} and \url{https://github.com/ggml-org/llama.cpp/pull/35810}
+\end{itemize}
+
+\begin{thebibliography}{14}
+\footnotesize
+\bibitem{bennett1948}
+W.~R. Bennett.
+\newblock Spectra of Quantized Signals.
+\newblock \emph{Bell System Technical Journal}, 27(3):446--472, 1948.
+
+\bibitem{demoura2021lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 Theorem Prover and Programming Language.
+\newblock In \emph{CADE-28}, pages 625--635, 2021.
+
+\bibitem{llamacpp}
+G.~Gerganov and contributors.
+\newblock \texttt{llama.cpp}: LLM inference in C/C++.
+\newblock \url{https://github.com/ggml-org/llama.cpp}, 2023--2026.
+
+\bibitem{frantar2023gptq}
+E.~Frantar, S.~Ashkboos, T.~Hoefler, and D.~Alistarh.
+\newblock GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers.
+\newblock In \emph{ICLR}, 2023 (arXiv:2210.17323).
+
+\bibitem{lin2024awq}
+J.~Lin, J.~Tang, H.~Tang, S.~Yang, W.-M. Chen, W.-C. Wang, G.~Xiao, X.~Dang, C.~Gan, and S.~Han.
+\newblock AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration.
+\newblock In \emph{MLSys}, 2024 (arXiv:2306.00978).
+
+\bibitem{tseng2024quip}
+A.~Tseng, J.~Chee, Q.~Sun, V.~Kuleshov, and C.~De~Sa.
+\newblock QuIP\#: Even Better LLM Quantization with Hadamard Incoherence and Lattice Codebooks.
+\newblock In \emph{ICML}, 2024 (arXiv:2402.04396).
+
+\bibitem{ashkboos2024quarot}
+S.~Ashkboos, A.~Mohtashami, M.~L. Croci, B.~Li, P.~Cameron, M.~Jaggi, D.~Alistarh, T.~Hoefler, and J.~Hensman.
+\newblock QuaRot: Outlier-Free 4-Bit Inference in Rotated LLMs.
+\newblock In \emph{NeurIPS}, 2024.
+
+\bibitem{nair2024cdquant}
+P.~A. Nair and A.~S. Suggala.
+\newblock CDQuant: Greedy Coordinate Descent for Accurate LLM Quantization.
+\newblock \emph{arXiv:2406.17542}, 2024.
+
+\bibitem{tseng2024qtip}
+A.~Tseng, Q.~Sun, D.~Hou, and C.~De~Sa.
+\newblock QTIP: Quantization with Trellises and Incoherence Processing.
+\newblock In \emph{NeurIPS}, 2024 (arXiv:2406.11235).
+
+\bibitem{malinovskii2024pv}
+V.~Malinovskii, D.~Mazur, I.~Ilin, D.~Kuznedelev, K.~Burlachenko, K.~Yi, D.~Alistarh, and P.~Richt\'arik.
+\newblock PV-Tuning: Beyond Straight-Through Estimation for Extreme LLM Compression.
+\newblock In \emph{NeurIPS}, 2024.
+
+\bibitem{sieberling2024evopress}
+O.~Sieberling, D.~Kuznedelev, E.~Kurti\'c, and D.~Alistarh.
+\newblock EvoPress: Accurate Dynamic Model Compression via Evolutionary Search.
+\newblock \emph{arXiv:2410.14649}, 2024.
+
+\bibitem{liu2025spinquant}
+Z.~Liu, C.~Zhao, I.~Fedorov, B.~Soran, D.~Choudhary, R.~Krishnamoorthi, V.~Chandra, Y.~Tian, and T.~Blankevoort.
+\newblock SpinQuant: LLM Quantization with Learned Rotations.
+\newblock In \emph{ICLR}, 2025.
+
+\bibitem{arai2025qep}
+Y.~Arai and Y.~Ichikawa.
+\newblock Quantization Error Propagation: Revisiting Layer-Wise Post-Training Quantization.
+\newblock \emph{arXiv:2504.09629}, 2025.
+
+\bibitem{dadgarnia2026gsq}
+A.~Dadgarnia, S.~Tabesh, M.~Nikdan, M.~Helcig, E.~Kurti\'c, M.~Kleinegger, and D.~Alistarh.
+\newblock GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling.
+\newblock In \emph{NeurIPS}, 2026 (arXiv:2604.18556).
+\end{thebibliography}
+
+\end{document}
