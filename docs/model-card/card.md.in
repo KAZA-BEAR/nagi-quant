@@ -1,0 +1,185 @@
+---
+base_model:
+- meta-models/Muse-Glimmer-1.5-30B
+base_model_relation: quantized
+quantized_by: nagisanzeninz
+tags:
+- gguf
+- llama.cpp
+- quantization
+- 2-bit
+- iq2_xxs
+- nagi-quant
+- math
+- reasoning
+license: other
+---
+
+[![GitHub · NAGI-QUANT](https://img.shields.io/badge/GitHub-NAGI--QUANT-1647AA?logo=github&logoColor=white&labelColor=101F39&style=flat-square)](https://github.com/nagisanzenin/nagi-quant) [![Zenodo](https://img.shields.io/badge/Zenodo-263D66?style=flat-square)](https://doi.org/10.5281/zenodo.25680328) [![Report PDF](https://img.shields.io/badge/Report%20PDF-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/656dc9ec0960ae6191958d0afe3b3efbec47e551/paper/nagi_quant_theory_v2.pdf) [![Experiments](https://img.shields.io/badge/Experiments-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/656dc9ec0960ae6191958d0afe3b3efbec47e551/experiments/INDEX.md) [![Lean proofs](https://img.shields.io/badge/Lean%20proofs-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/tree/656dc9ec0960ae6191958d0afe3b3efbec47e551/formal)
+
+![NAGI v2 • Muse-Glimmer 1.5 30B • 10.0346 GiB • Gold avg@5 95.42% • 8.2% fewer EvalPlus tokens • held-out code +7.81 pp • composite KL −14.2% relative to Unsloth UD-IQ2_XXS](assets/cover.png)
+
+{{paired}}
+
+**[Download NAGI v2 · 10.03 GiB ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)**  ·  [Quick start](#quick-start)  ·  [NAGI-QUANT source code](https://github.com/nagisanzenin/nagi-quant)  ·  [Benchmark data](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/crown5_suite)
+
+**NAGI v2 (E22-S2)** is a 2-bit mixed-precision GGUF of [Muse-Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) for stock llama.cpp. All 104 key and value matrices use Q4_K or higher precision. The file averages 3.095 bits per weight and is 32.40 MiB larger than Unsloth UD-IQ2_XXS.
+
+[Benchmarks](#benchmark-overview) · [Gold](#gold-suite) · [Held-out tests](#held-out-accuracy) · [Fidelity](#bf16-fidelity) · [Method](#quantization-method) · [Files](#files)
+
+## Benchmark overview
+
+The evaluation used matching tasks and seeds on unmodified llama.cpp. Scores below list **NAGI v2 first, Unsloth UD-IQ2_XXS second**. Accuracy differences are in percentage points (pp). Accuracy bars run from 0 to 100%. Perplexity and KL bars start at zero and use a separate scale for each pair.
+
+**Paired 95% confidence intervals** for the differences in percentage points
+
+- EvalPlus pass@3 · −0.56 to +2.42
+- LiveCodeBench · −2.90 to +5.80
+- RULER · −1.59 to 0
+- IFEval strict prompt · −2.84 to +1.13
+
+NAGI scored higher on both coding benchmarks and lower on RULER and IFEval. **All four 95% confidence intervals include zero.** These runs do not establish a consistent advantage on any of the four tasks.
+
+### Code generation
+
+{{fig1}}
+
+**EvalPlus.** NAGI solved 476 of 537 problems within three attempts, compared with 471 for Unsloth, using **8.2% fewer completion tokens**. Both builds had the same outcome on 520 problems. NAGI alone solved 11 and Unsloth alone solved six. The avg@3 metric averages success over attempts. Pass@3 counts a problem as solved if any attempt passes.
+
+{{fig2}}
+
+**LiveCodeBench.** NAGI solved one more easy problem and five more medium problems. Unsloth solved two more hard problems. Across 276 pairs, NAGI won 21, lost 17 and tied 238 (McNemar p = 0.627). Differences use unrounded scores when available.
+
+### Long context and instruction following
+
+{{fig6}}
+
+**RULER.** Both builds passed all 96 cases at 16K. One QA response at 8K accounted for the overall difference (188 ties in 189 pairs, p = 1.000). Context length and task family are separate breakdowns of the same cases.
+
+{{fig7}}
+
+**IFEval.** On strict prompt accuracy, NAGI won 12 pairs and lost 17 (p = 0.458). NAGI recorded zero repetition loops across the five external suites. Unsloth recorded three on IFEval.
+
+## Gold suite
+
+The macro average gives equal weight to HumanEval, MMLU-Pro STEM and MATH-500. The 200 strict JSON checks are scored separately.
+
+{{fig3}}
+
+**Five attempts.** HumanEval scored 818/820 vs 815/820, STEM tied at 893/1,000 and MATH-500 scored 2,430/2,500 vs 2,434/2,500. All three builds passed 200/200 JSON checks.
+
+**Token use and repetition.** Across 4,520 generations, NAGI used 1,751,911 completion tokens vs 1,774,294 (−22,383, or −1.26%). It recorded four loops (0.088%) vs one (0.022%). Three NAGI loops occurred on math and one on HumanEval.
+
+{{fig4}}
+
+**Three attempts.** E20 is the earlier sub-10 GiB build. The task rows show average accuracy. The maj@3 score uses majority voting. NAGI v2 led on average accuracy at 95.40%. E20 had the highest majority score at 96.17%.
+
+With majority voting, STEM reached **90.00% vs 88.50%** and MATH-500 tied at 98.40%. First-attempt scores were 88.50% vs 87.00% on STEM and 100% (164/164) vs 99.39% on HumanEval. The mixed maj@3 / pass@1 macro was 96.13% vs 95.43% (+0.70 pp).
+
+## Held-out accuracy
+
+The separate evaluation included 64 MBPP+ code problems and 64 AIME or Olympiad math problems. An additional 64 leakage probes were excluded from accuracy. Each bright dot represents one correct response.
+
+{{fig5}}
+
+NAGI answered **107/128** correctly vs **104/128**. It gained five correct answers on code and lost two on math. With 64 examples per subset, one answer changes the subset score by 1.56 pp. Math responses averaged 1,440.6 vs 1,395.5 tokens (+45.1).
+
+## BF16 fidelity
+
+KL divergence measures the difference between the quantized model’s next-token probabilities and the BF16 reference. Lower KL indicates closer agreement. The release reports no overlap between the validation data and 14,215 evaluation items.
+
+{{fig8}}
+
+**Perplexity and KL.** BF16 perplexity on WikiText-2 was 6.7090. NAGI reduced perplexity by 0.0273 relative to Unsloth, closing 5.9% of the gap to BF16.
+
+{{fig9}}
+
+**Domain averages.** Mean KL decreased in all five domains. Code had the largest domain reduction (17.8%). The sixth channel tracks Harmony control tokens with IDs of 200000 or higher.
+
+{{fig10}}
+
+**FineWeb-Edu.** NAGI reduced the mean and 99th percentile. Its maximum token-level KL increased from 8.63 to 11.12.
+
+{{fig11}}
+
+**Long sequences.** Across 56 sequences, mean KL fell 9.4% and maximum KL fell 25.1%. The second half of each sequence contributed 50.2K tokens in total, with a 7.3% reduction in mean KL.
+
+## Quantization method
+
+The IQ2_XXS file combines several tensor precisions across 27.855 billion text parameters. The compiler upgraded 56 key and value matrices without reducing precision elsewhere. Layers 3 and 7 use Q8_0 for both matrices.
+
+1. **Weight balancing.** Paired matrices were rescaled before quantization to reduce their dynamic range. The compiler accepted 52/52 attention adjustments and 48/52 SwiGLU adjustments.
+2. **Schur-CDQ.** The compiler quantized 57/57 selected tensors from BF16. The final build contains 731 tensors, including 281 patched tensors, with zero monotone reversions.
+3. **Runtime verification.** The stock server check covered 4,712 generations, including 4,520 Gold generations and 192 held-out responses and probes.
+
+The E22-S2 build took **16.9 minutes on one H200** at a reported cost of $1.61 and used no gradient distillation.
+
+### Distillation ablation
+
+![After distillation composite KL decreased from 0.1289 to 0.1259. Held-out accuracy fell from 83.59% to 79.69% and code fell from 95.31% to 87.50%.](assets/decision.png)
+
+The experimental E22-3A build used 96 OPKL steps and 439 Polyak flips. It reduced composite KL by 0.0030, while held-out accuracy fell by 5/128 (3.91 pp). All five lost correct answers were on code. MATH-500 avg@3 decreased from 97.40% to 97.00%.
+
+E22-3A reached 0.0850 long-sequence KL and passed all three logit checks (maximum log-probability difference 0.0032). **The released GGUF is E22-S2.**
+
+## Files
+
+- **[NAGI v2 · 10.0346 GiB](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)** is the recommended build for coding and general use. Start with 12 GB of VRAM or 16 GB of unified memory. Longer contexts need more memory.
+- **[E20 · 9.9998 GiB](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-IQ2_XXS.gguf)** fits a strict 10 GiB file limit. Its average score on the three-attempt Gold suite was 94.64%, compared with 95.40% for v2.
+- **[E06 · 10.38 GiB](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-IQ3_XXS.gguf)** is the earlier IQ3_XXS build at 3.196 bpw. It scored 0.80 pp above FineWeb IQ3_XXS on MATH-500 and passed 100% of JSON checks.
+
+E20 uses 3.084 bpw and saves 3.25 MiB relative to Unsloth (10.0029 GiB, 3.085 bpw). E20 reduced composite KL by 18.5% and generated 8.4% fewer tokens. It recorded 1 loop in 2,792 generations and none in 492 HumanEval generations.
+
+## Quick start
+
+Install [llama.cpp](https://github.com/ggml-org/llama.cpp) and the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli). Download the v2 file by name to distinguish it from E20, which also uses IQ2_XXS.
+
+```bash
+hf download nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF \
+  Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf --local-dir .
+
+# Start the OpenAI-compatible server
+llama-server \
+  -m Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf \
+  -ngl 99 -fa on --jinja \
+  -c 10240 --temp 0.6 --top-p 0.95 --top-k 40 \
+  --reasoning-effort low
+```
+
+Open [localhost:8080](http://localhost:8080) once the server starts. For terminal chat, use `llama-cli` in place of `llama-server`. If memory runs low, reduce the context size with `-c 4096`.
+
+## Research and verification
+
+**[GitHub · nagisanzenin/nagi-quant](https://github.com/nagisanzenin/nagi-quant)** hosts the compiler, formal proofs and evaluation records. The links below point to [revision 656dc9e](https://github.com/nagisanzenin/nagi-quant/commit/656dc9ec0960ae6191958d0afe3b3efbec47e551) so readers can inspect the same files as the repository evolves.
+
+- **Understand the method.** Read the [technical report](https://github.com/nagisanzenin/nagi-quant/blob/656dc9ec0960ae6191958d0afe3b3efbec47e551/paper/nagi_quant_theory_v2.pdf) and follow the [experiment registry](https://github.com/nagisanzenin/nagi-quant/blob/656dc9ec0960ae6191958d0afe3b3efbec47e551/experiments/INDEX.md) through E22.
+- **Check the benchmark scores.** Inspect the [five external suites](https://github.com/nagisanzenin/nagi-quant/tree/656dc9ec0960ae6191958d0afe3b3efbec47e551/experiments/receipts/crown5_suite) and [E22 build, Gold, held-out and distillation records](https://github.com/nagisanzenin/nagi-quant/tree/656dc9ec0960ae6191958d0afe3b3efbec47e551/experiments/receipts/e22_nagi_v2).
+- **Review the mathematics.** See the [Lean definitions and proofs](https://github.com/nagisanzenin/nagi-quant/tree/656dc9ec0960ae6191958d0afe3b3efbec47e551/formal) and [verification script](https://github.com/nagisanzenin/nagi-quant/blob/656dc9ec0960ae6191958d0afe3b3efbec47e551/formal/verify_all.sh). These proofs cover mathematical properties under stated assumptions. Benchmark scores come from the evaluation runs.
+
+[Original release results](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/blob/fd333f8fd617258ff1e3c9cba2787cd8be4c5c68/README.md) · [Zenodo](https://doi.org/10.5281/zenodo.25604534)
+
+<details>
+<summary>File verification and citation</summary>
+
+**E22-S2** · 10,774,552,352 bytes · 731 tensors · 27.855B text parameters
+
+SHA-256 from the repository manifest
+
+```text
+361887550eee501a96cdc318af06f196855bd53c60ee4146c482b1f860ec7018
+```
+
+[Formal proofs](https://github.com/nagisanzenin/nagi-quant/tree/main/formal) · [Zenodo](https://doi.org/10.5281/zenodo.25604534)
+
+```bibtex
+@misc{duong2026nagiv2sota,
+  author       = {Duong, Quan},
+  title        = {Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS (Nagi-v2-SOTA): Pure Weight-Space Bilinear Gauge and Zero-Donor Schur-CDQ 2-Bit Stock-GGUF Quantization},
+  year         = {2026},
+  month        = dec,
+  howpublished = {\url{https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}},
+  doi          = {10.5281/zenodo.25604534}
+}
+```
+
+</details>
