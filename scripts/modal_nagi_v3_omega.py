@@ -355,7 +355,7 @@ try:
         cpu=4.0,
         memory=32768,
         volumes={"/results": vol},
-        timeout=1800,
+        timeout=1320,
         startup_timeout=180,
         retries=0,
         max_containers=1,
@@ -384,7 +384,7 @@ try:
         if unsloth_q4_gguf:
             flags.append(f"--unsloth-q4-gguf {unsloth_q4_gguf!r}")
         cmd = "python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
-        return _exec_bounded(job, bundle_b64, cmd, work_s=1560, hw_label="H200-4c-32G-omega-tier012-gate")
+        return _exec_bounded(job, bundle_b64, cmd, work_s=1200, hw_label="H200-4c-32G-omega-tier012-gate")
 
     @app.local_entrypoint()
     def modal_main(
