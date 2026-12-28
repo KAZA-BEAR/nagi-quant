@@ -3648,8 +3648,17 @@ def evaluate_gguf_teacher_targets_streaming(
     top_prob = val_t["top_prob"].float()  # [N, T, K]
     tail_prob = val_t["tail_prob"].float()  # [N, T]
     top10_t = val_t.get("top10_logits")
+    raw_vm = val_t.get("valid_mask")
     slices = raw.get("slices") if isinstance(raw, dict) else None
     n_seq, seq_len = int(ids.shape[0]), int(ids.shape[1])
+    t_eval_init = int(top_idx.shape[1])
+    if raw_vm is not None:
+        vm = raw_vm.to(dtype=torch.bool, device="cpu")
+        if vm.shape == (n_seq, seq_len):
+            vm = vm[:, 1:]
+        valid_mask = vm[:, :t_eval_init]
+    else:
+        valid_mask = torch.ones((n_seq, t_eval_init), dtype=torch.bool, device="cpu")
 
     kv, tidx = read_gguf_index(gguf_path)
     arch = str(kv.get("general.architecture", "muse-glimmer"))
@@ -3751,27 +3760,31 @@ def evaluate_gguf_teacher_targets_streaming(
                     beta_num[si] += float((q10_m * t10_m).sum().item())
                     beta_den[si] += float((t10_m * t10_m).sum().item())
 
+    valid_flat = kl_mat[valid_mask]
     out: Dict[str, Any] = {
         "n_seq": n_seq,
         "seq_len": seq_len,
         "t_eval": t_eval,
-        "overall_kl": round(float(kl_mat.mean().item()), 6),
-        "p99_kl": round(float(torch.quantile(kl_mat.reshape(-1), 0.99).item()), 6),
-        "max_kl": round(float(kl_mat.max().item()), 4),
+        "overall_kl": round(float(valid_flat.mean().item()), 6) if valid_flat.numel() > 0 else 0.0,
+        "p99_kl": round(float(torch.quantile(valid_flat, 0.99).item()), 6) if valid_flat.numel() > 0 else 0.0,
+        "max_kl": round(float(valid_flat.max().item()), 4) if valid_flat.numel() > 0 else 0.0,
     }
     if t_eval > 1024:
-        out["tail_1024_2048_kl"] = round(float(kl_mat[:, 1024 : min(2048, t_eval)].mean().item()), 6)
+        tail_sl = kl_mat[:, 1024 : min(2048, t_eval)]
+        tail_vm = valid_mask[:, 1024 : min(2048, t_eval)]
+        tail_vals = tail_sl[tail_vm]
+        out["tail_1024_2048_kl"] = round(float(tail_vals.mean().item()), 6) if tail_vals.numel() > 0 else 0.0
     if slices:
         ch: Dict[str, Any] = {}
         for cname, rng in slices.items():
             a, b = int(rng[0]), int(rng[1])
-            sub = kl_mat[a:b]
+            sub = kl_mat[a:b][valid_mask[a:b]]
             bn = float(beta_num[a:b].sum().item())
             bd = float(beta_den[a:b].sum().item())
             ch[cname] = {
-                "kl": round(float(sub.mean().item()), 6),
-                "p99": round(float(torch.quantile(sub.reshape(-1), 0.99).item()), 6),
-                "max": round(float(sub.max().item()), 4),
+                "kl": round(float(sub.mean().item()), 6) if sub.numel() > 0 else 0.0,
+                "p99": round(float(torch.quantile(sub, 0.99).item()), 6) if sub.numel() > 0 else 0.0,
+                "max": round(float(sub.max().item()), 4) if sub.numel() > 0 else 0.0,
                 "beta_top10": round(bn / max(bd, 1e-12), 6) if bd > 0 else None,
             }
         out["channels"] = ch

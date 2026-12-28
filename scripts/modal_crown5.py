@@ -211,6 +211,46 @@ def crown5_canary_h200(job: str, bundle_b64: str, prep_dir: str) -> Dict[str, ob
     gpu="H200",
     cpu=2.0,
     memory=24576,
+    timeout=900,
+    retries=0,
+    max_containers=1,
+    volumes={"/results": vol},
+)
+def crown5_gen_900_h200(
+    job: str,
+    bundle_b64: str,
+    prep_dir: str,
+    gguf: str,
+    model_tag: str,
+    suites: str,
+    parallel: int = 64,
+    work_s: int = 750,
+    canary: bool = False,
+    resume_from: str = "",
+    ruler_limit: int = 0,
+    ifeval_n: int = 1,
+    lcb_n: int = 1,
+) -> Dict[str, object]:
+    cflag = "--canary" if canary else ""
+    eff_work = min(int(work_s), 780)
+    gpath = gguf if gguf.startswith("/") else f"/results/{gguf}"
+    rf = ",".join(d if d.startswith("/") else f"/results/{d}" for d in resume_from.split(",") if d.strip())
+    rflag = f"--resume-from {rf!r}" if rf else ""
+    lflag = f"--ruler-limit-per-task {int(ruler_limit)}" if ruler_limit > 0 else ""
+    cmd = (
+        f"python3 -m nagi_quant.crown5_eval gen --prep-dir /results/{prep_dir} --out $OUT "
+        f"--gguf {gpath!r} --model-tag {model_tag} --suites {suites!r} "
+        f"--parallel {int(parallel)} --work-s {eff_work - 60} --ifeval-n-samples {int(ifeval_n)} --lcb-n {int(lcb_n)} "
+        f"{rflag} {lflag} {cflag}"
+    )
+    return _run_bounded(job, bundle_b64, cmd, work_s=eff_work, hw_label="H200-2c24G-900", allow_resume=False, omp_threads=2)
+
+
+@app.function(
+    image=gpu_image,
+    gpu="H200",
+    cpu=2.0,
+    memory=24576,
     timeout=1200,
     retries=0,
     max_containers=1,
@@ -384,14 +424,21 @@ def main(
         res = crown5_canary_h200.remote(job=job, bundle_b64=b64, prep_dir=prep_dir)
     elif action == "kld_h200":
         res = crown5_kld_h200.remote(job=job, bundle_b64=b64, prep_dir=prep_dir, chunks=chunks, canary=canary)
-    elif action in ("gen_h200", "gen_1800_h200", "gen_1200_h200"):
+    elif action in ("gen_h200", "gen_1800_h200", "gen_1200_h200", "gen_900_h200"):
         if not gguf:
             gguf = (
                 "/results/e22_s2_sota_v1/Muse-Glimmer-1.5-30B-Nagi-v2-SOTA-S2.gguf"
                 if model_tag == "nagi_v2"
                 else "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf"
             )
-        if action == "gen_1200_h200":
+        if action == "gen_900_h200":
+            res = crown5_gen_900_h200.remote(
+                job=job, bundle_b64=b64, prep_dir=prep_dir, gguf=gguf,
+                model_tag=model_tag, suites=suites, parallel=parallel,
+                work_s=work_s, canary=canary, resume_from=resume_from,
+                ruler_limit=ruler_limit, ifeval_n=ifeval_n, lcb_n=lcb_n,
+            )
+        elif action == "gen_1200_h200":
             res = crown5_gen_1200_h200.remote(
                 job=job, bundle_b64=b64, prep_dir=prep_dir, gguf=gguf,
                 model_tag=model_tag, suites=suites, parallel=parallel,

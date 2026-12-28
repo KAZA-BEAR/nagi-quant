@@ -44,7 +44,10 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 # Hard-pinned byte sizes for exact paired parity
 EXPECTED_GGUF_BYTES: Dict[str, int] = {
     "nagi_v2": 10_774_552_352,
+    "omega_3p095": 10_774_552_352,
+    "omega_4p50": 15_639_589_152,
     "unsloth": 10_740_580_128,
+    "unsloth_q4": 15_686_273_120,
 }
 
 HARMONY_LEAK_RE = re.compile(r"<\|(?:channel|message|start|end|return|eom|eot|call)\b")
@@ -2215,7 +2218,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_gen.add_argument("--prep-dir", required=True)
     p_gen.add_argument("--out", required=True)
     p_gen.add_argument("--gguf", required=True)
-    p_gen.add_argument("--model-tag", required=True, choices=["nagi_v2", "unsloth"])
+    p_gen.add_argument("--model-tag", required=True, choices=["nagi_v2", "omega_3p095", "omega_4p50", "unsloth", "unsloth_q4"])
     p_gen.add_argument("--suites", required=True)
     p_gen.add_argument("--parallel", type=int, default=64)
     p_gen.add_argument("--port", type=int, default=18980)
