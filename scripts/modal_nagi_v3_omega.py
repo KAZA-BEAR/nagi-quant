@@ -325,7 +325,7 @@ try:
         cpu=4.0,
         memory=65536,
         volumes={"/results": vol},
-        timeout=1800,
+        timeout=1080,
         startup_timeout=180,
         retries=0,
         max_containers=1,
@@ -338,7 +338,7 @@ try:
         job: str,
         bundle_b64: str,
         bf16_gguf: str,
-        parallel: int = 64,
+        parallel: int = 32,
         guard_per_domain: int = 32,
         seed: int = 202628,
     ) -> Dict[str, Any]:
@@ -347,7 +347,7 @@ try:
             f"--bf16-gguf {bf16_gguf!r} --out $OUT/prep_v4.pt "
             f"--parallel {int(parallel)} --guard-per-domain {int(guard_per_domain)} --seed {int(seed)}"
         )
-        return _exec_bounded(job, bundle_b64, cmd, work_s=1560, hw_label="H200-4c-64G-omega-prep-v4-vol")
+        return _exec_bounded(job, bundle_b64, cmd, work_s=900, hw_label="H200-4c-64G-omega-prep-v4-vol")
 
     @app.function(
         image=spin_image,

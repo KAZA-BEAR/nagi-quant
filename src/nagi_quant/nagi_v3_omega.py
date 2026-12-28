@@ -3158,68 +3158,88 @@ def build_prep_v4_from_volume(
             print(f"[prep-v4-vol] Eval text +{min(len(paras), 600)} paras from {txt_p.name}", flush=True)
     eval_texts = list(dict.fromkeys(eval_texts))
 
-    # 3. Prepare Harmony rollout prompts for `ifeval_format` + any top-up needed for `long_math` / `code`
+    # 3. Prepare Harmony pairs for `long_math` / `code` top-up (zero decoding overhead!) + lean `ifeval_format` rollouts
     need_by_dom = {d: int(c) + int(guard_per_domain) for d, c in zip(OMEGA_DOMAINS, cal_counts)}
     buf_m = min(48, max(2, need_by_dom["long_math"] // 4))
     buf_c = min(48, max(2, need_by_dom["code"] // 4))
-    buf_i = min(64, max(2, need_by_dom["ifeval_format"] // 3))
+    buf_i = min(48, max(2, need_by_dom["ifeval_format"] // 3))
     need_math = max(0, need_by_dom["long_math"] + buf_m - len(pools_tok["long_math"]))
     need_code = max(0, need_by_dom["code"] + buf_c - len(pools_tok["code"]))
-    ifeval_prompts = generate_synthetic_ifeval_counting_prompts(
-        n_seqs=max((need_by_dom["ifeval_format"] + buf_i) * 3, 24), seed=seed
-    )
-    code_prompts: List[str] = []
+    # Lean BF16 Harmony rollouts (~220 short prompts, ~80s on H200) + deterministic exact-count Harmony pairs
+    n_if_roll = min(220, max(24, int((need_by_dom["ifeval_format"] + buf_i) * 1.1)))
+    ifeval_prompts = generate_synthetic_ifeval_counting_prompts(n_seqs=n_if_roll, seed=seed)
+    ifeval_det_pairs: List[Tuple[str, str]] = []
+    _det_rng = random.Random(seed + 777)
+    _topics = ("solar physics", "compiler passes", "matrix algebra", "ocean currents", "catalyst kinetics", "graph theory")
+    for idx_d in range(max(24, need_by_dom["ifeval_format"] + buf_i)):
+        topic = _topics[idx_d % len(_topics)]
+        n_bullets = 4 + (idx_d % 4)
+        word_k = ("signal", "matrix", "vector", "kernel", "metric", "budget")[idx_d % 6]
+        q_d = (
+            f"Write exactly {n_bullets} concise bullet points starting with '- ' about {topic}. "
+            f"Include the exact word '{word_k}' in every bullet, use no markdown headings, and end with a JSON summary line."
+        )
+        bullets = [
+            f"- Point {b + 1}: In {topic}, tracking the {word_k} across step {b + 1} keeps error bounded by 1/{(b + 2) * 10} while maintaining reproducible telemetry and stable convergence under finite precision."
+            for b in range(n_bullets)
+        ]
+        summary_j = json.dumps({"topic": topic, "bullets": n_bullets, "keyword": word_k, "verified": True})
+        ifeval_det_pairs.append((q_d, "\n".join(bullets) + "\n" + summary_j))
+
+    code_pairs: List[Tuple[str, str]] = []
     if need_code > 0:
         from datasets import load_dataset
 
-        n_code_prompts = int(need_code * 2.8) + 48
-        for ds_name, split_nm, key_cands in (
-            ("ise-uiuc/Magicoder-Evol-Instruct-110K", "train", ("instruction", "prompt")),
-            ("m-a-p/CodeFeedback-Filtered-Instruction", "train", ("query", "instruction")),
+        n_code_pairs = int(need_code * 2.2) + 40
+        for ds_name, split_nm, q_keys, a_keys in (
+            ("ise-uiuc/Magicoder-Evol-Instruct-110K", "train", ("instruction", "prompt"), ("response", "output")),
+            ("m-a-p/CodeFeedback-Filtered-Instruction", "train", ("query", "instruction"), ("answer", "response")),
         ):
-            if len(code_prompts) >= n_code_prompts:
+            if len(code_pairs) >= n_code_pairs:
                 break
             try:
                 ds = load_dataset(ds_name, split=split_nm, streaming=True)
                 for row in ds:
-                    q = ""
-                    for kc in key_cands:
-                        if row.get(kc):
-                            q = str(row[kc]).strip()
-                            break
-                    if 40 <= len(q) <= 1800:
-                        code_prompts.append(q)
-                        if len(code_prompts) >= n_code_prompts:
+                    q = next((str(row[k]).strip() for k in q_keys if row.get(k)), "")
+                    a = next((str(row[k]).strip() for k in a_keys if row.get(k)), "")
+                    if 40 <= len(q) <= 1800 and 200 <= len(a) <= 4500:
+                        code_pairs.append((q, a))
+                        if len(code_pairs) >= n_code_pairs:
                             break
             except Exception as exc:
                 print(f"[prep-v4-vol] WARNING code dataset {ds_name} failed: {exc}", flush=True)
 
-    math_prompts: List[str] = []
+    math_pairs: List[Tuple[str, str]] = []
     if need_math > 0:
         from datasets import load_dataset
 
-        n_math_prompts = int(need_math * 2.8) + 40
+        n_math_pairs = int(need_math * 2.4) + 40
         try:
             ds_m = load_dataset("AI-MO/NuminaMath-CoT", split="train", streaming=True)
             for row in ds_m:
                 q = str(row.get("problem") or "").strip()
-                if 40 <= len(q) <= 1600:
-                    math_prompts.append(
-                        f"Solve the following math problem step by step and put your final answer in \\boxed{{}}.\n\n{q}"
+                a = str(row.get("solution") or "").strip()
+                if 40 <= len(q) <= 1600 and 600 <= len(a) <= 9000:
+                    math_pairs.append(
+                        (
+                            f"Solve the following math problem step by step and put your final answer in \\boxed{{}}.\n\n{q}",
+                            a,
+                        )
                     )
-                    if len(math_prompts) >= n_math_prompts:
+                    if len(math_pairs) >= n_math_pairs:
                         break
         except Exception as exc:
             print(f"[prep-v4-vol] WARNING NuminaMath-CoT failed: {exc}", flush=True)
 
-    # 4. Boot BF16 llama-server once for exact Harmony rollouts + unified /tokenize of eval corpus
+    # 4. Boot BF16 llama-server once (lean slot_ctx=1024, par=min(parallel,32)) for fast rollouts + Harmony /apply-template + /tokenize
+    eff_par = min(int(parallel), 32)
     port = int(server_port)
     srv, _log_p = _start_llama_server(
-        bf16_gguf, port=port, slot_ctx=2048, parallel=parallel, threads_http=16, reasoning_effort="low"
+        bf16_gguf, port=port, slot_ctx=1024, parallel=eff_par, threads_http=16, reasoning_effort="low"
     )
     local_tl = threading.local()
 
-    def _post_json(path: str, body: Dict[str, Any], timeout: float = 240.0) -> Dict[str, Any]:
+    def _post_json(path: str, body: Dict[str, Any], timeout: float = 180.0) -> Dict[str, Any]:
         payload = json.dumps(body).encode("utf-8")
         headers = {"Content-Type": "application/json", "Connection": "keep-alive"}
         last_err: Optional[Exception] = None
@@ -3252,6 +3272,36 @@ def build_prep_v4_from_volume(
         bos_toks = _tok("", add_special=True, parse_special=False)
         bos_id = int(bos_toks[0]) if len(bos_toks) == 1 else None
 
+        def _template_pair(pair: Tuple[str, str]) -> List[int]:
+            q_txt, a_txt = pair
+            try:
+                p_str = str(
+                    _post_json(
+                        "/apply-template",
+                        {
+                            "messages": [
+                                {"role": "user", "content": q_txt},
+                                {"role": "assistant", "content": a_txt},
+                            ],
+                            "chat_template_kwargs": {"reasoning_effort": "low"},
+                        },
+                        timeout=30.0,
+                    ).get("prompt", "")
+                )
+                toks = _tok(p_str, add_special=False, parse_special=True)
+            except Exception:
+                p_str = str(
+                    _post_json(
+                        "/apply-template",
+                        {"messages": [{"role": "user", "content": q_txt}], "chat_template_kwargs": {"reasoning_effort": "low"}},
+                        timeout=30.0,
+                    ).get("prompt", "")
+                )
+                toks = _tok(p_str, add_special=False, parse_special=True) + _tok(a_txt, add_special=False, parse_special=False)
+            if bos_id is not None and (not toks or toks[0] != bos_id):
+                toks = [bos_id] + toks
+            return toks
+
         def _rollout_one(item: Tuple[str, int]) -> List[int]:
             user_msg, n_pred = item
             p_str = str(
@@ -3276,7 +3326,7 @@ def build_prep_v4_from_volume(
                     "special": True,
                     "cache_prompt": False,
                 },
-                timeout=240.0,
+                timeout=180.0,
             )
             raw_toks = data.get("tokens") or []
             g_toks = [int(t["id"] if isinstance(t, dict) else t) for t in raw_toks]
@@ -3288,24 +3338,38 @@ def build_prep_v4_from_volume(
                     g_toks.extend(sw)
             return p_toks + g_toks
 
-        t_r = time.time()
-        print(
-            f"[prep-v4-vol] Rolling out BF16 Harmony: ifeval={len(ifeval_prompts)}, "
-            f"code={len(code_prompts)}, math={len(math_prompts)} (par={parallel})...",
-            flush=True,
-        )
-        with concurrent.futures.ThreadPoolExecutor(max_workers=parallel) as ex:
-            if_streams = list(ex.map(_rollout_one, [(p, 512) for p in ifeval_prompts]))
-            cd_streams = list(ex.map(_rollout_one, [(p, 768) for p in code_prompts])) if code_prompts else []
-            ma_streams = list(ex.map(_rollout_one, [(p, 1400) for p in math_prompts])) if math_prompts else []
-
-        pools_tok["ifeval_format"].extend(_pack_token_stream(if_streams, block_len=1024))
+        # 4a. Fast Harmony-templated tokenization of code/math/ifeval_det pairs (<5s total!)
+        t_pair = time.time()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+            cd_streams = list(ex.map(_template_pair, code_pairs)) if code_pairs else []
+            ma_streams = list(ex.map(_template_pair, math_pairs)) if math_pairs else []
+            if_det_streams = list(ex.map(_template_pair, ifeval_det_pairs))
         if cd_streams:
             pools_tok["code"].extend(_pack_token_stream(cd_streams, block_len=1024))
         if ma_streams:
             pools_tok["long_math"].extend(_pack_token_stream(ma_streams, block_len=2048))
         print(
-            f"[prep-v4-vol] Rollouts done in {time.time() - t_r:.1f}s | pools={ {d: len(pools_tok[d]) for d in OMEGA_DOMAINS} }",
+            f"[prep-v4-vol] Harmony-templated pairs done in {time.time() - t_pair:.1f}s | "
+            f"code={len(pools_tok['code'])}, long_math={len(pools_tok['long_math'])}, if_det_streams={len(if_det_streams)}",
+            flush=True,
+        )
+
+        # 4b. Lean BF16 Harmony rollouts for `ifeval_format` with live progress every 32 items (~80s on H200!)
+        t_r = time.time()
+        print(f"[prep-v4-vol] Rolling out {len(ifeval_prompts)} lean BF16 Harmony IFEval prompts (par={eff_par}, n_predict=384)...", flush=True)
+        if_roll_streams: List[List[int]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=eff_par) as ex:
+            futs = [ex.submit(_rollout_one, (p, 384)) for p in ifeval_prompts]
+            done_n = 0
+            for fut in concurrent.futures.as_completed(futs):
+                if_roll_streams.append(fut.result())
+                done_n += 1
+                if done_n % 32 == 0 or done_n == len(futs):
+                    print(f"[prep-v4-vol] IFEval rollouts: {done_n}/{len(futs)} in {time.time() - t_r:.1f}s", flush=True)
+
+        pools_tok["ifeval_format"].extend(_pack_token_stream(if_roll_streams + if_det_streams, block_len=1024))
+        print(
+            f"[prep-v4-vol] All pools ready in {time.time() - t_r:.1f}s | pools={ {d: len(pools_tok[d]) for d in OMEGA_DOMAINS} }",
             flush=True,
         )
 
