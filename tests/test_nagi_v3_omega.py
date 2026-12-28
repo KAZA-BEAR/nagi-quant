@@ -1587,4 +1587,45 @@ def test_build_prep_v4_from_volume_and_streaming_val_eval(tmp_path: Path, monkey
     assert res_v["channels"]["fineweb"]["beta_top10"] is not None
 
 
+def test_15_precomp_alpha_sol_parity_and_p999_guard() -> None:
+    """Verify `precompute_alpha_pareto_sol` bit-parity and `p999` + `l_max` dual tail guard."""
+    from nagi_quant.nagi_v3_omega import precompute_alpha_pareto_sol
+
+    torch.manual_seed(1515)
+    d = 24
+    A = torch.randn(d, d)
+    H = (A.T @ A) / d + 0.5 * torch.eye(d)
+    D_shrunk = compute_eiv_free_d_bias(H, 0.90 * H, shrinkage_eta=OMEGA_LW_ETA)
+    W_bf = torch.randn(12, d) * 0.1
+    guard_bf = [[torch.randn(10, d) for _ in range(32)] for _ in range(5)]
+    guard_q = [[0.90 * x + 0.01 * torch.randn_like(x) for x in dom] for dom in guard_bf]
+
+    sol_t = precompute_alpha_pareto_sol(H * 0.81, D_shrunk, shrinkage_eta=OMEGA_LW_ETA, damp_frac=0.01)
+    assert sol_t is not None
+    r_direct = solve_five_domain_alpha_pareto(W_bf, H * 0.81, D_shrunk, guard_bf, guard_q, shrinkage_eta=OMEGA_LW_ETA, damp_frac=0.01)
+    r_cached = solve_five_domain_alpha_pareto(
+        W_bf, H * 0.81, D_shrunk, guard_bf, guard_q, shrinkage_eta=OMEGA_LW_ETA, damp_frac=0.01, precomp_sol_t=sol_t
+    )
+    assert abs(r_direct["alpha_pareto"] - r_cached["alpha_pareto"]) < 1e-12
+    assert float((r_direct["delta_w"] - r_cached["delta_w"]).abs().max().item()) == 0.0
+
+    # Verify p999 tail guard rejects widespread tail regression even when l_max <= 1.15, and allows tiny 1-token noise!
+    y_bf = [torch.ones(200, 8) for _ in range(5)]
+    dom_ids = [0, 1, 2, 3, 4]
+    y_base = [y + 0.10 for y in y_bf]
+    y_one_tok_noise = [y + 0.08 for y in y_bf]
+    y_one_tok_noise[0][0, :] += 0.025  # 1 noisy token (+5% l_max), 999 tokens strictly better!
+    m_base = eval_five_domain_guard(y_base, y_bf, dom_ids)
+    m_noise = eval_five_domain_guard(y_one_tok_noise, y_bf, dom_ids)
+    ok_n, why_n = should_accept_omega(m_noise, m_base, domain_tol=1.02, p999_tol=1.03, l_max_tol=1.15)
+    assert ok_n is True, f"Expected 1-token +5% noise to pass p999+l_max guard, got {why_n}"
+
+    y_bad_p999 = [y + 0.08 for y in y_bf]
+    y_bad_p999[0][:4, :] += 0.025  # 4/1000 tokens (0.4%) regress -> p999 jumps > 1.03x even though l_max <= 1.15!
+    m_bad = eval_five_domain_guard(y_bad_p999, y_bf, dom_ids)
+    ok_b, why_b = should_accept_omega(m_bad, m_base, domain_tol=1.02, p999_tol=1.03, l_max_tol=1.15)
+    assert ok_b is False and "p999_regress" in why_b
+
+
+
 

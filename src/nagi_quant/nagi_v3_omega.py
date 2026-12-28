@@ -135,22 +135,28 @@ class OmegaConfig:
     """Validated compile configuration for `Nagi-v3-Omega` (ecosystem-safe, zero-donor, zero-OPKL)."""
 
     n_cal_seqs: int = 1280
-    domain_weights: Tuple[float, ...] = OMEGA_DOMAIN_WEIGHTS
+    domain_weights: Tuple[float, ...] = (0.36, 0.22, 0.18, 0.14, 0.10)
     domain_cal_seqs: Tuple[int, ...] = OMEGA_DOMAIN_CAL_SEQS
     guard_seqs_per_domain: int = OMEGA_GUARD_SEQS_PER_DOMAIN
     shrinkage_eta: float = OMEGA_LW_ETA
     damp_frac: float = 0.01
     cdq_passes: int = 2
+    cdq_passes_4p50: int = 1
+    subblock_ldlq: bool = True
     lmhead_row_chunk: int = 202_048
     boa_max_seqs: int = 256
     boa_max_seq_len: int = 2048
     gauge_s_min: float = OMEGA_GAUGE_S_MIN
     gauge_s_max: float = OMEGA_GAUGE_S_MAX
+    attn_norm_gamma: float = 0.15
+    attn_norm_s_min: float = 0.85
+    attn_norm_s_max: float = 1.18
     rare_cluster_betas: Tuple[float, ...] = OMEGA_RARE_CLUSTER_BETAS
     margin_clip_min: float = 0.25
     margin_clip_max: float = 4.0
-    l_max_tol: float = 1.02
-    domain_tol: float = 1.005
+    l_max_tol: float = 1.15
+    p999_tol: float = 1.03
+    domain_tol: float = 1.02
     alpha_se_mult: float = 2.0
     dual_harvest: bool = True
     opkl_steps: int = 0
@@ -185,6 +191,12 @@ class OmegaConfig:
             raise ValueError(
                 f"Law #1 hard clamp requires gauge_s in [0.75, 1.33], got [{self.gauge_s_min}, {self.gauge_s_max}]"
             )
+        if not (0.75 <= self.attn_norm_s_min <= 1.0 <= self.attn_norm_s_max <= 1.33):
+            raise ValueError(
+                f"Law #1 hard clamp requires attn_norm_s in [0.75, 1.33], got [{self.attn_norm_s_min}, {self.attn_norm_s_max}]"
+            )
+        if self.cdq_passes_4p50 < 0:
+            raise ValueError(f"cdq_passes_4p50 must be >= 0, got {self.cdq_passes_4p50}")
         if not (0.0 <= self.shrinkage_eta <= 1.0):
             raise ValueError(f"shrinkage_eta must be in [0, 1], got {self.shrinkage_eta}")
         if len(self.rare_cluster_betas) != 6:
@@ -1355,6 +1367,32 @@ def compute_eiv_free_d_bias(
 
 
 @torch.no_grad()
+def precompute_alpha_pareto_sol(
+    H_q: torch.Tensor,
+    D_bias_shrunk: torch.Tensor,
+    *,
+    shrinkage_eta: float = OMEGA_LW_ETA,
+    damp_frac: float = 0.01,
+) -> Optional[torch.Tensor]:
+    """Precompute FP64 `(H_obj^{-1} D_bias_shrunk^T)^T` once per norm group (bit-identical across shared matrices)."""
+    dev = H_q.device
+    with _strict_fp32_matmul():
+        H_sym = 0.5 * (H_q.to(device=dev, dtype=torch.float64) + H_q.to(device=dev, dtype=torch.float64).T)
+        if shrinkage_eta > 0.0:
+            H_sym = apply_lw_shrinkage(H_sym, shrinkage_eta)
+        mean_d = float(H_sym.diagonal().clamp_min(1e-12).mean().item())
+        eye = torch.eye(H_sym.shape[0], device=dev, dtype=torch.float64)
+        rhs = D_bias_shrunk.to(device=dev, dtype=torch.float64).T
+        for mult in (1.0, 2.0, 5.0, 15.0):
+            try:
+                L = torch.linalg.cholesky(H_sym + (float(damp_frac) * mult * mean_d) * eye)
+                return torch.cholesky_solve(rhs, L).T
+            except RuntimeError:
+                continue
+    return None
+
+
+@torch.no_grad()
 def solve_five_domain_alpha_pareto(
     W_bf: torch.Tensor,
     H_q: torch.Tensor,
@@ -1366,6 +1404,7 @@ def solve_five_domain_alpha_pareto(
     damp_frac: float = 0.01,
     alpha_max: float = 1.0,
     min_z_se: float = 2.0,
+    precomp_sol_t: Optional[torch.Tensor] = None,
 ) -> Dict[str, Any]:
     """Compute EIV-free 5-domain Pareto damping `alpha_ell^Pareto` (`T19c` + `#21` `b_d > 2*SE(b_d)` guard).
 
@@ -1382,24 +1421,15 @@ def solve_five_domain_alpha_pareto(
         raise ValueError("guard_x_bf_by_domain and guard_x_q_by_domain must match and be non-empty")
 
     dev = W_bf.device
+    sol_t = (
+        precomp_sol_t.to(device=dev, dtype=torch.float64)
+        if precomp_sol_t is not None
+        else precompute_alpha_pareto_sol(H_q, D_bias_shrunk, shrinkage_eta=shrinkage_eta, damp_frac=damp_frac)
+    )
+    if sol_t is None:
+        return {"alpha_pareto": 0.0, "collapsed_reason": "cholesky_failed", "domain_stats": []}
     with _strict_fp32_matmul():
-        H_sym = 0.5 * (H_q.to(device=dev, dtype=torch.float64) + H_q.to(device=dev, dtype=torch.float64).T)
-        if shrinkage_eta > 0.0:
-            H_sym = apply_lw_shrinkage(H_sym, shrinkage_eta)
-        mean_d = float(H_sym.diagonal().clamp_min(1e-12).mean().item())
-        eye = torch.eye(H_sym.shape[0], device=dev, dtype=torch.float64)
-        rhs = D_bias_shrunk.to(device=dev, dtype=torch.float64).T
-        sol: Optional[torch.Tensor] = None
-        for mult in (1.0, 2.0, 5.0, 15.0):
-            try:
-                L = torch.linalg.cholesky(H_sym + (float(damp_frac) * mult * mean_d) * eye)
-                sol = torch.cholesky_solve(rhs, L)
-                break
-            except RuntimeError:
-                continue
-        if sol is None:
-            return {"alpha_pareto": 0.0, "collapsed_reason": "cholesky_failed", "domain_stats": []}
-        delta_w = (W_bf.to(device=dev, dtype=torch.float64) @ sol.T).float()
+        delta_w = (W_bf.to(device=dev, dtype=torch.float64) @ sol_t).float()
         if not bool(torch.isfinite(delta_w).all().item()):
             return {"alpha_pareto": 0.0, "collapsed_reason": "non_finite_delta_w", "domain_stats": []}
 
@@ -1487,6 +1517,7 @@ def eval_five_domain_guard(
     dom_num = [0.0] * n_domains
     dom_den = [0.0] * n_domains
     seq_rels: List[float] = []
+    diff2_chunks: List[torch.Tensor] = []
     max_tok_err2 = 0.0
     total_tok = 0
 
@@ -1495,9 +1526,11 @@ def eval_five_domain_guard(
         base2_tok = sb.float().square().sum(dim=-1)                 # [T]
         sn = float(diff2_tok.sum().item())
         sd = float(base2_tok.sum().item())
-        tok_max = float(diff2_tok.max().item()) if diff2_tok.numel() > 0 else 0.0
-        if tok_max > max_tok_err2:
-            max_tok_err2 = tok_max
+        if diff2_tok.numel() > 0:
+            tok_max = float(diff2_tok.max().item())
+            if tok_max > max_tok_err2:
+                max_tok_err2 = tok_max
+            diff2_chunks.append(diff2_tok.detach().cpu())
         total_tok += int(diff2_tok.numel())
         num_all += sn
         den_all += sd
@@ -1514,11 +1547,17 @@ def eval_five_domain_guard(
     ]
     mean_tok_energy = den_all / max(total_tok, 1)
     l_max = max_tok_err2 / max(mean_tok_energy, 1e-12)
+    p999 = (
+        float(torch.quantile(torch.cat(diff2_chunks), 0.999).item()) / max(mean_tok_energy, 1e-12)
+        if diff2_chunks
+        else 0.0
+    )
     top_k_tail = float(np.mean(sorted(seq_rels, reverse=True)[: min(tail_k, len(seq_rels))])) if seq_rels else overall_mse
     return {
         "overall_mse": overall_mse,
         "domain_mse": domain_mse,
         "tail_top5_mse": top_k_tail,
+        "p999": p999,
         "l_max": l_max,
         "max_tok_err2": max_tok_err2,
     }
@@ -1530,8 +1569,9 @@ def should_accept_omega(
     *,
     domain_tol: float = 1.005,
     l_max_tol: float = 1.02,
+    p999_tol: Optional[float] = None,
 ) -> Tuple[bool, str]:
-    """Atomic 5-domain deployed-stream acceptance + explicit token `L_max <= 1.02 * base_L_max` spike guard."""
+    """Atomic 5-domain deployed-stream acceptance + `p999` tail guard + token `L_max` spike guard."""
     c_ov = float(cand_m["overall_mse"])
     b_ov = float(base_m["overall_mse"])
     c_lm = float(cand_m["l_max"])
@@ -1547,6 +1587,13 @@ def should_accept_omega(
     for d_idx, (cd, bd) in enumerate(zip(c_doms, b_doms)):
         if cd > bd * float(domain_tol) + eps:
             return False, f"domain_{d_idx}_regress:{cd:.6f}>{bd * domain_tol:.6f}"
+    if p999_tol is not None and "p999" in cand_m and "p999" in base_m:
+        c_p = float(cand_m["p999"])
+        b_p = float(base_m["p999"])
+        if not (math.isfinite(c_p) and math.isfinite(b_p)):
+            return False, "non_finite_p999"
+        if c_p > b_p * float(p999_tol) + eps:
+            return False, f"p999_regress:{c_p:.6f}>{b_p * float(p999_tol):.6f}"
     if c_lm > b_lm * float(l_max_tol) + eps:
         return False, f"l_max_spike_regress:{c_lm:.6f}>{b_lm * l_max_tol:.6f}"
     return True, "accept"
@@ -1898,6 +1945,7 @@ def _quantize_matrix_omega(
     damp_frac: float = 0.01,
     shrinkage_eta: float = OMEGA_LW_ETA,
     cdq_passes: int = 2,
+    subblock_ldlq: bool = True,
     precomp: Optional[Dict[str, torch.Tensor]] = None,
     row_chunk: int = 32_768,
 ) -> Tuple[np.ndarray, torch.Tensor]:
@@ -1909,7 +1957,7 @@ def _quantize_matrix_omega(
         damp_frac=damp_frac,
         use_block_order=True,
         row_chunk=row_chunk,
-        subblock_ldlq=False,
+        subblock_ldlq=subblock_ldlq,
         precomp=precomp,
         shrinkage_eta=shrinkage_eta,
     )
@@ -1964,6 +2012,7 @@ def _quantize_kv_boa_omega(
     alpha_pareto: float = 0.0,
     damp_frac: float = 0.01,
     cdq_passes: int = 2,
+    subblock_ldlq: bool = True,
 ) -> Tuple[np.ndarray, torch.Tensor]:
     """Quantize `attn_v` per KV head using exact per-head gate-weighted BoA Hessians `H_{V,0}, H_{V,1}`!"""
     assert len(H_v_boa) == n_head_kv
@@ -1983,6 +2032,7 @@ def _quantize_kv_boa_omega(
             damp_frac=damp_frac,
             shrinkage_eta=0.0,  # H_v_boa[h_kv] is already LW-shrunk in accumulate_boa_kv_hessians
             cdq_passes=cdq_passes,
+            subblock_ldlq=subblock_ldlq,
         )
         packed_parts.append(rb_h.reshape(head_dim, row_bytes))
         q_parts.append(q_h)
@@ -1998,6 +2048,7 @@ def _quantize_lmhead_6cluster_omega(
     *,
     damp_frac: float = 0.01,
     cdq_passes: int = 2,
+    subblock_ldlq: bool = True,
     row_chunk: int = 202_048,
 ) -> Tuple[np.ndarray, torch.Tensor]:
     """Quantize `output.weight` rows by 6-cluster Softcap-Fisher Hessian (`row_chunk = 202,048`, `~45-65s` on H200!)."""
@@ -2020,6 +2071,7 @@ def _quantize_lmhead_6cluster_omega(
             damp_frac=damp_frac,
             shrinkage_eta=0.0,
             cdq_passes=cdq_passes,
+            subblock_ldlq=subblock_ldlq,
             row_chunk=row_chunk,
         )
         packed_all[row_idx.cpu().numpy()] = raw_c.reshape(int(row_idx.numel()), row_bytes)
@@ -2060,6 +2112,7 @@ def eval_lmhead_five_domain_guard_streaming(
             "dom_kl": [0.0] * n_domains,
             "dom_tok": [0] * n_domains,
             "seq_kls": [],
+            "tok_kls": [],
             "max_tok_kl": 0.0,
         }
 
@@ -2090,6 +2143,8 @@ def eval_lmhead_five_domain_guard_streaming(
             if kl_b.numel() > 0:
                 acc_base["max_tok_kl"] = max(acc_base["max_tok_kl"], float(kl_b.max().item()))
                 acc_cand["max_tok_kl"] = max(acc_cand["max_tok_kl"], float(kl_c.max().item()))
+                acc_base["tok_kls"].append(kl_b.detach().cpu())
+                acc_cand["tok_kls"].append(kl_c.detach().cpu())
             del hb, hq_b, hq_c, z_bf, z_b, z_c, log_p_bf, p_bf, kl_b, kl_c
         for acc, sk in ((acc_base, seq_kl_b), (acc_cand, seq_kl_c)):
             acc["kl_all"] += sk
@@ -2107,6 +2162,7 @@ def eval_lmhead_five_domain_guard_streaming(
         ]
         sk = acc["seq_kls"]
         tail = float(np.mean(sorted(sk, reverse=True)[: min(tail_k, len(sk))])) if sk else ov
+        p999 = float(torch.quantile(torch.cat(acc["tok_kls"]), 0.999).item()) if acc["tok_kls"] else 0.0
         return {
             "metric": "kl_divergence",
             "overall_mse": ov,
@@ -2114,6 +2170,7 @@ def eval_lmhead_five_domain_guard_streaming(
             "overall_kl": ov,
             "domain_kl": dom_kl,
             "tail_top5_mse": tail,
+            "p999": p999,
             "l_max": acc["max_tok_kl"],
             "max_tok_kl": acc["max_tok_kl"],
         }
@@ -2294,16 +2351,21 @@ def compile_nagi_v3_omega(
                 s2_loaded = [_load_s2_tensor(f_s2, s2_tidx, nm, device) for nm in attn_names]
                 wq_win, wk_win, wv_win, wg_win, wo_win = [x[2] for x in s2_loaded]
 
-                # Stage B1: Bounded Pre-Norm Gauge (attn_norm <-> {Q, K, V, Gate}, s in [0.75, 1.33])
+                # Stage B1: Bounded Pre-Norm Gauge (attn_norm <-> {Q, K, V, Gate}, gentler gamma/clamp on low-bit Q/Gate)
                 # Returns BOTH `H_attn` (3.095 stream) AND `H_attn_bf` (clean BF16 stream for 4.50 Dual Harvest, 0 extra GEMMs!)
+                cdq_45 = min(cfg.cdq_passes, cfg.cdq_passes_4p50)
                 H_attn, H_attn_bf, D_bias_attn = _five_domain_h_and_dbias(X_q, X_bf, attn_norm_bf, attn_norm_bf)
                 a_rms_attn = H_attn.diagonal().clamp_min(1e-12).sqrt()
                 s_attn_norm = compute_bounded_prenorm_gauge(
-                    a_rms_attn, [wq_bf, wk_bf, wv_bf, wg_bf], s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max
+                    a_rms_attn,
+                    [wq_bf, wg_bf],
+                    gamma=cfg.attn_norm_gamma,
+                    s_min=cfg.attn_norm_s_min,
+                    s_max=cfg.attn_norm_s_max,
                 )
                 attn_norm_g, [wq_g0, wk_g0, wv_g0, wg_g0] = apply_prenorm_gauge(
                     attn_norm_bf, [wq_bf, wk_bf, wv_bf, wg_bf], s_attn_norm,
-                    s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max,
+                    s_min=cfg.attn_norm_s_min, s_max=cfg.attn_norm_s_max,
                 )
                 s_att_outer = s_attn_norm[:, None] * s_attn_norm[None, :]
                 H_attn_g = H_attn * s_att_outer
@@ -2378,11 +2440,14 @@ def compile_nagi_v3_omega(
                     gv_bf_dom[di].append(_rms_norm(Gv_bf.slice_seq(si), attn_norm_g, rms_eps))
                     gv_q_dom[di].append(_rms_norm(Gv_q.slice_seq(si), attn_norm_g, rms_eps))
 
+                need_pc32_3 = any(plan_3p095[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
+                need_pc32_45 = cfg.dual_harvest and any(plan_4p50[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
                 pc_256 = prepare_ldlq_cholesky(H_attn_g, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
-                pc_32 = prepare_ldlq_cholesky(H_attn_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
+                pc_32 = prepare_ldlq_cholesky(H_attn_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if need_pc32_3 else None
                 pc_ho = prepare_ldlq_cholesky(H_o_wm, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
                 pc_256_bf = prepare_ldlq_cholesky(H_attn_bf_g, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if cfg.dual_harvest else None
-                pc_32_bf = prepare_ldlq_cholesky(H_attn_bf_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if cfg.dual_harvest else None
+                pc_32_bf = prepare_ldlq_cholesky(H_attn_bf_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if need_pc32_45 else None
+                sol_t_attn = precompute_alpha_pareto_sol(H_attn_g, D_bias_attn_g, shrinkage_eta=0.0, damp_frac=cfg.damp_frac)
 
                 # Compile ALL 5 attention matrices for 3.0945 bpw (+ clean 4.50 bpw Dual Harvest with D_bias=None, alpha=0!)
                 attn_targets = [
@@ -2400,14 +2465,14 @@ def compile_nagi_v3_omega(
                         # Per-KV-head gate-weighted BoA quantization (reordered by pi_kv!)
                         rb3, wq3 = _quantize_kv_boa_omega(
                             W_t, H_v_boa_wm, qid3, n_head_kv=n_head_kv, head_dim=head_dim,
-                            damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes,
+                            damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes, subblock_ldlq=cfg.subblock_ldlq,
                         )
                         compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
                         if cfg.dual_harvest:
                             qid45 = plan_4p50[nm]
                             rb45, _ = _quantize_kv_boa_omega(
                                 W_t, H_v_boa_wm, qid45, n_head_kv=n_head_kv, head_dim=head_dim,
-                                damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes,
+                                damp_frac=cfg.damp_frac, cdq_passes=cdq_45, subblock_ldlq=cfg.subblock_ldlq,
                             )
                             patched_4p50[nm] = (qid45, rb45)
                         continue
@@ -2416,6 +2481,7 @@ def compile_nagi_v3_omega(
                         solve_five_domain_alpha_pareto(
                             W_t, H_t, D_bias_attn_g, gv_bf_dom, gv_q_dom,
                             shrinkage_eta=0.0, damp_frac=cfg.damp_frac, min_z_se=cfg.alpha_se_mult,
+                            precomp_sol_t=sol_t_attn,
                         )
                         if nm != attn_names[4]
                         else {"alpha_pareto": 0.0}
@@ -2425,6 +2491,7 @@ def compile_nagi_v3_omega(
                         D_bias_shrunk=(D_bias_attn_g if a_res["alpha_pareto"] > 0.0 else None),
                         alpha_pareto=float(a_res["alpha_pareto"]),
                         damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                        subblock_ldlq=cfg.subblock_ldlq,
                         precomp=(p32 if qid3 == TYPE_Q8_0 else p256),
                     )
                     compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
@@ -2435,30 +2502,31 @@ def compile_nagi_v3_omega(
                             W_t, H_t_45, qid45,
                             D_bias_shrunk=None,
                             alpha_pareto=0.0,
-                            damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                            damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cdq_45,
+                            subblock_ldlq=cfg.subblock_ldlq,
                             precomp=(p32_45 if qid45 == TYPE_Q8_0 else p256_45),
                         )
                         patched_4p50[nm] = (qid45, rb45)
 
-                # Atomic 5-domain + token L_max guard on attention block (respecting SWA window!)
+                # Atomic 5-domain + p999 + token L_max guard on attention block (batched by length, respecting SWA window!)
                 def _run_attn_block_seqs(buf: PackedTokenBuffer, nrm: torch.Tensor, qn: torch.Tensor, kn: torch.Tensor, pn: torch.Tensor, wq_m: torch.Tensor, wk_m: torch.Tensor, wv_m: torch.Tensor, wg_m: torch.Tensor, wo_m: torch.Tensor) -> List[torch.Tensor]:
-                    outs: List[torch.Tensor] = []
-                    for si in range(buf.n_seqs):
-                        x = buf.slice_seq(si).unsqueeze(0)
-                        t_c = x.shape[1]
-                        ai = _rms_norm(x, nrm, rms_eps)
-                        q = _rms_norm(F.linear(ai, wq_m).view(1, t_c, n_head, head_dim), qn, rms_eps).transpose(1, 2)
-                        k = _rms_norm(F.linear(ai, wk_m).view(1, t_c, n_head_kv, head_dim), kn, rms_eps).transpose(1, 2)
-                        v = F.linear(ai, wv_m).view(1, t_c, n_head_kv, head_dim).transpose(1, 2)
+                    outs: List[Optional[torch.Tensor]] = [None] * buf.n_seqs
+                    for batch_idxs, xb in buf.iter_same_length_batches(max_tokens=16_384):
+                        b_c, t_c, _ = xb.shape
+                        ai = _rms_norm(xb, nrm, rms_eps)
+                        q = _rms_norm(F.linear(ai, wq_m).view(b_c, t_c, n_head, head_dim), qn, rms_eps).transpose(1, 2)
+                        k = _rms_norm(F.linear(ai, wk_m).view(b_c, t_c, n_head_kv, head_dim), kn, rms_eps).transpose(1, 2)
+                        v = F.linear(ai, wv_m).view(b_c, t_c, n_head_kv, head_dim).transpose(1, 2)
                         if is_swa:
                             q = _apply_rope_norm(q, cos_rope, sin_rope)
                             k = _apply_rope_norm(k, cos_rope, sin_rope)
                         ao = _sdpa_glimmer(q, k, v, is_swa=is_swa, n_swa=n_swa, kq_scale=kq_scale)
-                        ao = ao.transpose(1, 2).contiguous().view(1, t_c, d_o)
+                        ao = ao.transpose(1, 2).contiguous().view(b_c, t_c, d_o)
                         gate = torch.sigmoid(F.linear(ai, wg_m).float()).to(ao.dtype)
-                        y = _rms_norm(F.linear(ao * gate, wo_m), pn, post_norm_eps)
-                        outs.append(y.squeeze(0))
-                    return outs
+                        yb = _rms_norm(F.linear(ao * gate, wo_m), pn, post_norm_eps)
+                        for loc_i, seq_i in enumerate(batch_idxs):
+                            outs[seq_i] = yb[loc_i]
+                    return [o for o in outs if o is not None]
 
                 y_att_bf = _run_attn_block_seqs(Gv_bf, attn_norm_bf, q_norm_bf, k_norm_bf, post_attn_norm_bf, wq_bf, wk_bf, wv_bf, wg_bf, wo_bf)
                 y_att_base = _run_attn_block_seqs(Gv_q, attn_norm_s2, q_norm_s2, k_norm_s2, post_attn_norm_s2, wq_win, wk_win, wv_win, wg_win, wo_win)
@@ -2470,7 +2538,10 @@ def compile_nagi_v3_omega(
                 )
                 att_base_m = eval_five_domain_guard(y_att_base, y_att_bf, guard_doms)
                 att_cand_m = eval_five_domain_guard(y_att_cand, y_att_bf, guard_doms)
-                att_acc, att_why = should_accept_omega(att_cand_m, att_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol)
+                del y_att_bf, y_att_base, y_att_cand
+                att_acc, att_why = should_accept_omega(
+                    att_cand_m, att_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+                )
                 if att_acc:
                     n_accepted_matrices += 5
                     attn_norm_win = attn_norm_g
@@ -2580,13 +2651,16 @@ def compile_nagi_v3_omega(
                 assert H_ff_sw is not None
                 pc_ffn_down = prepare_ldlq_cholesky(H_ff_sw, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
 
+                sol_t_ffn = precompute_alpha_pareto_sol(H_ffn_in_g, D_bias_ffn_g, shrinkage_eta=0.0, damp_frac=cfg.damp_frac)
                 a_fg = solve_five_domain_alpha_pareto(
                     fg_sw, H_ffn_in_g, D_bias_ffn_g, gv_ff_bf_dom, gv_ff_q_dom,
                     shrinkage_eta=0.0, damp_frac=cfg.damp_frac, min_z_se=cfg.alpha_se_mult,
+                    precomp_sol_t=sol_t_ffn,
                 )
                 a_fu = solve_five_domain_alpha_pareto(
                     fu_sw, H_ffn_in_g, D_bias_ffn_g, gv_ff_bf_dom, gv_ff_q_dom,
                     shrinkage_eta=0.0, damp_frac=cfg.damp_frac, min_z_se=cfg.alpha_se_mult,
+                    precomp_sol_t=sol_t_ffn,
                 )
 
                 n_total_matrices += 3
@@ -2594,17 +2668,20 @@ def compile_nagi_v3_omega(
                     fg_sw, H_ffn_in_g, plan_3p095[fg_nm],
                     D_bias_shrunk=(D_bias_ffn_g if a_fg["alpha_pareto"] > 0.0 else None),
                     alpha_pareto=float(a_fg["alpha_pareto"]),
-                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_in,
+                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                    subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in,
                 )
                 rb_fu3, q_fu3 = _quantize_matrix_omega(
                     fu_sw, H_ffn_in_g, plan_3p095[fu_nm],
                     D_bias_shrunk=(D_bias_ffn_g if a_fu["alpha_pareto"] > 0.0 else None),
                     alpha_pareto=float(a_fu["alpha_pareto"]),
-                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_in,
+                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                    subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in,
                 )
                 rb_fd3, q_fd3 = _quantize_matrix_omega(
                     fd_sw, H_ff_sw, plan_3p095[fd_nm],
-                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_down,
+                    damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                    subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_down,
                 )
 
                 if cfg.dual_harvest:
@@ -2613,32 +2690,52 @@ def compile_nagi_v3_omega(
                         fg_sw, H_ffn_in_bf_g, plan_4p50[fg_nm],
                         D_bias_shrunk=None,
                         alpha_pareto=0.0,
-                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_in_bf,
+                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cdq_45,
+                        subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in_bf,
                     )
                     rb_fu45, _ = _quantize_matrix_omega(
                         fu_sw, H_ffn_in_bf_g, plan_4p50[fu_nm],
                         D_bias_shrunk=None,
                         alpha_pareto=0.0,
-                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_in_bf,
+                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cdq_45,
+                        subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in_bf,
                     )
                     rb_fd45, _ = _quantize_matrix_omega(
                         fd_sw, H_ff_sw, plan_4p50[fd_nm],
                         D_bias_shrunk=None,
                         alpha_pareto=0.0,
-                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes, precomp=pc_ffn_down,
+                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cdq_45,
+                        subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_down,
                     )
                     patched_4p50[f"{p}.ffn_norm.weight"] = (TYPE_F32, ffn_norm_g.cpu().numpy().astype(np.float32))
                     patched_4p50[fg_nm] = (plan_4p50[fg_nm], rb_fg45)
                     patched_4p50[fu_nm] = (plan_4p50[fu_nm], rb_fu45)
                     patched_4p50[fd_nm] = (plan_4p50[fd_nm], rb_fd45)
 
-                y_ff_bf = [_rms_norm(F.linear(F.silu(F.linear(_rms_norm(Gv_bf.slice_seq(si), ffn_norm_bf, rms_eps), fg_bf)) * F.linear(_rms_norm(Gv_bf.slice_seq(si), ffn_norm_bf, rms_eps), fu_bf), fd_bf), post_ffn_norm_bf, post_norm_eps) for si in range(Gv_bf.n_seqs)]
-                y_ff_base = [_rms_norm(F.linear(F.silu(F.linear(_rms_norm(Gv_q.slice_seq(si), ffn_norm_s2, rms_eps), fg_win)) * F.linear(_rms_norm(Gv_q.slice_seq(si), ffn_norm_s2, rms_eps), fu_win), fd_win), post_ffn_norm_s2, post_norm_eps) for si in range(Gv_q.n_seqs)]
+                def _run_ffn_block_seqs(buf: PackedTokenBuffer, nrm: torch.Tensor, pn: torch.Tensor, fg_m: torch.Tensor, fu_m: torch.Tensor, fd_m: torch.Tensor) -> List[torch.Tensor]:
+                    y_flat = torch.empty_like(buf.data)
+                    for s0 in range(0, buf.total_tokens, 16_384):
+                        s1 = min(buf.total_tokens, s0 + 16_384)
+                        h_in = _rms_norm(buf.data[s0:s1], nrm, rms_eps)
+                        y_flat[s0:s1] = _rms_norm(
+                            F.linear(F.silu(F.linear(h_in, fg_m)) * F.linear(h_in, fu_m), fd_m),
+                            pn, post_norm_eps,
+                        ).to(y_flat.dtype)
+                    return [
+                        y_flat[int(buf.cu_seqlens[si].item()) : int(buf.cu_seqlens[si + 1].item())]
+                        for si in range(buf.n_seqs)
+                    ]
+
+                y_ff_bf = _run_ffn_block_seqs(Gv_bf, ffn_norm_bf, post_ffn_norm_bf, fg_bf, fu_bf, fd_bf)
+                y_ff_base = _run_ffn_block_seqs(Gv_q, ffn_norm_s2, post_ffn_norm_s2, fg_win, fu_win, fd_win)
                 q_fg3_bf, q_fu3_bf, q_fd3_bf = q_fg3.to(torch.bfloat16), q_fu3.to(torch.bfloat16), q_fd3.to(torch.bfloat16)
-                y_ff_cand = [_rms_norm(F.linear(F.silu(F.linear(_rms_norm(Gv_q.slice_seq(si), ffn_norm_g, rms_eps), q_fg3_bf)) * F.linear(_rms_norm(Gv_q.slice_seq(si), ffn_norm_g, rms_eps), q_fu3_bf), q_fd3_bf), post_ffn_norm_s2, post_norm_eps) for si in range(Gv_q.n_seqs)]
+                y_ff_cand = _run_ffn_block_seqs(Gv_q, ffn_norm_g, post_ffn_norm_s2, q_fg3_bf, q_fu3_bf, q_fd3_bf)
                 ff_base_m = eval_five_domain_guard(y_ff_base, y_ff_bf, guard_doms)
                 ff_cand_m = eval_five_domain_guard(y_ff_cand, y_ff_bf, guard_doms)
-                ff_acc, ff_why = should_accept_omega(ff_cand_m, ff_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol)
+                del y_ff_bf, y_ff_base, y_ff_cand
+                ff_acc, ff_why = should_accept_omega(
+                    ff_cand_m, ff_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+                )
                 if ff_acc:
                     n_accepted_matrices += 3
                     ffn_norm_win = ffn_norm_g
@@ -2662,17 +2759,36 @@ def compile_nagi_v3_omega(
                         delta = _rms_norm(F.linear(F.silu(F.linear(h_in, f_tup[0])) * F.linear(h_in, f_tup[1]), f_tup[2]), pn, post_norm_eps)
                         buf.data[s0:s1].add_(delta.to(buf.data.dtype))
 
-                layer_logs.append({"il": il, "attn_accept": att_acc, "attn_reason": att_why, "ffn_accept": ff_acc, "ffn_reason": ff_why})
+                att_ov_r = att_cand_m["overall_mse"] / max(att_base_m["overall_mse"], 1e-12)
+                att_dmax_r = max(c / max(b, 1e-12) for c, b in zip(att_cand_m["domain_mse"], att_base_m["domain_mse"]))
+                att_p999_r = att_cand_m["p999"] / max(att_base_m["p999"], 1e-12)
+                ff_ov_r = ff_cand_m["overall_mse"] / max(ff_base_m["overall_mse"], 1e-12)
+                ff_dmax_r = max(c / max(b, 1e-12) for c, b in zip(ff_cand_m["domain_mse"], ff_base_m["domain_mse"]))
+                ff_p999_r = ff_cand_m["p999"] / max(ff_base_m["p999"], 1e-12)
+                layer_logs.append({
+                    "il": il,
+                    "attn_accept": att_acc,
+                    "attn_reason": att_why,
+                    "attn_ov_ratio": round(att_ov_r, 5),
+                    "attn_dmax_ratio": round(att_dmax_r, 5),
+                    "attn_p999_ratio": round(att_p999_r, 5),
+                    "ffn_accept": ff_acc,
+                    "ffn_reason": ff_why,
+                    "ffn_ov_ratio": round(ff_ov_r, 5),
+                    "ffn_dmax_ratio": round(ff_dmax_r, 5),
+                    "ffn_p999_ratio": round(ff_p999_r, 5),
+                })
                 elapsed_l = time.time() - t0
                 eta_l = (elapsed_l / float(il + 1)) * float(n_layer - il - 1)
                 print(
-                    f"[omega] L{il:02d}/{n_layer} | attn={'WIN' if att_acc else 'KEEP'}({att_why}) "
-                    f"ffn={'WIN' if ff_acc else 'KEEP'}({ff_why}) | acc={n_accepted_matrices}/{n_total_matrices} | "
-                    f"wall={elapsed_l:.1f}s eta_body={eta_l:.0f}s",
+                    f"[omega] L{il:02d}/{n_layer} | "
+                    f"attn={'WIN' if att_acc else 'KEEP'}({att_why},ov={att_ov_r:.3f},dm={att_dmax_r:.3f},p999={att_p999_r:.3f}) "
+                    f"ffn={'WIN' if ff_acc else 'KEEP'}({ff_why},ov={ff_ov_r:.3f},dm={ff_dmax_r:.3f},p999={ff_p999_r:.3f}) | "
+                    f"acc={n_accepted_matrices}/{n_total_matrices} | wall={elapsed_l:.1f}s eta_body={eta_l:.0f}s",
                     flush=True,
                 )
                 del H_attn, H_attn_bf, H_attn_g, H_attn_bf_g, H_o, H_o_wm, H_v_boa, H_v_boa_wm, H_ff_mix, H_ff_sw
-                del pc_256, pc_32, pc_ho, pc_256_bf, pc_32_bf, pc_ffn_in, pc_ffn_in_bf, pc_ffn_down
+                del pc_256, pc_32, pc_ho, pc_256_bf, pc_32_bf, pc_ffn_in, pc_ffn_in_bf, pc_ffn_down, sol_t_attn, sol_t_ffn
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
 
@@ -2740,7 +2856,8 @@ def compile_nagi_v3_omega(
             n_total_matrices += 1
             rb_out3, q_out3 = _quantize_lmhead_6cluster_omega(
                 w_out_g, cluster_ids, cluster_hessians, plan_3p095["output.weight"],
-                damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes, row_chunk=cfg.lmhead_row_chunk,
+                damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes,
+                subblock_ldlq=cfg.subblock_ldlq, row_chunk=cfg.lmhead_row_chunk,
             )
             lm_base_m, lm_cand_m = eval_lmhead_five_domain_guard_streaming(
                 Gv_q, Gv_bf,
@@ -2749,15 +2866,26 @@ def compile_nagi_v3_omega(
                 out_norm_cand=out_norm_g, w_out_cand=q_out3.to(torch.bfloat16),
                 domain_ids=guard_doms, rms_eps=rms_eps, logit_scale=logit_scale, softcap=softcap,
             )
-            lm_acc, lm_why = should_accept_omega(lm_cand_m, lm_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol)
+            lm_acc, lm_why = should_accept_omega(
+                lm_cand_m, lm_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+            )
+            lm_ov_r = lm_cand_m["overall_mse"] / max(lm_base_m["overall_mse"], 1e-12)
+            lm_p999_r = lm_cand_m["p999"] / max(lm_base_m["p999"], 1e-12)
+            print(
+                f"[omega] LM-HEAD | {'WIN' if lm_acc else 'KEEP'}({lm_why},kl={lm_cand_m['overall_kl']:.5f}/{lm_base_m['overall_kl']:.5f},"
+                f"ov={lm_ov_r:.3f},p999={lm_p999_r:.3f}) | wall={time.time() - t0:.1f}s",
+                flush=True,
+            )
             if lm_acc:
                 n_accepted_matrices += 1
                 patched_3p095["output_norm.weight"] = (TYPE_F32, out_norm_g.cpu().numpy().astype(np.float32))
                 patched_3p095["output.weight"] = (plan_3p095["output.weight"], rb_out3)
             if cfg.dual_harvest:
+                cdq_45_lm = min(cfg.cdq_passes, cfg.cdq_passes_4p50)
                 rb_out45, _ = _quantize_lmhead_6cluster_omega(
                     w_out_g, cluster_ids, cluster_hessians, plan_4p50["output.weight"],
-                    damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes, row_chunk=cfg.lmhead_row_chunk,
+                    damp_frac=cfg.damp_frac, cdq_passes=cdq_45_lm,
+                    subblock_ldlq=cfg.subblock_ldlq, row_chunk=cfg.lmhead_row_chunk,
                 )
                 patched_4p50["output_norm.weight"] = (TYPE_F32, out_norm_g.cpu().numpy().astype(np.float32))
                 patched_4p50["output.weight"] = (plan_4p50["output.weight"], rb_out45)
