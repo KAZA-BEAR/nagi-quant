@@ -1,0 +1,191 @@
+{
+  "command": "verify-lean",
+  "formal_dir": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal",
+  "lean_version": "Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+  "all_passed": true,
+  "pillars_checked": 18,
+  "pillars_passed": 18,
+  "total_printed_theorems": 202,
+  "results": [
+    {
+      "file": "Pillar1_RateDistortion_LUT.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 30,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar1_RateDistortion_LUT_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar2_Calibration_EBMoE.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 16,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar2_Calibration_EBMoE_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar3_PostRCO_Horizon_Gauge.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 14,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar3_PostRCO_Horizon_Gauge_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar4_SOTA_Breakthrough_T1_T4.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 10,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar4_SOTA_Breakthrough_T1_T4_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar5_Polyak_Discrete_Descent.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar5_Polyak_Discrete_Descent_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar6_NagiApex_QEP_KKT.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 9,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar6_NagiApex_QEP_KKT_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar7_ParetoSOTA_Dominance.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar7_ParetoSOTA_Dominance_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar8_JinjaControlShift_Sprint.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar8_JinjaControlShift_Sprint_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar9_Nullspace_ForwardKL_Shrinkage.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar9_Nullspace_ForwardKL_Shrinkage_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar10_CalibrationSupport_DonorTradeoff.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar10_CalibrationSupport_DonorTradeoff_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar11_InversionFree_CDQuant_DualOracle.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar11_InversionFree_CDQuant_DualOracle_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar12_MasterKL_Saturation_EIV.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 8,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar12_MasterKL_Saturation_EIV_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar13_SchurCDQ_DeployedOracle_ZeroLeak.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 6,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar13_SchurCDQ_DeployedOracle_ZeroLeak_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar14_OODTail_Condorcet_PostNorm.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 13,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar14_OODTail_Condorcet_PostNorm_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 15,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar15_ScaleBypass_ExposureBifurcation_Censoring_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 14,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 14,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99_receipt.txt",
+      "error": null
+    },
+    {
+      "file": "Pillar18_PredictiveBridge_SurrogateIdentifiability.lean",
+      "passed": true,
+      "forbidden_keywords": [],
+      "custom_axioms": [],
+      "printed_theorems": 17,
+      "exit_code": 0,
+      "receipt": "/Users/quanduong/.gemini/antigravity/scratch/nagi-quant-theory/formal/receipts/Pillar18_PredictiveBridge_SurrogateIdentifiability_receipt.txt",
+      "error": null
+    }
+  ]
+}

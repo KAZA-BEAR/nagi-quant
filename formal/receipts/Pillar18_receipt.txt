@@ -1,0 +1,23 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar18.theorem18a_margin_weighted_risk_bridge' does not depend on any axioms
+'Pillar18.theorem18a_unweighted_mean_kl_blindness' does not depend on any axioms
+'Pillar18.theorem18b_surrogate_monotonicity_vs_goodhart_inversion' does not depend on any axioms
+'Pillar18.theorem18c_two_regime_predictive_phase_boundary' does not depend on any axioms
+'Pillar18.theorem18d_optimal_verification_cascade' does not depend on any axioms
+'Pillar18.theorem18e_nagi_pi_identifiability_envelope' does not depend on any axioms
+'Pillar18.theorem18f_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18a_margin_bridge_and_blindness_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18b_monotonicity_vs_goodhart_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18c_two_regime_phase_boundary_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18d_verification_cascade_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18e_nagi_pi_envelope_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar18.witness18a_margin_blindness_and_e20_horizon' does not depend on any axioms
+'Pillar18.witness18b_goodhart_inversions_and_e22_monotone' does not depend on any axioms
+'Pillar18.witness18c_two_regime_phase_boundary' does not depend on any axioms
+'Pillar18.witness18d_four_tier_cascade_and_ledger_backtest' does not depend on any axioms
+'Pillar18.witness18e_nagi_pi_envelope_contraction' does not depend on any axioms
+=== EXIT CODE: 0 ===

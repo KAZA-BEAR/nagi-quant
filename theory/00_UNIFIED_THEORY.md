@@ -6,7 +6,7 @@
 
 ## Architecture of the Body of Knowledge
 
-Our theory unifies **seventeen mathematical pillars (`202` axiom-audited Lean 4 headline theorems / `1,921` declarations, `0 sorry`)** that govern extreme weight-only LLM quantization (`1.5 – 3.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, and exact bilinear monomial gauge + zero-donor dominance:
+Our theory unifies **eighteen mathematical pillars (`219` axiom-audited Lean 4 headline theorems / `2,095` declarations, `0 sorry`)** that govern extreme weight-only LLM quantization (`1.5 – 3.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, exact bilinear monomial gauge + zero-donor dominance, and formal surrogate-identifiability limits + 4-tier verification cascade economics:
 
 ```
   Pillar I:    Rate-Distortion & LUT Geometry           (30 Lean 4 theorems)
@@ -57,6 +57,10 @@ Our theory unifies **seventeen mathematical pillars (`202` axiom-audited Lean 4 
       ↓  SwiGLU Up↔Down & GQA/RoPE2×2 exact bilinear gauges (T17a), zero-donor monotone
          dominance & adjoint ranking reversal (T17b), stopping-hazard chain rule (T17c),
          scale-RLVR ceiling break (T17d), two-level paired variance & 99% power (T17e)
+  Pillar XVIII: Predictive Bridge & Identifiability     (17 Lean 4 theorems)
+      ↓  Margin-weighted KL blindness (T18a), Goodhart inversion cone (T18b),
+         two-regime BF16-ceiling phase boundary (T18c), Youden-J 4-tier cascade (T18d),
+         Nagi-PI identifiability envelope (T18e), QField & empirical witnesses (T18f–g)
 ```
 
 ---
@@ -296,7 +300,23 @@ Formalizes the mathematical breakthrough behind **`Nagi-v2-SOTA` (`E22-S2`)** �
 
 ---
 
-## Theorem Registry Summary (`17 / 17` Pillars, Pure Lean 4.37.1, `0 sorry`)
+## Pillar XVIII — Formal Surrogate-Identifiability Limits & 4-Tier Verification Cascade (`T18a–T18g`)
+**Lean 4 Source:** [`formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean`](../formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean) · **Monograph:** [`theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md`](04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · **Executable Engine & Tests:** [`src/predictive_bridge.py`](../src/predictive_bridge.py), [`tests/test_predictive_bridge.py`](../tests/test_predictive_bridge.py) · **Audit Receipts:** [`experiments/receipts/retro_predictive_bridge/`](../experiments/receipts/retro_predictive_bridge/) · **17 axiom-audited proofs (`174` declarations), `0 sorry`, ZERO axioms in `T18a–T18e` & `T18g`, ZERO `Classical.choice` in `T18f`**
+
+Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near the BF16 Ceiling) & 4-Tier Zero-False-Kill Verification Cascade** across the complete `E01–E22` + `Crown 5-Suite` experimental archive (`33` audited arms/pairs, `36` Modal ledgers / `115` jobs):
+
+> **Brutally Honest Empirical & Small-$n$ Framing:** No scalar teacher-forced proxy (`val_64`, `val_128`, `val_long_2048`, `p99`, `max`, `beta_top10`) is globally monotone with downstream reasoning accuracy. On the saturated `< 10 GiB` frontier (`Unsloth UD-IQ2_XXS` within `~0.99 pp` of BF16), pooled `val_128` composite KL **inverts sign completely** against `Gold n=3 MATH-500` (`r = +0.8679`, `ρ = +0.9429`, `6.7%` pairwise accuracy; `0.0%` excluding censored `E19`) due to Simpson's paradox pooling OPKL-tuned and zero-OPKL arms. Furthermore, all frontier regressions rest on **retrospective small-$n$ checkpoints (`n = 4`–`7` per target)**: unconstrained 3-feature OLS explodes under collinearity (`LOO-R² = -59.24`, `RMSE = 20.15 pp` on `OOD-128` before `λ = 1` ridge stabilization), and while structural `[is_zero_opkl, donor_count]` achieves `LOO-R² = +0.9639` (`n = 7`, `RMSE = 0.093 pp`) on `Gold n=3 MATH-500` and `+0.7486` (`n = 6`) on `Gold n=3 Macro Avg`, those are **within-architecture retrospective bounds**, not universal out-of-distribution constants—and the `$38.20–$47.19` primary (`38.4%–47.5%`) / `$53.96–$62.94` full (`35.6%–41.5%`) gate savings are in-sample counterfactuals requiring prospective verification on future model families.
+
+1. **Theorem 18a — Trajectory Decision-Risk, Margin-Weighted Surrogate Bridge & Unweighted-KL Blindness (`theorem18a_margin_weighted_risk_bridge`, `theorem18a_unweighted_mean_kl_blindness`):** Proves the exact margin-envelope sandwich $\frac{L}{m_{\max}^2}\overline{\mathrm{KL}} \le R_{\mathrm{mw}} \le \frac{L}{m_{\min}^2}\overline{\mathrm{KL}}$ (ratio $m_{\max}^2 / m_{\min}^2$, e.g., `100×` for $m_{\max}=5, m_{\min}=0.5$), exact trajectory accuracy drop $\Delta A = (1 - h_Q)^K \Delta p_{\mathrm{flip}} + ((1 - h^\star)^K - (1 - h_Q)^K) p_B$ with Bernoulli $K$-step survival lower bound, and exact necessary & sufficient unweighted-KL inversion condition $(m_{\mathrm{lo}}^2 / m_{\mathrm{hi}}^2)\, d_{\mathrm{safe}} < d_{\mathrm{crit}} < d_{\mathrm{safe}}$.
+2. **Theorem 18b — Monotonicity vs. Goodhart Inversion Dichotomy (`theorem18b_surrogate_monotonicity_vs_goodhart_inversion`):** Proves positive zero-shift monotonicity (`d_off <= 0, d_h <= 0, d_c > 0 => S2 < S1 ∧ R2 < R1`), the exact 2-channel Goodhart rank-inversion cone $(w_c / w_{\mathrm{off}})\Delta_c < \Delta_{\mathrm{off}} < (\alpha / \beta)\Delta_c$ (non-empty iff $\alpha w_{\mathrm{off}} - \beta w_c > 0$), global zero-inversion iff exact weight proportionality $\alpha w_{\mathrm{off}} = \beta w_c$, and universal impossibility of any globally monotone scalar in-distribution proxy.
+3. **Theorem 18c — Two-Regime Predictive Phase Boundary (`theorem18c_two_regime_predictive_phase_boundary`):** Establishes the sharp phase partition into **Macro-Separable** ($\Delta_{\mathrm{eff}} > \varepsilon_{\mathrm{surr}}$ and $N \ge N_{\mathrm{crit}}$), **Sub-Residual Unidentifiable** ($H < \varepsilon_{\mathrm{surr}}$), and **Ceiling-Noise-Dominated** ($\mathrm{SNR}^2 < z^2$, Cantelli ceiling $\le H^2/(V + H^2)$), proving the exact sample-size boundary $N_{\mathrm{crit}} = z^2(\sigma_b^2 + \sigma_w^2/k)/H^2$ and exact $1/\rho^2$ cost blowup as headroom shrinks by $\rho \in (0, 1)$.
+4. **Theorem 18d — 4-Tier Verification Cascade Economics & Exact Youden-$J$ Dominance (`theorem18d_optimal_verification_cascade`):** Proves monotone funnel bounds $0 \le q_3 \le q_2 \le q_1 \le 1$, zero-false-kill characterization $R_{\mathrm{tot}} = 1 \iff (r_0 = r_1 = r_2 = 1)$, exact cost-per-certified-winner dominance $\frac{\mathrm{OH} + q_3 c_3}{\pi R_{\mathrm{tot}}} < \frac{c_3}{\pi} \iff \mathrm{OH} < (1 - \pi)\,J\,c_3$, and the **Anti-Proxy Waste Corollary** ($J \le 0 \implies$ screening strictly increases cost per certified winner; empirically catches `14/15` losers [`15/15` strict zero-donor] with `0/5` false kills).
+5. **Theorem 18e — Composite Predictive Index (`Nagi-PI`) & Exact Identifiability Envelope (`theorem18e_nagi_pi_identifiability_envelope`):** Formalizes $\mathrm{Nagi\text{-}PI}(m) = w_1 d_{\mathrm{mw}} + w_2 d_{\mathrm{long}} + w_3 h_{\mathrm{haz}} + w_4 \Phi_{\mathrm{donor}}$ with explicit uncertainty envelope $U(m) = b_G(m) + b_{\mathrm{Attr}}(m)$, proving certified pairwise ranking whenever $|\Delta\widehat{\mathrm{PI}}_{12}| > U_{12}$, sharp adversarial flip realizability whenever $|\Delta\widehat{\mathrm{PI}}_{12}| \le U_{12}$ (mandating Tier 3 live evaluation), strict envelope contraction via zero-gradient compilation + Tier-2 execution, and strict inflation upon omitting any of the four channels.
+6. **Theorems 18f–18g (`theorem18f_qfield_nonvacuity`, `witness18a–18e_*_qfield`, `witness18a–18e_*`):** Constructive `QField` non-vacuity instantiations of all five theorems `T18a–T18e` (`0` `Classical.choice`) plus five concrete receipt-locked rational empirical witnesses (`0` axioms via `by decide`).
+
+---
+
+## Theorem Registry Summary (`18 / 18` Pillars, Pure Lean 4.37.1, `0 sorry`)
 
 | Pillar | Lean 4 Module | Theorems | `sorry` | Custom Axioms | Primary Domain |
 |---|---|---:|---:|---:|---|
@@ -317,4 +337,5 @@ Formalizes the mathematical breakthrough behind **`Nagi-v2-SOTA` (`E22-S2`)** �
 | **XV** | `formal/Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean` | 15 | 0 | 0 | RMSNorm bypass (`T15a`), asym Huber + `185×` flipped margin (`T15b`), DC-bias & NoPE (`T15c`), attractor trap (`T15d`), censoring (`T15e`) |
 | **XVI** | `formal/Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean` | 15 | 0 | 0 | Premature-exit cliff (`T16a`), `4·JSD` secant decay & KV leverage (`T16b`), `attn_q` horizon trade-off (`T16c`), `1024`-tok anti-proxy (`T16d`), finite-$n$ Bernoulli & sharp Cantelli bound (`T16e`) |
 | **XVII** | `formal/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean` | 15 | 0 | 0 | SwiGLU & GQA/RoPE2×2 gauges (`T17a`), zero-donor dominance (`T17b`), stopping-hazard lock (`T17c`), scale-RLVR ceiling break (`T17d`), two-level paired variance & 99% power (`T17e`) |
-| **Total** | **17 self-contained Lean 4.37.1 files** | **202** | **0** | **0** | **Complete end-to-end quantization science (`1,921` declarations)** |
+| **XVIII** | `formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean` | 17 | 0 | 0 | Margin-weighted KL blindness (`T18a`), Goodhart inversion cone (`T18b`), two-regime BF16-ceiling phase boundary (`T18c`), Youden-$J$ 4-tier cascade (`T18d`), `Nagi-PI` identifiability envelope (`T18e`), `QField` & empirical witnesses (`T18f–g`) |
+| **Total** | **18 self-contained Lean 4.37.1 files** | **219** | **0** | **0** | **Complete end-to-end quantization science (`2,095` declarations)** |
