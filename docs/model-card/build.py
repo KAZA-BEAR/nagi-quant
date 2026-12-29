@@ -206,6 +206,198 @@ def cover():
 cover()
 
 
+def lineup():
+    # 3-Tier visual decision guide + shared Size-to-Quality ladder (800 x 1016 -> 1600 x 2032)
+    h = 1016
+    a = head(
+        h,
+        "OVERVIEW    /    THREE FLAGSHIP STOCK-GGUF TIERS",
+        "Choose your build",
+        "Unmodified llama.cpp · 0 OPKL · 0 custom kernels · mmproj & DFlash-2 compatible",
+    )
+    cards = [
+        {
+            "accent": blue,
+            "kicker": "TIER 1 · NEAR-LOSSLESS",
+            "name": "NAGI v3 Omega",
+            "size": "14.57 GiB",
+            "bpw": "4.492 bpw",
+            "hw1": "16–24 GB VRAM",
+            "hw2": "24–32 GB unified memory",
+            "rows": [
+                ("WT2 PPL (BF16 6.71)", "6.7686", blue),
+                ("val_128 mean KL", "0.0190", blue),
+                ("EvalPlus+ pass@3", "87.43%", fg),
+                ("LiveCodeBench", "88.56%", blue),
+            ],
+            "vs": "vs Unsloth Q4_K_XL (−44.5 MiB)",
+            "win": "2.8×–5.7× lower KL · 3/3 Crown",
+            "tag": "0 loops / 2,635 gens",
+        },
+        {
+            "accent": fg,
+            "kicker": "TIER 2 · BALANCED 2-BIT",
+            "name": "NAGI v2",
+            "size": "10.03 GiB",
+            "bpw": "3.095 bpw",
+            "hw1": "12–16 GB VRAM",
+            "hw2": "16 GB unified memory",
+            "rows": [
+                ("WT2 PPL (BF16 6.71)", "7.1419", fg),
+                ("val_128 mean KL", "0.0686", fg),
+                ("EvalPlus+ pass@3", "88.64%", blue),
+                ("Gold n=5 · OOD", "95.4% / 83.6%", fg),
+            ],
+            "vs": "vs Unsloth IQ2_XXS (+32 MiB)",
+            "win": "Leads EvalPlus, LCB, Gold, OOD",
+            "tag": "0 ext loops · −8.2% tokens",
+        },
+        {
+            "accent": ochre,
+            "kicker": "TIER 3 · SUB-8 GiB VCQ",
+            "name": "NAGI-VCQ",
+            "size": "7.72 GiB",
+            "bpw": "2.381 bpw",
+            "hw1": "10–12 GB VRAM",
+            "hw2": "RTX 3060/4070 · 16 GB Mac 16K",
+            "rows": [
+                ("WT2 PPL (BF16 6.71)", "8.5054", ochre),
+                ("val_128 mean KL", "0.2144", ochre),
+                ("HumanEval+ pass@3", "96.93%", blue),
+                ("EvalPlus+ pass@3", "88.37%", blue),
+            ],
+            "vs": "vs AtomicChat 7.40 (+323 MiB)",
+            "win": "15/15 fidelity · 7–0 HE+ (p=.016)",
+            "tag": "2.67× fewer errs · #1 pass@3",
+        },
+    ]
+    for idx, c in enumerate(cards):
+        x = 26 + idx * 256
+        w = 236
+        a += (
+            f'<rect x="{x}" y="160" width="{w}" height="398" fill="#f3f0e6" stroke="#dad7cc" stroke-width="1"/>'
+            + r(x, 160, w, 4, c["accent"])
+            + t(x + 14, 187, c["kicker"], 11.5, c["accent"], 700, "start", 1.1)
+            + ser(x + 14, 220, c["name"], 25, fg)
+            + ser(x + 14, 260, c["size"], 31, c["accent"])
+            + t(x + w - 14, 258, c["bpw"], 13.5, mut, 500, "end")
+            + r(x + 14, 274, w - 28, 1, "#d5d2c8")
+            + t(x + 14, 297, c["hw1"], 14, fg, 600)
+            + t(x + 14, 316, c["hw2"], 12.5, mut, 400)
+            + r(x + 14, 330, w - 28, 1, "#d5d2c8")
+        )
+        for j, (lbl, v_str, vc) in enumerate(c["rows"]):
+            ry = 355 + j * 31
+            a += t(x + 14, ry, lbl, 12.5, mut, 400) + t(
+                x + w - 14, ry, v_str, 14, vc, 600, "end"
+            )
+        a += (
+            r(x + 14, 474, w - 28, 1, "#d5d2c8")
+            + t(x + 14, 497, c["vs"], 12.5, fg, 600)
+            + t(x + 14, 517, c["win"], 12.2, mut, 400)
+            + t(x + 14, 540, c["tag"], 12.5, c["accent"], 600)
+        )
+
+    a += (
+        r(26, 582, 748, 1.5, fg)
+        + ser(26, 617, "Size-to-quality ladder across all three tiers", 26, fg)
+    )
+    for lx, lk, lc in [
+        (26, "v3 Omega (14.57 GiB)", blue),
+        (210, "v2 (10.03 GiB)", fg),
+        (356, "NAGI-VCQ (7.72 GiB)", ochre),
+    ]:
+        a += r(lx, 634, 15, 11, lc) + t(lx + 21, 645, lk, 14, fg, 500)
+    a += t(774, 645, "BF16 = 51.90 GiB · PPL 6.7090", 13.5, mut, 400, "end")
+
+    ladder_panels = [
+        (
+            26,
+            678,
+            "File size (GiB ↓ · vs 51.90 GiB BF16)",
+            16.0,
+            [
+                ("14.57 GiB", 14.5655, blue),
+                ("10.03 GiB", 10.0346, fg),
+                ("7.72 GiB", 7.7195, ochre),
+            ],
+            None,
+        ),
+        (
+            418,
+            678,
+            "EvalPlus Overall+ pass@3 ↑",
+            100.0,
+            [
+                ("87.43%", 87.43, blue),
+                ("88.64%", 88.64, fg),
+                ("87.50%", 87.50, ochre),
+            ],
+            None,
+        ),
+        (
+            26,
+            786,
+            "WikiText-2 perplexity ↓ (BF16 = 6.71)",
+            10.0,
+            [
+                ("6.7686", 6.7686, blue),
+                ("7.1419", 7.1419, fg),
+                ("8.5054", 8.5054, ochre),
+            ],
+            6.7090,
+        ),
+        (
+            418,
+            786,
+            "Google IFEval strict prompt ↑",
+            100.0,
+            [
+                ("91.47%", 91.47, blue),
+                ("90.17%", 90.17, fg),
+                ("88.89%", 88.89, ochre),
+            ],
+            None,
+        ),
+    ]
+    bar_w = 262
+    for px, py, ptitle, vmax, bars, ref_v in ladder_panels:
+        a += t(px, py, ptitle, 15.5, fg, 600)
+        for j, (v_lbl, v_num, bc) in enumerate(bars):
+            by = py + 14 + j * 21
+            bw = bar_w * min(v_num, vmax) / vmax
+            a += (
+                r(px, by, bar_w, 11, "#e6e5e0")
+                + r(px, by, bw, 11, bc)
+                + t(px + 356, by + 11, v_lbl, 15, bc if j != 1 else fg, 600, "end")
+            )
+        if ref_v is not None:
+            rx = px + bar_w * ref_v / vmax
+            a += f'<line x1="{rx:.1f}" y1="{py + 10}" x2="{rx:.1f}" y2="{py + 72}" stroke="{red}" stroke-width="1.4" stroke-dasharray="3,2"/>'
+
+    a += r(0, 892, 800, 82, fg)
+    for x, k, v in [
+        (28, "Architecture", "731 tensors · 27.855B"),
+        (232, "Distillation", "0 OPKL · 0 kernels"),
+        (424, "K/V protection", "104/104 ≥ Q4_K"),
+        (606, "Formal proofs", "22 Lean 4 · 282 thm"),
+    ]:
+        a += t(x, 922, k, 13, "#abcbff", 600) + t(x, 951, v, 17, bg, 600)
+
+    a += t(
+        26,
+        1002,
+        "Paired runs on each tier's primary split (NAGI-VCQ: 87.50% / 88.89% vs 10G; 88.37% / 89.32% vs AtomicChat).",
+        12.8,
+        mut,
+        400,
+    )
+    save("lineup", h, a)
+
+
+lineup()
+
+
 # ---------------------------------------------------------------------------
 # NAGI v3 Omega 4.49 bpw figures (FIG. 01 – FIG. 05)
 # ---------------------------------------------------------------------------
@@ -1121,7 +1313,7 @@ md = (
 for i in order:
     md = md.replace("{{fig" + str(i) + "}}", img(i))
 files = re.findall(r"\]\((assets/[^)]+\.png)\)", md)
-expected_assets = 22
+expected_assets = 23
 unresolved_macros = re.findall(r"\{\{[a-zA-Z0-9_]+\}\}", md)
 if len(set(files)) != expected_assets or unresolved_macros:
     raise ValueError(
@@ -1148,9 +1340,11 @@ body = re.sub(
 )
 page = (
     """<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>NAGI v3 Omega & v2 • model card</title><style>
+<title>NAGI v3 Omega, v2 & NAGI-VCQ • model card</title><style>
 body{margin:20px auto;max-width:850px;padding:0 18px 64px;color:#23324a;font:17px/1.6 system-ui;overflow-wrap:anywhere}
 img{max-width:100%;vertical-align:middle}pre{overflow:auto;background:#f5f5f5;padding:12px}a{color:#1647aa}
+details{border:1px solid #d9d6cc;background:#faf8f1;padding:10px 14px;margin:14px 0}
+summary{cursor:pointer;font-weight:600;color:#101f39}
 </style><main>"""
     + body
     + "</main></html>"
@@ -1160,9 +1354,17 @@ p.route("https://**", lambda route: route.abort())
 p.goto((o / "index.html").as_uri())
 for width in (390, 940):
     p.set_viewport_size({"width": width, "height": 900})
-    if not p.evaluate(f"""() => document.documentElement.scrollWidth <= innerWidth &&
- [...document.querySelectorAll('img[src^="assets/"]')].filter(i=>i.naturalWidth===1600).length==={expected_assets}"""):
-        raise RuntimeError(f"Preview failed at {width}px")
-print(b.version, o / "index.html", f"({expected_assets} assets @ 1600px verified)")
+    if not p.evaluate("() => document.documentElement.scrollWidth <= innerWidth"):
+        raise RuntimeError(f"Collapsed preview overflow at {width}px")
+    ok = p.evaluate(f"""async () => {{
+      document.querySelectorAll('details').forEach(d => d.open = true);
+      const imgs = [...document.querySelectorAll('img[src^="assets/"]')];
+      await Promise.all(imgs.map(i => i.complete ? Promise.resolve() : new Promise(res => {{ i.onload = res; i.onerror = res; }})));
+      return document.documentElement.scrollWidth <= innerWidth && imgs.filter(i => i.naturalWidth === 1600).length === {expected_assets};
+    }}""")
+    p.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = false)")
+    if not ok:
+        raise RuntimeError(f"Expanded preview failed at {width}px")
+print(b.version, o / "index.html", f"({expected_assets} assets @ 1600px verified; collapsed + expanded)")
 b.close()
 pw.stop()
