@@ -2,10 +2,12 @@
 
 **Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL) & 2-Bit (`Nagi-v2-SOTA`) Stock-GGUF Flagships — 20 Lean 4 Proof Pillars (`253` Theorems, `0 sorry`) & 26 Empirical Boundary Laws**
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25604534.svg)](https://doi.org/10.5281/zenodo.25604534)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25729028.svg)](https://doi.org/10.5281/zenodo.25729028)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-253%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
 [![Tests](https://img.shields.io/badge/pytest-PASS-1D4ED8.svg)](tests/)
+
+**[Cite NAGI v3](https://doi.org/10.5281/zenodo.25729028)** · [Research paper](https://nagisanzenin.github.io/research/nagi-quant/) · [BibTeX](https://nagisanzenin.github.io/research/nagi-quant/citation.bib)
 
 **Author:** Duong Quan (`nagisanzenin`)  
 **Quick Links:** [**Hugging Face Flagships (`v3 Omega 4.49 bpw` & `v2 3.095 bpw`)**](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF) · [Model card source & build guide](docs/model-card/) · [**Technical Report `v3.0` PDF (arXiv `v3`, 10 pp.)**](paper/nagi_quant_theory_v3.pdf) · [**arXiv `v3` Source Bundle**](paper/arxiv_v3_submission.tar.gz) · [**`E23` Empirical Closure & Laws #25–#26**](theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md) · [**Crown-Jewel Master `v2` PDF**](paper/crown_jewel_master_v2.pdf) · [**Predictive Bridge (`Pillar XVIII`)**](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · [**`llama.cpp` Discussion #35799**](https://github.com/ggml-org/llama.cpp/discussions/35799) · [**`llama.cpp` PR #35810**](https://github.com/ggml-org/llama.cpp/pull/35810) · [**Companion `Qwen3-8B` GGUF**](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
@@ -234,13 +236,13 @@ uv run --with pytest pytest -q tests/test_predictive_bridge.py
 Released under the [Apache-2.0 License](LICENSE). If you build on the Lean 4 theorems, empirical boundary laws, or `Nagi-CDQ` + Bilinear Gauge compiler:
 
 ```bibtex
-@techreport{duong2026nagiquanttheory,
-  author      = {Duong, Quan},
-  title       = {Why Extreme Sub-4-Bit Quantization Fails on Reasoning LLMs: 24 Empirical Boundary Laws, 202 Machine-Checked Lean 4 Theorems Across 17 Proof Pillars, and Pure Weight-Space Stock-GGUF Compilation (Nagi-v2-SOTA)},
-  institution = {Independent Research},
-  year        = {2026},
-  month       = dec,
-  doi         = {10.5281/zenodo.25604534},
-  url         = {https://github.com/nagisanzenin/nagi-quant}
+@techreport{duong2026nagi,
+  author = {Duong, Quan},
+  title = {{Why Low-Bit Stock-GGUF Quantization Fails—and How to Reach Near-Lossless Fidelity: 26 Empirical Boundary Laws, 253 Machine-Checked Lean 4 Theorems, and Pure Weight-Space Compilation (Nagi-v3-Omega \& Nagi-v2-SOTA)}},
+  institution = {Independent Researcher},
+  year = {2026},
+  number = {v3.0.0},
+  doi = {10.5281/zenodo.25729028},
+  url = {https://doi.org/10.5281/zenodo.25729028}
 }
 ```
