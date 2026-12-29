@@ -66,8 +66,8 @@ groups_238: dict[str, list[tuple]] = {}
 with (root / "metrics_2p38.csv").open(encoding="utf-8", newline="") as f:
     reader = csv.reader(f)
     next(reader)
-    for title, k, x, y, difference, unit in reader:
-        groups_238.setdefault(title, []).append((k, x, y, float(difference), unit))
+    for title, k, x, y, difference, unit, ref10 in reader:
+        groups_238.setdefault(title, []).append((k, x, y, float(difference), unit, ref10))
 
 pw = sync_playwright().start()
 b = pw.chromium.launch(
@@ -584,17 +584,17 @@ def vcq238_overview():
             ],
         ),
         (
-            "Language · vs Stock IQ2 ↓",
+            "Language · vs AtomicChat ↓",
             slate,
             [
                 ("Language modeling", 0, "WikiText-2 · perplexity"),
                 ("Language modeling", 1, "WikiText-2 · KL"),
                 ("Language modeling", 2, "C4 · KL"),
-                ("Language modeling", 3, "WT2 · Maximum KL"),
+                ("Language modeling", 4, "C4 · Maximum KL"),
             ],
         ),
         (
-            "val_128 · vs Stock IQ2 ↓",
+            "val_128 · vs AtomicChat ↓",
             slate,
             [
                 ("BF16 fidelity", 0, "Overall mean KL"),
@@ -604,23 +604,23 @@ def vcq238_overview():
             ],
         ),
         (
-            "Harmony & tails · vs Stock ↓",
+            "Harmony & tails · vs Atomic ↓",
             slate,
             [
                 ("BF16 fidelity", 4, "Harmony code"),
                 ("BF16 fidelity", 5, "Science / chat / JSON"),
                 ("BF16 fidelity", 6, "val_128 · 99th pct KL"),
-                ("Language modeling", 4, "C4 · Maximum KL"),
+                ("BF16 fidelity", 7, "val_128 · Maximum KL"),
             ],
         ),
         (
-            "Long-CoT 2048 · vs Stock ↓",
+            "Long-CoT 2048 · vs Atomic ↓",
             slate,
             [
                 ("Long sequences", 0, "Overall mean KL"),
                 ("Long sequences", 1, "Harmony math"),
                 ("Long sequences", 2, "Harmony code"),
-                ("Long sequences", 3, "Tail · 1024–2047 KL"),
+                ("Long sequences", 4, "val_long · Maximum KL"),
             ],
         ),
     ]
@@ -628,21 +628,21 @@ def vcq238_overview():
         1428,
         "FIG. 06    /    SUB-8 GIB PURE 2-BIT  ·  2.381 BPW",
         "NAGI-VCQ at a glance",
-        "7.72 GiB vs Stock IQ2_XXS (7.41 GiB) & Unsloth UD-IQ2_XXS (10.00 GiB)   ·   ↑ higher   ·   ↓ lower",
+        "7.72 GiB vs AtomicChat GSQ-RCO (7.40 GiB) & Unsloth (10.00 GiB)   ·   ↑ higher   ·   ↓ lower",
     ) + legend(
         labels=[
             (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
-            (292, "Stock IQ2_XXS (7.41)", slate),
-            (522, "Unsloth (10.00 GiB)", ochre),
+            (288, "AtomicChat RCO (7.40)", slate),
+            (528, "Unsloth (10.00 GiB)", ochre),
         ]
     )
-    alt_parts = ["NAGI-VCQ 2.38 bpw (7.72 GiB) vs Stock IQ2_XXS (7.41 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)."]
+    alt_parts = ["NAGI-VCQ 2.38 bpw (7.72 GiB) vs AtomicChat GSQ-RCO-7950M (7.40 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)."]
     for i, (name, base_color, items) in enumerate(sections):
         x = 28 + 385 * (i % 2)
         y = 199 + (i // 2) * 329
         a += r(x, y, 358, 1.5, fg) + ser(x, y + 34, name, 25)
         for j, (suite, idx, k) in enumerate(items):
-            _, u, v, d, unit = _row238(suite, idx)
+            _, u, v, d, unit, _ = _row238(suite, idx)
             alt_parts.append(f"{k} {u} vs {v}.")
             Y = y + 63 + 68 * j
             higher = unit == "pp"
@@ -667,28 +667,28 @@ def vcq238_overview():
                 )
     a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & VCQ GUARD TELEMETRY  ·  2.381 BPW", bg)
     for x, k, v, d in [
-        (28, "File size", "7.7195 GiB", "−2.28 GiB vs Unsloth"),
-        (220, "Top-1 vs Stock", "+5.15 / +6.76", "WT2 78.1% · C4 75.6%"),
-        (424, "VCQ 52-L wins", "44/52 · 13/23", "35/52 Attn · 8/23 FFN"),
-        (612, "Stability", "0 loops", "1,450 EvalPlus · 3/3 smoke"),
+        (28, "File size", "7.7195 GiB", "+323 MiB vs Atomic · −2.28 GiB"),
+        (252, "Top-1 vs Atomic", "+0.90 / +2.08", "WT2 78.1% · C4 75.6%"),
+        (450, "VCQ 52-L wins", "44/52 · 13/23", "35/52 Attn · 8/23 FFN"),
+        (626, "Stability", "0 loops", "1,450 EvalPlus · 3/3 smoke"),
     ]:
         a += (
-            t(x, 1259, k, 17, bg)
-            + ser(x, 1296, v, 27, bg)
-            + t(x, 1325, d, 14, "#ccd8f2")
+            t(x, 1259, k, 16.5, bg)
+            + ser(x, 1296, v, 26, bg)
+            + t(x, 1325, d, 13.2, "#ccd8f2")
         )
     a += t(
         28,
         1378,
         "Top row compares 7.72 GiB NAGI-VCQ against +2.28 GiB larger Unsloth UD-IQ2_XXS (0–100% scale).",
-        15.5,
+        15.0,
         fg,
         400,
     ) + t(
         28,
         1405,
-        "Lower rows compare full NAGI-VCQ stack vs Stock --imatrix IQ2_XXS; VCQ-only isolated across 52 layers.",
-        15,
+        "Lower rows vs AtomicChat GSQ-RCO (7.40 GiB); vs Stock IQ2_XXS KL is 2.54×–3.57× lower.",
+        14.5,
         fg,
         400,
     )
@@ -763,52 +763,54 @@ vcq238_bench()
 
 def vcq238_fidelity():
     rows = [
-        ("WikiText-2 · Perplexity (BF16 = 6.7090)", *_row238("Language modeling", 0)[1:4]),
-        ("WikiText-2 · Mean KL (64 chunks)", *_row238("Language modeling", 1)[1:4]),
-        ("WikiText-2 · Maximum KL", *_row238("Language modeling", 3)[1:4]),
-        ("C4 · Mean KL (64 chunks)", *_row238("Language modeling", 2)[1:4]),
-        ("C4 · Maximum KL", *_row238("Language modeling", 4)[1:4]),
-        ("val_128 · Overall mean KL (2.92× lower)", *_row238("BF16 fidelity", 0)[1:4]),
-        ("val_128 · FineWeb-Edu (2.54× lower)", *_row238("BF16 fidelity", 1)[1:4]),
-        ("val_128 · College / grad STEM (2.79× lower)", *_row238("BF16 fidelity", 2)[1:4]),
-        ("val_128 · Harmony math (3.57× lower)", *_row238("BF16 fidelity", 3)[1:4]),
-        ("val_128 · Harmony code (3.41× lower)", *_row238("BF16 fidelity", 4)[1:4]),
-        ("val_128 · Science / chat / JSON (3.39× lower)", *_row238("BF16 fidelity", 5)[1:4]),
-        ("val_128 · 99th percentile KL", *_row238("BF16 fidelity", 6)[1:4]),
-        ("val_long_2048 · Harmony math (2.78× lower)", *_row238("Long sequences", 1)[1:4]),
+        ("WikiText-2 · Perplexity (BF16 = 6.7090)", _row238("Language modeling", 0)),
+        ("WikiText-2 · Mean KL (64 chunks)", _row238("Language modeling", 1)),
+        ("WikiText-2 · Maximum KL", _row238("Language modeling", 3)),
+        ("C4 · Mean KL (64 chunks)", _row238("Language modeling", 2)),
+        ("C4 · Maximum KL", _row238("Language modeling", 4)),
+        ("val_128 · Overall mean KL (1.57× lower vs Atomic)", _row238("BF16 fidelity", 0)),
+        ("val_128 · FineWeb-Edu (1.37× lower)", _row238("BF16 fidelity", 1)),
+        ("val_128 · College / grad STEM (1.31× lower)", _row238("BF16 fidelity", 2)),
+        ("val_128 · Harmony math (1.92× lower · 63% to 10G)", _row238("BF16 fidelity", 3)),
+        ("val_128 · Harmony code (1.89× lower · 63% to 10G)", _row238("BF16 fidelity", 4)),
+        ("val_128 · Sci / chat / JSON (2.02× lower · 67% to 10G)", _row238("BF16 fidelity", 5)),
+        ("val_128 · 99th percentile KL", _row238("BF16 fidelity", 6)),
+        ("val_long_2048 · Harmony math (1.58× lower)", _row238("Long sequences", 1)),
     ]
-    step = 84
+    step = 104
     h = 250 + len(rows) * step
     a = head(
         h,
-        "FIG. 08    /    FIDELITY  ·  2.381 BPW",
-        "BF16 fidelity vs Stock IQ2_XXS",
-        "WikiText-2, C4, val_128 & Long-CoT 2048   ·   2.5× to 3.57× lower KL across every domain",
+        "FIG. 08    /    3-WAY FIDELITY  ·  2.381 BPW",
+        "BF16 fidelity: 7.72 vs 7.40 vs 10.00 GiB",
+        "Closes 48%–67% of the Harmony KL gap to 10 GiB Unsloth using only 12% of the extra bytes",
     ) + legend(
         labels=[
-            (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
-            (296, "Stock --imatrix IQ2_XXS (7.41 GiB)", slate),
+            (28, "NAGI-VCQ (7.72 GiB)", blue),
+            (254, "AtomicChat (7.40)", slate),
+            (456, "Unsloth (10.00 ref)", ochre),
         ]
     )
-    a += t(773, 170, "Lower is better", 17, mut, 500, "end")
-    for j, (k, x, y, d) in enumerate(rows):
+    a += t(773, 170, "Lower is better", 16.5, mut, 500, "end")
+    for j, (k, row) in enumerate(rows):
+        _, x, y, d, _, ref10 = row
         Y = 212 + j * step
         dc = red if d > 0 else mut
-        a += t(28, Y, k, 19.5, fg, 600) + t(
-            772, Y, fmt1(d, True), 18, dc, 600 if d > 0 else 500, "end"
+        a += t(28, Y, k, 19, fg, 600) + t(
+            772, Y, fmt1(d, True) + " vs Atomic", 16.5, dc, 600 if d > 0 else 500, "end"
         )
-        mx = max(val(x), val(y))
-        for m, z in enumerate([x, y]):
-            c = [blue, slate][m]
+        mx = max(val(x), val(y), val(ref10))
+        for m, z in enumerate([x, y, ref10]):
+            c = [blue, slate, ochre][m]
             w = 613 * val(z) / mx
             a += (
-                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
-                + r(28, Y + 12 + m * 22, w, 14, c)
+                r(28, Y + 12 + m * 21, 613, 13, "#e7e6e0")
+                + r(28, Y + 12 + m * 21, w, 13, c)
                 + t(
                     772,
-                    Y + 25 + m * 22,
+                    Y + 24 + m * 21,
                     z,
-                    19,
+                    18,
                     blue if m == 0 else fg,
                     600 if not m else 400,
                     "end",
@@ -817,15 +819,15 @@ def vcq238_fidelity():
     a += t(
         28,
         h - 42,
-        "Exact Top-1 BF16 match: 78.05% vs 72.90% (WT2, +5.15 pp) and 75.62% vs 68.86% (C4, +6.76 pp).",
-        14.2,
+        "Top-1 BF16 match: WT2 78.05% vs 77.15% Atomic (88.43% Unsloth 10G) · C4 75.62% vs 73.54% (86.81%).",
+        13.6,
         mut,
         400,
     ) + t(
         28,
         h - 19,
-        "Full NAGI-VCQ stack vs Stock IQ2_XXS (β = 0.906–0.958 vs 0.637–0.801); VCQ-only isolated on 52 layers.",
-        14.2,
+        "β_top10: 0.906–0.958 vs 0.810–0.912 (AtomicChat) & 0.953–0.983 (Unsloth 10G); Stock IQ2_XXS: 9.91 PPL.",
+        13.6,
         mut,
         400,
     )

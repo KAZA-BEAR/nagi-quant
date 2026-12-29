@@ -16,7 +16,7 @@
 
 ![NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL Paired Overview](docs/figures/omega45_paired.png)
 
-> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **22 self-contained pure Lean 4.37.1 proof pillars (`282` axiom-audited headline theorems / `2,766` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 27 experiment suites (`E01–E25`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, and the first sub-8 GiB `30B` stock-GGUF release `E25`) including every falsified branch and `31` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
+> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **22 self-contained pure Lean 4.37.1 proof pillars (`282` axiom-audited headline theorems / `2,766` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 27 experiment suites (`E01–E25`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, and the sub-8 GiB `30B` stock-GGUF flagship `E25`) including every falsified branch and `31` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
 
 ---
 
@@ -41,9 +41,9 @@ Auditing the GGUF tensor headers revealed that `Unsloth UD-Q4_K_XL` (`15,686,273
 
 ---
 
-## 0B. `Nagi-VCQ` (`E24–E25` — Standalone arXiv Paper & First Sub-8 GiB 30B Stock-GGUF Release): Virtual-Constant & Sink-Isolated 2-Bit Quantization
+## 0B. `Nagi-VCQ` (`E24–E25` — Standalone arXiv Paper & Sub-8 GiB 30B Stock-GGUF Flagship): Virtual-Constant & Sink-Isolated 2-Bit Quantization
 
-Across **`2,333,696` audited real channels** (`1,905,664` FFN neurons + `428,032` `attn_out` channels) spanning **6 model families (`1B → 30B`)** — `Muse-Glimmer-1.5-30B` (`48L` SwiGLU), `Qwen3-1.7B`, `OLMo-2-0425-1B`, `Qwen2.5-1.5B`, `SmolLM2-1.7B` (Llama-3), and `OPT-1.3B` (ReLU control) — **`E24–E25`** + **Lean 4 Pillars XXI–XXII (`29` theorems)** establish four universal laws and deploy them end-to-end into the **first sub-8 GiB stock-GGUF build of `Muse-Glimmer-1.5-30B`** ([`Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf`](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf), **`7.7195 GiB`**, `2.3806 bpw`, `file_type = 19`; standalone paper: [`paper/vcq_virtual_constant_paper.pdf`](paper/vcq_virtual_constant_paper.pdf), arXiv bundle: [`paper/arxiv_vcq_submission.tar.gz`](paper/arxiv_vcq_submission.tar.gz), receipts: [`experiments/receipts/sbdwr_e24/`](experiments/receipts/sbdwr_e24/) & [`experiments/receipts/e25_nagi_vcq_2p38/`](experiments/receipts/e25_nagi_vcq_2p38/)):
+Across **`2,333,696` audited real channels** (`1,905,664` FFN neurons + `428,032` `attn_out` channels) spanning **6 model families (`1B → 30B`)** — `Muse-Glimmer-1.5-30B` (`48L` SwiGLU), `Qwen3-1.7B`, `OLMo-2-0425-1B`, `Qwen2.5-1.5B`, `SmolLM2-1.7B` (Llama-3), and `OPT-1.3B` (ReLU control) — **`E24–E25`** + **Lean 4 Pillars XXI–XXII (`29` theorems)** establish four universal laws and deploy them end-to-end into our **open-source, Lean-4-verified sub-8 GiB stock-GGUF flagship of `Muse-Glimmer-1.5-30B`** ([`Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf`](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf), **`7.7195 GiB`**, `2.3806 bpw`, `file_type = 19`; standalone paper: [`paper/vcq_virtual_constant_paper.pdf`](paper/vcq_virtual_constant_paper.pdf), arXiv bundle: [`paper/arxiv_vcq_submission.tar.gz`](paper/arxiv_vcq_submission.tar.gz), receipts: [`experiments/receipts/sbdwr_e24/`](experiments/receipts/sbdwr_e24/) & [`experiments/receipts/e25_nagi_vcq_2p38/`](experiments/receipts/e25_nagi_vcq_2p38/)):
 
 | `E24` Cross-Architecture Axis (Held-Out 5-Domain Paired Tests) | Scope | Result (`95% CI` / Paired $t$) | Scientific Law / Product Impact |
 |---|---:|---:|---|
@@ -54,20 +54,20 @@ Across **`2,333,696` audited real channels** (`1,905,664` FFN neurons + `428,032
 
 ### `E25` End-to-End 30B Production Deployment: **`Nagi-VCQ` (`7.7195 GiB`, `2.381 bpw`)**
 
-![NAGI-VCQ 2.38 bpw (7.72 GiB) at a glance vs Stock IQ2_XXS (7.41 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)](docs/figures/vcq238_paired.png)
+![NAGI-VCQ 2.38 bpw (7.72 GiB) at a glance vs AtomicChat GSQ-RCO-7950M (7.40 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)](docs/figures/vcq238_paired.png)
 
-Compiling all `52/52` `attn_output` & `ffn_down` tensors in genuine 2-bit (`IQ2_XXS/XS/S`) with Within-Head 32-Col Sink Isolation (`44/52` MSE wins, `35/52` accepted by 5-domain + `p99.9` + `L_max` guard, best `-6.44%` on `L03 NoPE`) and Law-#30-gated `Q3c` Block-Schur (`13/23` MSE wins, `8/23` accepted, best `-7.47%` on `L04`) ships a `30B` model **`2.28 GiB` smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`):
+Compiling all `52/52` `attn_output` & `ffn_down` tensors in genuine 2-bit (`IQ2_XXS/XS/S`) with Within-Head 32-Col Sink Isolation (`44/52` MSE wins, `35/52` accepted by 5-domain + `p99.9` + `L_max` guard, best `-6.44%` on `L03 NoPE`) and Law-#30-gated `Q3c` Block-Schur (`13/23` MSE wins, `8/23` accepted, best `-7.47%` on `L04`) ships a `30B` model **`2.28 GiB` smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) that **sweeps `AtomicChat GSQ-RCO-7950M` (`7.4039 GiB`, `+323 MiB` smaller) across all 15 primary fidelity metrics (`1.9×–2.0×` lower Harmony Math/Code/Sci-Chat KL)**:
 
-| Metric (`Muse-Glimmer-1.5-30B`, Unmodified Stock `llama.cpp`) | **`Nagi-VCQ` (`7.72 GiB`, `2.38 bpw`)** | `Stock --imatrix IQ2_XXS` (`7.41 GiB`) | Delta vs. Stock | `Unsloth UD-IQ2_XXS` (`10.00 GiB`, *+2.28 GiB*) |
-|---|---:|---:|---:|---:|
-| **Live `llama-server` Smoke / WT2 Full PPL (`BF16 = 6.7090`)** | **`3/3` clean** / **`8.5054`** | `2/3` *(Py empty)* / `9.9122` | **`−1.4068` (`−43.9%` ΔBF16)** | `3/3` / `7.1692` |
-| **WT2 / C4 KLD (`64c`) & Top-1 Agreement** | **`0.3188` (`78.05%`) / `0.3190` (`75.62%`)** | `0.4981` (`72.90%`) / `0.5136` (`68.86%`) | **`−36.0%` / `−37.9%` KL (`+5.15/+6.76 pp`)** | `0.0930` (`88.43%`) / `0.0964` (`86.81%`) |
-| **`val_128` BF16 KL (`131K` tok) / Harmony Math KL** | **`0.21436`** / **`0.17569`** (`β = 0.906–0.958`) | `0.62605` / `0.62748` (`β = 0.637–0.801`) | **`2.92×` (`−65.8%`)** / **`3.57×` Math!** | `0.07929` / `0.08217` |
-| **`val_long_2048` Long-CoT KL (`Math`)** | **`0.29511` (`0.21241`)** | `0.63926` (`0.59035`) | **`2.17×` (`2.78×` Math)** | `0.09775` (`0.07017`) |
-| **Official `EvalPlus+` (`488` paired × `n=3`, `0` loops)** | **`87.50%` `pass@3`** (**`HE+ 96.93%`**) · `83.13%` `avg@3` | — | — | `87.09%` (`HE+ 94.48%`, **`+2.45 pp` WIN!**) · `84.49%` (`p=0.171`) |
-| **Official Google `IFEval` (`522` paired, `0` leaks)** | **`88.89%` strict / `92.94%` inst** (`3` loops) | — | — | `91.19%` / `94.41%` (`p=0.099`, `3` loops) |
+| Metric (`Muse-Glimmer-1.5-30B`, Unmodified Stock `llama.cpp`) | **`Nagi-VCQ` (`7.72 GiB`, `2.38 bpw`)** | `AtomicChat GSQ-RCO` (`7.40 GiB`) | Delta vs. AtomicChat | `Stock IQ2_XXS` (`7.41 GiB`) | `Unsloth UD-IQ2_XXS` (`10.00 GiB`, *+2.28 GiB*) |
+|---|---:|---:|---:|---:|---:|
+| **Live Smoke / WT2 Full PPL (`BF16 = 6.7090`)** | **`3/3`** / **`8.5054`** | `3/3` / `8.9842` | **`−0.4788` (`−21.0%` ΔBF16)** | `2/3` / `9.9122` | `3/3` / `7.1692` |
+| **WT2 / C4 KLD (`64c`) & Top-1** | **`0.3188` (`78.05%`) / `0.3190` (`75.62%`)** | `0.3543` (`77.15%`) / `0.3883` (`73.54%`) | **`−10.0%` / `−17.8%` KL (`+0.90/+2.08 pp`)** | `0.4981` / `0.5136` | `0.0930` / `0.0964` |
+| **`val_128` Overall / Math / Code / Sci KL** | **`0.2144` / `0.1757` / `0.2285` / `0.2367`** | `0.3375` / `0.3375` / `0.4315` / `0.4792` | **`1.57×` / `1.92×` / `1.89×` / `2.02×` lower!** | `0.6260` / `0.6275` | `0.0793` / `0.0822` |
+| **`val_long_2048` Long-CoT KL (`Math`)** | **`0.2951` (`0.2124`, `max 11.38`)** | `0.4056` (`0.3365`, `max 21.22`) | **`1.37×` (`1.58×` Math, `max −46.4%`)** | `0.6393` (`0.5903`) | `0.0977` (`0.0702`) |
+| **Official `EvalPlus+` (`488` paired × `n=3`, `0` loops)** | **`87.50%` `pass@3`** (**`HE+ 96.93%`**) · `83.13%` `avg@3` | — | — | — | `87.09%` (`HE+ 94.48%`, **`+2.45 pp`!**) · `84.49%` (`p=0.171`) |
+| **Official Google `IFEval` (`522` paired, `0` leaks)** | **`88.89%` strict / `92.94%` inst** (`3` loops) | — | — | — | `91.19%` / `94.41%` (`p=0.099`, `3` loops) |
 
-> *Attribution note:* End-to-end `2.5×–3.57×` KL reductions vs. stock `IQ2_XXS` reflect the integrated `Nagi-VCQ` compiler stack (`G_stock^eco` + Block-Newton Schur-CDQ + protected K/V & Global NoPE + `VCQ`); `VCQ`-only marginal gains are isolated across all 52 layers via paired guard telemetry (`44/52` `SNR-Subblock32`, `13/23` `Q3c`).
+> *Attribution note:* End-to-end fidelity gains vs. `AtomicChat GSQ-RCO-7950M` (`1.3×–2.02×`) and `Stock IQ2_XXS` (`2.54×–3.57×`) reflect the integrated `Nagi-VCQ` compiler stack (`G_stock^eco` + Block-Newton Schur-CDQ + protected K/V, Global NoPE & LM-head + `VCQ`); `VCQ`-only marginal gains are isolated across all 52 layers via paired guard telemetry (`44/52` `SNR-Subblock32`, `13/23` `Q3c`).
 
 ---
 

@@ -1,0 +1,158 @@
+{
+  "stage": "tier012_gate",
+  "tier0_headers": {
+    "atomic_gsq_rco_740": {
+      "path": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-GSQ-RCO-7950M-IQ2_XXS_S.gguf",
+      "bytes": 7949829152,
+      "gb": 7.9498,
+      "gib": 7.4039,
+      "file_type": 19,
+      "n_tensors": 731,
+      "silent_fallback_iq4nl": 0,
+      "qtype_counts": {
+        "IQ2_XXS": 194,
+        "F32": 313,
+        "Q2_K": 1,
+        "IQ2_XS": 58,
+        "IQ3_S": 65,
+        "Q5_K": 26,
+        "IQ4_XS": 12,
+        "IQ2_S": 29,
+        "Q4_K": 26,
+        "IQ3_XXS": 7
+      }
+    }
+  },
+  "tier0_smoke": {
+    "atomic_gsq_rco_740": {
+      "passed": 3,
+      "total": 3,
+      "samples": [
+        {
+          "i": 0,
+          "ok": true,
+          "content_preview": "17 * 23 = 391\n391 + 41 = 432\n\n\\boxed{432}",
+          "reasoning_len": 153
+        },
+        {
+          "i": 1,
+          "ok": true,
+          "content_preview": "```python\ndef is_pal(s: str) -> bool:\n    return s == s[::-1]\n```",
+          "reasoning_len": 744
+        },
+        {
+          "i": 2,
+          "ok": true,
+          "content_preview": "{\"status\": \"ok\", \"count\": 3}",
+          "reasoning_len": 132
+        }
+      ]
+    }
+  },
+  "ppl_full_wikitext2": {
+    "atomic_gsq_rco_740": {
+      "ppl": 8.9842,
+      "ppl_err": 0.0641
+    }
+  },
+  "kld": {
+    "wikitext2": {
+      "bf16_base_bytes": 6595108372,
+      "atomic_gsq_rco_740": {
+        "mean_kld": 0.354336,
+        "mean_kld_err": 0.004659,
+        "max_kld": 8.548669,
+        "p99_kld": 2.941062,
+        "same_top1_pct": 77.151,
+        "same_top1_err": 0.329,
+        "rms_dp_pct": 17.312
+      }
+    },
+    "c4": {
+      "bf16_base_bytes": 6595108372,
+      "atomic_gsq_rco_740": {
+        "mean_kld": 0.388292,
+        "mean_kld_err": 0.005971,
+        "max_kld": 14.974014,
+        "p99_kld": 3.703874,
+        "same_top1_pct": 73.536,
+        "same_top1_err": 0.345,
+        "rms_dp_pct": 17.2
+      }
+    }
+  },
+  "val_128": {
+    "atomic_gsq_rco_740": {
+      "n_seq": 128,
+      "seq_len": 1024,
+      "t_eval": 1023,
+      "overall_kl": 0.337519,
+      "p99_kl": 3.403665,
+      "max_kl": 18.7736,
+      "channels": {
+        "fineweb": {
+          "kl": 0.357449,
+          "p99": 2.984134,
+          "max": 12.3543,
+          "beta_top10": 0.911939
+        },
+        "college_stem": {
+          "kl": 0.189775,
+          "p99": 1.932912,
+          "max": 12.4289,
+          "beta_top10": 0.911693
+        },
+        "harmony_math": {
+          "kl": 0.337537,
+          "p99": 3.668239,
+          "max": 12.113,
+          "beta_top10": 0.842164
+        },
+        "harmony_code": {
+          "kl": 0.431516,
+          "p99": 4.518157,
+          "max": 16.6288,
+          "beta_top10": 0.894261
+        },
+        "harmony_sci_chat": {
+          "kl": 0.479196,
+          "p99": 4.936359,
+          "max": 18.7736,
+          "beta_top10": 0.809627
+        }
+      }
+    }
+  },
+  "val_long_2048": {
+    "atomic_gsq_rco_740": {
+      "n_seq": 56,
+      "seq_len": 2048,
+      "t_eval": 2047,
+      "overall_kl": 0.405562,
+      "p99_kl": 3.774149,
+      "max_kl": 21.2158,
+      "tail_1024_2048_kl": 0.301714,
+      "channels": {
+        "harmony_math": {
+          "kl": 0.336472,
+          "p99": 3.143158,
+          "max": 21.2158,
+          "beta_top10": 0.837462
+        },
+        "harmony_sci_chat": {
+          "kl": 0.510817,
+          "p99": 4.500224,
+          "max": 13.2405,
+          "beta_top10": 0.833213
+        },
+        "harmony_code": {
+          "kl": 0.342216,
+          "p99": 3.59474,
+          "max": 11.495,
+          "beta_top10": 0.863978
+        }
+      }
+    }
+  },
+  "wall_s": 434.63
+}

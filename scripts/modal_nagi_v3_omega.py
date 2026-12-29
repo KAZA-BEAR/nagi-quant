@@ -461,11 +461,11 @@ try:
     @app.function(
         image=spin_image,
         gpu="H200",
-        cpu=2.0,
-        memory=24576,
+        cpu=4.0,
+        memory=49152,
         volumes={"/results": vol},
-        timeout=900,
-        startup_timeout=180,
+        timeout=780,
+        startup_timeout=120,
         retries=0,
         max_containers=1,
         min_containers=0,
@@ -477,20 +477,38 @@ try:
         job: str,
         bundle_b64: str,
         bf16_gguf: str,
-        omega_3p095_gguf: str,
+        omega_3p095_gguf: str = "",
         primary_tag: str = "ctrl_2p38",
         kld_chunks: int = 64,
+        hf_repo: str = "",
+        hf_file: str = "",
     ) -> Dict[str, Any]:
-        """Lean single-model H200 (2c-24G, timeout=900s, work_s=720s) Tier-0/1/2 gate for B3 Control-2.38."""
+        """Lean single-model H200 (4c-48G, timeout=780s, work_s=660s) Tier-0/1/2 gate (optional HF download)."""
+        pre = ""
+        target_gguf = omega_3p095_gguf
+        if hf_repo and hf_file:
+            import shlex
+
+            cache_dir = "/results/cache/glimmer_ggufs"
+            target_gguf = f"{cache_dir}/{hf_file}"
+            dl_code = (
+                f"from pathlib import Path; from huggingface_hub import hf_hub_download; "
+                f"Path({cache_dir!r}).mkdir(parents=True, exist_ok=True); "
+                f"p = hf_hub_download(repo_id={hf_repo!r}, filename={hf_file!r}, local_dir={cache_dir!r}); "
+                f"print('[hf_download] ready:', p, Path(p).stat().st_size, flush=True)"
+            )
+            pre = "python3 -c " + shlex.quote(dl_code) + " && "
+        if not target_gguf:
+            raise ValueError("Provide either omega_3p095_gguf or both hf_repo and hf_file")
         flags = [
             f"--bf16-gguf {bf16_gguf!r}",
-            f"--omega-3p095-gguf {omega_3p095_gguf!r}",
+            f"--omega-3p095-gguf {target_gguf!r}",
             f"--primary-tag {primary_tag!r}",
             "--out $OUT",
             f"--kld-chunks {int(kld_chunks)}",
         ]
-        cmd = "python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
-        return _exec_bounded(job, bundle_b64, cmd, work_s=720, hw_label="H200-2c-24G-tier012-single")
+        cmd = pre + "python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
+        return _exec_bounded(job, bundle_b64, cmd, work_s=660, hw_label="H200-4c-48G-tier012-single")
 
     @app.function(
         image=spin_image,
@@ -603,6 +621,8 @@ try:
         unsloth_iq2_gguf: str = "",
         stock_iq2_imatrix: str = "",
         kld_chunks: int = 64,
+        hf_repo: str = "",
+        hf_file: str = "",
     ) -> None:
         eff_sbdwr, eff_uniform = _resolve_modal_q2_flags(mode, sbdwr_q2, uniform_token_weights)
         eff_dual_harvest = False if mode == "compile-q2" else bool(dual_harvest)
@@ -721,6 +741,8 @@ try:
                 omega_3p095_gguf=omega_3p095_gguf,
                 primary_tag=primary_tag,
                 kld_chunks=kld_chunks,
+                hf_repo=hf_repo,
+                hf_file=hf_file,
             )
         else:
             raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|compile-q2|compile-ctrl-2p38|tier012-gate|tier012-single)")
