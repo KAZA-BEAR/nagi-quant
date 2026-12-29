@@ -1,0 +1,63 @@
+{
+  "id": "E26",
+  "status": "PRE_REGISTERED_AWAITING_OWNER_BUDGET",
+  "title": "Nagi-MoE × Qwen4-35B-A3B Phase-1 Fail-Fast Canary (6-Layer Live Micro-Ablation: EB-MoE Schur-CDQ + D^+_512 + Zero-Sample WNormSort S_512 + Law-#33-Safe Row-Coupled Router-Nullspace CDQ)",
+  "target_model": "Qwen/Qwen4-35B-A3B",
+  "competitors": [
+    "unsloth/Qwen4-35B-A3B-GGUF (UD3.5 UD-IQ2_XXS 11.55 GiB, UD-IQ2_XS 12.11 GiB, Legacy UD-IQ2_S 13.06 GiB)",
+    "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (IQ2_S 2.75 bpw 11.87 GB GPU, Q2_K_XL 3.00 bpw 12.95 GB GPU)"
+  ],
+  "hypothesis": "On Qwen4-35B-A3B (40L = 30 DeltaNet + 10 QSA, 256 routed experts d_ff=512=2x256, hc_count=4, 93.29% GPU core in routed experts), stacking EB-MoE shrunk full-Hessian Schur-CDQ + per-expert SwiGLU D^+_512 gauge + T23e(4) zero-sample WNormSort S_512 + Law-#33-guarded shared-G_R Row-Coupled Router-Nullspace CDQ (lambda in [1.0, 2.5], m=4 lookahead, B=1 sequential across 256 experts in parallel) cuts OOD MSE >=15% vs Unsloth diagonal imatrix and cuts 5/5 domain KL >=12% at 0 extra bytes, 0 custom kernels, and P_res=I (Shard-2 10.73 GiB PLE bit-identical).",
+  "formal_proof": "formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean (20 public theorems / 301 decls, 0 sorry, 0 custom axioms, 0 Classical.choice, 23/23 verify_all.sh PASS)",
+  "monograph": "theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md",
+  "hardware": {
+    "gpu": "1x H200 (141 GB VRAM)",
+    "cpu": 8,
+    "memory_gib": 128,
+    "rate_usd_per_hr": 6.3924,
+    "ple_placement": "Modal container CPU RAM (20.27 GiB Q8_0, 0.0000 KLD delta, 0 GB VRAM); ~71 GB free H200 VRAM"
+  },
+  "budget_usd_cap": 3.0,
+  "estimated_cost_usd": 2.7,
+  "server_bounds": {
+    "timeout_s": 1620,
+    "work_s": 1500,
+    "retries": 0,
+    "max_containers": 1
+  },
+  "channels": [
+    "fineweb_kl",
+    "code_kl",
+    "math_kl",
+    "agentic_kl",
+    "ifeval_kl",
+    "p999_tail_kl",
+    "ood_layer_mse",
+    "cold_expert_ood_mse",
+    "top8_router_flip_rate",
+    "hc_mix_static_u256_capture"
+  ],
+  "canary_layers": [3, 4, 12, 20, 31, 38],
+  "kill_gates": {
+    "K1_core_ood_mse": "EB-MoE Schur-CDQ + D^+_512 + WNormSort beats Unsloth diagonal imatrix OOD MSE by >= -15% geomean across 6 canary layers with 0 cold-expert OOD regressions.",
+    "K2_row_coupled_isolation": "Law-#33-safe Row-Coupled CDQ cuts Top-8 next-layer flips >= -10% on >= 4/6 layers AND lowers 40L BF16 KL (< 0.995x). Fallback: if K1 passes and K2 fails, lock lambda=0 cleanly.",
+    "K3_hc_jacobian_capture": "Real Qwen4 hc_mix + DeltaNet static-256 Jacobian capture >= 75%.",
+    "K4_end_to_end_5domain_kl": "6-layer patched Nagi-MoE beats 6-layer patched Unsloth UD3.5 on 5/5 domain KL channels by >= -12% overall KLD with 0 p99.9 blowup."
+  },
+  "phase0_receipts": [
+    "experiments/receipts/e26_nagi_moe_qwen4_phase0/Qwen__Qwen4-35B-A3B__config.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp1.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp2.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp3.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp4.json"
+  ],
+  "conditional_phase2_budget_usd": {
+    "recommended_targets": ["~11.55 GiB (UD-IQ2_XXS / ISTA IQ2_S)", "~12.95-13.06 GiB (UD-IQ2_S / ISTA Q2_K_XL)"],
+    "hard_nogo_targets": ["~23.37 GiB (UD-Q4_K_XL, 49-51% win prob, Cantelli 1.0%)"],
+    "dual_harvest_compile_usd": "8.00-11.20",
+    "tier12_screen_usd": "1.75-2.70",
+    "tier3_crown_eval_usd": "12.00-18.00",
+    "all_in_est_usd": "25.00-35.00"
+  },
+  "registered_utc": "2026-12-29T15:22:00Z"
+}

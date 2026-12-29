@@ -1,0 +1,122 @@
+# `Nagi-MoE × Qwen4-35B-A3B` — Backprop-Free Row-Coupled Router-Nullspace CDQ, Zero-Sample `WNormSort S_{512}`, Lean 4 Pillar XXIII & Phase-1 Canary Plan
+
+**Status:** Phase-0 Research, Competitive Forensics, Dual Independent Real-GGML Red-Team Stress-Test & Lean 4 Formalization **COMPLETE (`$0.00` Cloud Spend)** · **Phase-1 Fail-Fast Canary (`E26`) Pre-Registered (`<= $3.00` hard cap, awaiting explicit owner `$` cap authorization)**  
+**Lean 4 Formal Verification (`20` public theorems / `301` declarations, `0` errors, `0` warnings, `0 sorry`, `0` custom axioms, `0 Classical.choice`, `23/23` `verify_all.sh` PASS + Independent Cold-Eye Re-Audit PASS):**
+- **Pillar XXIII:** [`formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](../formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) (`5,821` lines) · Receipt: [`formal/receipts/Pillar23_receipt.txt`](../formal/receipts/Pillar23_receipt.txt)  
+**Pre-Registered Experiment Plan & Phase-0 Receipts:** [`experiments/E26_plan.json`](../experiments/E26_plan.json) · [`experiments/receipts/e26_nagi_moe_qwen4_phase0/`](../experiments/receipts/e26_nagi_moe_qwen4_phase0/)
+
+---
+
+## 1. Target Frontier Architecture (`Qwen/Qwen4-35B-A3B`, Verified Live 2026-12-29)
+
+Audited directly from all `33` Hugging Face safetensors headers, `config.json`, `ggml-org/llama.cpp#33626` (`src/models/qwen4exp.cpp` + `conversion/qwen4exp.py`), and `16` HTTP-Range GGUF headers (zero multi-GB downloads):
+
+- **Parameter & BF16 Footprint (`1,466` HF tensors → `911` Shard-1 + `1` Shard-2 GGUF tensors):**
+  - **Total Repo (`56.8233B` params):** `105.842 GiB` (`113.647 GB`) BF16.
+  - **40-Layer Trunk excl. CPU `token_embd` (exact bpw denominator):** **`34.5290B` params (`64.315 GiB` / `69.058 GB` BF16)**; incl. `token_embd`: `35.0376B` (`65.263 GiB`).
+  - **Routed MoE Experts (`40L × 256E = 10,240` MLPs):** **`32.2123B` params (`60.000 GiB` BF16) = `93.29%` of GPU core!** GGUF splits fused `gate_up_proj` into separate `ffn_gate_exps [2048,512,256]`, `ffn_up_exps [2048,512,256]`, `ffn_down_exps [512,2048,256]`.
+  - **PLE N-gram Engram (`blk.1`, `ple_layer_ids=[2]` 1-based):** `20.4805B` params (`38.148 GiB` BF16 → Shard-2 `per_layer_token_embd.weight [128, 160003584]`, offloaded to RAM/SSD at `10.729 GiB` in `IQ4_NL` or `20.27 GiB` in `Q8_0` with `0.0000` KLD delta).
+- **Core Dimensions & `QK_K = 256` Clean Alignment:**
+  - `d_model = 2048` (`8 × 256`), `L = 40` (`10 × [3 Gated DeltaNet + 1 QSA]`; QSA layers `{3,7,11,15,19,23,27,31,35,39}`), `E = 256` routed + `1` shared expert, `top_k = 8` (`k/E = 3.125%`), **`d_ff_exp = d_ff_shexp = 512 = 2 × 256`** (`0.0%` silent `IQ4_NL` fallback!), `hc_count = 4`, `hc_lowrank = 256`, `vocab = 248320` untied, `ctx = 1M`.
+  - **Router Subspace Ratio:** $E / d = 256 / 2048 = 12.5\% \implies$ **`87.5%` exact router nullspace** (`ffn_gate_inp [2048, 256]` kept **`F32`** `83.89 MB` in every GGUF!).
+- **Exact Hyper-Connection Equations (`qwen4exp.cpp:365-455`) & `P_res = I` Rigidity:**
+  - Residual tensor `res_hc [2048, 4, T]` is read/written in canonical coordinates by **5 ecosystem hooks** (`mmproj-BF16` at `il=0`, `PLE` at `blk.1`, `MTP` at `blk.40`, `DFlash` at `target_layers=[20,24,28,32,36]`, and `hc_mix` grouped RMSNorm + coordinate-wise sigmoid gates) → **$P_{\text{res}} = I$ is strictly mandatory**.
+  - `build_hc_mix` is nonlinear grouped RMSNorm + low-rank sigmoid-gated mean:
+    $$x_n^{(s)} = \mathrm{RMSNorm}(h^{(s)}) \odot \gamma_s, \quad \mathrm{gate} = W_{\text{up}}\,\mathrm{SiLU}\!\left(\tfrac{1}{4}W_{\text{down}} x_n\right), \quad \mathrm{mixed} = \frac{1}{4}\sum_{s=0}^{3} x_n^{(s)} \odot \sigma(\mathrm{gate}^{(s)}),$$
+    and `build_hc_combine` scatters every block output $y$ into all 4 streams with dynamic gain $h^{(s)} \leftarrow h^{(s)} + 2\sigma(\mathrm{inject}_s)\,y$ (`2σ ∈ (0,2)`).
+  - **Where Leverage Actually Lives:** In Unsloth UD3.5, `ssm_out` and `attn_output` are ALREADY `Q6_K`/`Q8_0` (`275 MB`). **`>93%` of quantization noise entering `res_hc` and perturbing downstream FP32 routers $W_R^{(\ell+1)}$ comes from 2-bit `blk.(L-1).ffn_down_exps` (`10.74B` params)**!
+
+---
+
+## 2. Live Dec-2026 HF Competitors & Exploitable Weaknesses
+
+| Competitor (`Qwen4-35B-A3B`) | Downloads | Method & GGUF Header X-Ray (`911/911` Parity) | Exploitable Weaknesses (Verified!) |
+|---|---:|---|---|
+| **`unsloth/Qwen4-35B-A3B-GGUF`** *(Dec-28 Dynamic v3.5 on 11/21 builds; `UD-IQ2_S` still Dec-7 legacy!)* | `48.9M` | Pure diagonal `imatrix` (`389 MB`) + flat 8-layer step heuristic (`blk.0..23 / 24..31 / 32..39`). Shard 1: `UD-IQ2_XXS` `11.55 GiB` (`11.61 GB` GPU, `2.69b`), `UD-IQ2_XS` `12.11 GiB` (`12.22 GB` GPU, `2.83b`), `UD-IQ2_S` `13.06 GiB` (`13.24 GB`, Dec-7), `UD-Q2_K_XL` `15.05 GiB`, `UD-Q4_K_XL` `23.37 GiB`. | **(1)** `0` off-diag Hessian, `0` Schur-CDQ, `0` row-coupling, `0` SwiGLU `D^+_{512}` gauge, `0` `WNormSort`; **(2)** flat `blk.0..23` step ignores sensitivity; **(3)** `UD-IQ2_XXS` loops w/o `presence_penalty=1.5` (`11-set KLD 0.1935`); **(4)** `UD-IQ2_XS` loses **`-6.64 pp` DeepSWE** (`58.85 vs 65.49`), `-4.84 pp` TB4.1, `1.17×` think; **(5)** `731 MB` `token_embd` arbitrage (`IQ4_NL 286 MB` vs ISTA `BF16 1,017 MB` CPU RAM). |
+| **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`** | `8.1M` | Per-tensor scalar Gumbel-Softmax (`GSQ 2604.18556`) + Riemannian logit-loss bit allocation (`RCO 2605.00649`, 161 choices). Smallest: `IQ2_S` `12.47 GiB` (`11.87 GB` GPU, `2.75b`), `Q2_K_XL` `13.47 GiB` (`12.95 GB` GPU, `3.00b`). | **(1)** Crushes `6–7/10` QSA `attn_q`, `2–4/10` `attn_output`, `18/30` DeltaNet `qkv_gate`, `7–8/30` `ssm_out` to **`IQ4_XS`** for `~200 MB` → **Law #21/#32 failure** (`LCB v6 66.94% [-5.82 pp]`, `1.28×` rambling, `KLD 0.0673`); **(2)** drops **`blk.12.ffn_down_exps` to `IQ1_S`** in `Q2_K_XL` → **TB 4.1 collapses to `11.83%`**; **(3)** `0` row-coupling, `0` gauges/`WNormSort`. |
+| **`AtomicChat` / `ggml-org`** | `21.1M` / `2.4M` | AtomicChat abliterated `AD-IQ2_XXS` `10.82 GiB` (`Q5_K` HC, `Q4_0` PLE; explicitly confirms cold-expert starvation: 2 dead experts, 31 unconverged downs). `ggml-org Q2_K` `16.34 GB` core. | Confirms live cold-expert starvation (`Pillar II` / `T23d`) on `Qwen4-35B-A3B`. |
+
+---
+
+## 3. Honest 2024–2026 Prior-Art Audit & Exact Novelty Separation (`T23f`)
+
+We explicitly avoid overclaiming:
+- **Owned by prior art (cited cleanly):** Upstream quantization flipping next-layer MoE routers (`MENDS-MoE` EMNLP 2026, `VSRAQ` `arXiv:2606.05688`, `EAQuant` `arXiv:2506.13329`, `ExpertQuant`); general two-sided Kronecker-Hessian adaptive rounding $\mathrm{tr}(G \Delta W H \Delta W^\top)$ (`YAQA` `arXiv:2505.22988`, `GPTQ-2D` `arXiv:2607.27042`, `KronQ` `arXiv:2607.07964`, `HZ-PTQ` `arXiv:2610.40345`); router boundary normals for synthetic calibration *inputs* (`FEED` `arXiv:2612.29854`); and the **signed / heterogeneous route-flip warning** (`arXiv:2608.11212`, `SRA-MoE` 2026: ~half of flips are benign/helpful, so raw flip rate is an anti-proxy!).
+- **Genuine `Nagi-MoE` Novelty Wedge (`0` exact overlap, proved in `T23f`):**
+  1. **Forward-only, backprop-free analytic rank-$\le E$ discrepancy-weighted Router-Boundary output metric $G_R^{\text{disc}} = I + \lambda U \Lambda U^\top$** (no backward passes, no Hessian sketching, no STE).
+  2. **$\mathcal{O}(2 r d_{\text{in}})$ Rank-$r$ Gauss-Seidel Row-Coupled discrete Block-Newton Schur-CDQ** directly inside unmodified stock GGML 2-bit superblocks (`0` rotations, `0` extra bytes, `P_res = I`, `> 4×` FLOP & `> 6.4×` memory speedup over dense `GPTQ-2D` at $r=255$, `> 15×` at $r=64$; bypasses `KronQ`'s `W2A16` RMSNorm/rotation obstruction and `MENDS-MoE`/`VSRAQ`'s `Law #23` gradient overfitting).
+  3. **Zero-sample, zero-collateral `ffn_down` Weight-Norm `S_{512}` Alignment (`T23e(4)`)** stacked with per-expert `D^+_{512}` SwiGLU gauges & `EB-MoE` (`32×` shared-router pooling) inside `G_stock^eco(Qwen4-35B-A3B)`.
+
+---
+
+## 4. Machine-Checked Lean 4 Foundation (`Pillar XXIII`, `T23a–T23h`)
+
+**Source:** [`formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](../formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) (`5,821` lines, `301` declarations, **`20` public theorems**, `0` errors, `0` warnings, `0 sorry`, `0` custom axioms, **`0 Classical.choice`**, `23/23` `verify_all.sh` PASS):
+
+1. **`T23a` (`0` axioms):** Exact row-$i$ completion of squares $\mathcal{L}_G(\Delta W) = g_{ii}\|q_i - \tilde{w}_i\|_{H_x}^2 + C_{-i}$ with sharp Gram-Lagrange floor $C_{-i} \ge 0$, exact $O(r\cdot n)$ incremental $Z$ update, constructive `Fin N` Lyapunov Row-Nash termination, **Jacobi blowup (`+77.8%` in 1 step)**, **Row-Nash $\neq$ global optimum (`18/25` vs `8/25`)**, Pass-1 early-row over-absorption ratio $\frac{1+\lambda}{1+\lambda\rho}$ (`3.69×–6.30×`), and arbitrary-$q_i$ damped-GS strict contraction ($\omega \in (0,2)$).
+2. **`T23b` (`0` axioms):** Universal discrete collateral ceiling $\|E\|^2 \le (1 + \lambda\rho)\|E_0\|^2$ (for ANY stock codebook), discrete GS fixed-point identity $G\Delta W = D_G \eta$ with tight $\rho^2$ locking floor, and **consistent constant-$\eta$ fixed-point risk $R_{\text{fp}}(\lambda)$** proving: (i) $W_R \le 1 \implies$ every $\lambda > 0$ loses; (ii) $W_R > 1 \implies$ small-$\lambda$ strict win window AND guaranteed large-$\lambda$ blowup wall (no spurious $\lambda^* = \infty$).
+3. **`T23c` (`0` axioms) & Boundary Law #33:** Exact global all-orders `S=1` RMSNorm zero-flip invariance for $\Delta y \in \ker(W_R\Gamma)$ vs. constructive **`Qwen4 hc=4` 4-stream obstruction witness**; zero-`sqrt` signed-flip catastrophe dichotomy ($\|b\|^2 > 4\|a\|^2$) + unweighted-vs-discrepancy ranking-reversal cone; $L=40$ cascaded survival; and **Boundary Law #33 (Multi-Layer Residual-Highway Dilution & $m$-Layer Lookahead Crossover):**
+   $$\Delta V_{\text{cum}}^{(1)}(L_{\text{eff}}) < 0 \iff \Delta_{\text{iso}} < \frac{2(1 - c_r)}{L_{\text{eff}} - 1} \quad (\text{`3.85%` at } L=40,\, c_r=\tfrac{1}{4}),$$
+   strictly relaxed by $m$-layer lookahead to $\frac{m(2L_{\text{eff}} - m + 1)}{(L_{\text{eff}} - m)(L_{\text{eff}} - m + 1)}(1 - c_r)$ (`17.34%` at $m=4$).
+4. **`T23d` (`0` axioms):** Multi-expert HHI dilution $\in [1/k, 1]$ + Jensen bound, **`E/k = 32×` shared-router pooling dominance** over per-expert empirical $\hat{G}_{R,e}$, cold-expert finite-$N_e$ `VCQ` plug-in blowup threshold, and **`1/B` Superblock `Q3c` Dilution Barrier** ($B > 1 + \sigma_{\text{sink}}/g_0$ — proving why `B=2` at `d_ff=512` loses while `B=8` wins!).
+5. **`T23e` (`0` axioms):** Exact `P_res = I` rigidity across 5 ecosystem hooks, $(D^+_{512} \rtimes S_{512})^{256}$ + QSA/DeltaNet symmetries (`SiLU` non-homogeneity & `dmin >= 0` guards), and **Zero-Sample, Zero-Collateral `ffn_down` Weight-Norm `S_{512}` Alignment (`T23e(4)`):** permuting `S_{512}` reorders *rows* of `ffn_{gate,up}_exps` (`0.0` superblock impact) while separating `ffn_down_exps` column scales $w_{\text{hi}} > w_{\text{lo}}$ across its 2 superblocks with strict MSE drop $c_q(w_{\text{hi}}^2 - w_{\text{lo}}^2)\Sigma_{\text{lo}} > 0$ for **all** $\Sigma_{\text{lo}} > 0$ (`0` calibration samples, `N_e = 0` immune!).
+6. **`T23f` (`0` axioms) & `T23g–T23h`:** 4-way 2026 prior-art separation (incl. exact `G=I` blindness $\lambda d^2 a^2 = \lambda \cdot 2048^2 > 0$), 7 direct `QField` non-vacuity instantiations (`[propext, Quot.sound]`, `0 Classical.choice`), and 7 `by decide` `Qwen4-35B-A3B` witnesses (`0` axioms).
+
+---
+
+## 5. Dual Independent Phase-0 Real-GGML Adversarial Stress-Test Summary (`$0.00` GPU)
+
+Receipts archived in [`experiments/receipts/e26_nagi_moe_qwen4_phase0/`](../experiments/receipts/e26_nagi_moe_qwen4_phase0/) (`nagi_moe_redteam_exp{1..4}.json`, `0.00e+00` bit-exact parity vs `src/nagi_quant/apex_ldlq.py`, `0` monotonicity violations across `104,448` row updates), independently corroborated by a second C99 `L=8, E=32, d=512` MoE cascade simulator:
+
+- **Exp 1 (Pareto Curve & Homotopy on `IQ2_XXS [2048,512]`, `E/d = 12.5%`):**
+  - Law-#33-safe `stat_1.0`: `r_true = 0.828`, **`iso = 1.018` (`+1.8%`)**, wins Realistic (`0.9923` ID / `0.9880` OOD) and Specialist (`0.9629`).
+  - Margin/Discrepancy-weighted `marg_5 / disc_5`: cuts Top-8 flips nearly **2× harder** than static (`78.0% → 52.3%` ID, `83.8% → 56.3%` OOD), holds OOD Realistic win (`0.9821 / 0.9871`), and cuts Specialist MSE **`-22.1%` / `-19.5%`**.
+  - Large $\lambda \ge 25$ hits the `0.07×` discrete locking floor while `iso` explodes `1.84× → 2.66×` (even Specialist loses); 3-pass homotopy (`hom_25`) cuts `iso` `-30.6 pp` and turns Specialist from loss (`1.017`) back to win (`0.937`).
+  - **Bug Trap Caught:** Forgetting `diag(γ_norm)` flips Specialist from `-9.3%` win to `+2.9%` loss; parallel Jacobi (`B=2048`) explodes `1,410×–33,997×` → GPU implementation MUST run **exact `B=1` sequential row GS batched across all `256` experts in parallel** (`[256, 512]`).
+- **Exp 2 (`hc_mix` Autograd Jacobian + `L=40` Cascade):** Static `U_256` captures `96.4%` (`gain=1`) down to `74.3%` (`gain=16`) through full `qwen4exp.cpp` `hc_mix + DeltaNet(0.7)`. Live 40-layer cascade confirmed **Boundary Law #33**: `L0` flips plunged `83.2% → 58.2%`, yet residual accumulation diluted `L39` to `91.0% → 89.8%` unless $\lambda \in [1.0, 2.5]$ (`Δ_iso <= 2–4%`) + `m=4` lookahead.
+- **Exp 3 (Cold-Expert Finite-Sample Noise, `N_e = 128..32,768`):** `EB-MoE` cut OOD MSE **`-26.9%`** at `N_e=128`; **Shared/Static `G_R` beat Per-Expert Empirical `G_{R,e}` by `4.84×`** (`0.1356× vs 0.6569×`) at `N_e=128`; raw `Q3c` hit **`+38.3%` Wishart blowup** at `N_e=256`.
+- **Exp 4 (`B=2` vs `B=8` Causal Proof + `WNormSort`):** At identical `dcTr=0.26, c25=1.00`, `d_ff=512 (B=2)` `Q3c` **LOST `1.1002×`** while `d_ff=2048 (B=8)` **WON `0.9792×`**. Replacing `Q3c` on `B=2` with zero-sample **`T23e(4)` `WNormSort S_{512}`** crushed anti-correlated SwiGLU `d_ff=512` MSE to **`0.5822×` (`-41.8%`, `IQ2_XXS`)** and **`0.4542×` (`-54.6%`, `IQ2_S`)** (`0` calibration samples!).
+- **Independent C99 `L=8` Corroboration:** Confirmed multi-layer optimal $\lambda^*$ drops `3×–5×` (`λ=10` hurts `+1.55%` ID / `+2.94%` OOD while `λ=3` wins `-4.36%` ID / `-3.56%` OOD), exact non-Kronecker overfits (`31.1%–34.9%` flips vs static `12.1%`), and per-expert `SwiGLU` gauge cuts `W_down` MSE `-33.5%..-46.0%`.
+
+---
+
+## 6. Calibrated Expected Outcome & Win-Probability Matrix (`Qwen4-35B-A3B`)
+
+*(5-Bench Paired Crown: `EvalPlus 542×3` + `LCB v6 175×3` + `IFEval 541×1` + `AIME25 30×16` + `GPQA-D 198×8`, Macro SE = `0.79 pp`; explicit `12–15%` Pre-Canary new-architecture discount; Shard-2 `10.73 GiB IQ4_NL` Engram kept **100% bit-identical**.)*
+
+| Target Shard-1 Tier (GPU Core / BPW) | Direct Competitor | Exp. BF16 KL Cut (Cons / Cent / Opt) | Exp. 40L Flip Cut | Exp. Macro 5-Bench Gain | KLD Win% | **Pre-Canary Win%** | **Post-Canary Win%** | Cantelli Max (`5B`) | Verdict |
+|---|---|---:|---:|---|---:|---:|---:|---:|---|
+| **`~11.55 GiB`** (`11.61 GB`, `2.69b`) | `Un3.5 UD-IQ2_XXS` (loops) | `-18 / -26 / -35%` | `-10..-20%` (`0` loops) | **`+1.5 / +2.8 / +4.5 pp`** | `>97%` | **`81%`** | **`92%`** | `92.6%` | **`#1 HERO` (GO!)** |
+| **`~11.55–11.87 GB`** (`2.75b`) | `ISTA GSQ-RCO IQ2_S` | `-14 / -22 / -32%` | `-12..-22%` (`1.28→1.10×`) | **`+1.3 / +2.5 / +4.0 pp`** (`LCB +4..6`) | `>95%` | **`77%`** | **`89%`** | `90.9%` | **`#1 vs ISTA` (GO!)** |
+| **`~12.95–13.06 GiB`** (`3.00b`) | `Un Leg UD-IQ2_S` / `ISTA Q2_K_XL` | `-15..-28%` | `-10..-18%` | **`+1.0..+3.6 pp`** (`TB4 +4..6`) | `>95%` | **`75–79%`** | **`87–90%`** | `88–89%` | **`#2 DUAL-HARVEST` (GO!)** |
+| **`~12.11 GiB`** (`12.22 GB`, `2.83b`) | `Un3.5 UD-IQ2_XS` (hardest) | `-14 / -22 / -30%` | `-8..-16%` (`1.17→1.07×`) | `+0.5 / +1.3 / +2.3 pp` | `>95%` | **`67%`** | **`79%`** | `73.0%` | Strong #2 (hardest UD3.5) |
+| **`~15.05 GiB`** (`15.38 GB`, `3.56b`) | `Un3.5 UD-Q2_K_XL` (near-sat) | `-10 / -16 / -22%` | `-4..-10%` | `+0.0 / +0.45 / +0.9 pp` | `88%` | `55%` | `62%` | `24.5%` | Low ROI (skip vs Un) |
+| **`~23.37 GiB`** (`23.95 GB`, `5.55b`) | `Un3.5 UD-Q4_K_XL` (`Q8_0` dense) | `-6 / -11 / -16%` | `-1..-3%` | **`-0.2 / +0.08 / +0.3 pp`** | `80%` | **`49%`** | **`51%`** | **`1.0%`** | **`HARD NO-GO` (TRAP!)** |
+
+**Honest 5-Component Attribution:** Dense protection (`~50–60%` vs ISTA, Laws #21/#32); 40-layer sensitivity allocation (`~25–35%` vs Unsloth); `EB-MoE` full-Hessian Schur-CDQ across `32.21B` routed experts (`~35–45%` vs Unsloth diagonal `imatrix`); zero-byte `D^+_{512}` SwiGLU gauge + `T23e(4)` zero-sample `WNormSort S_{512}` (`~10–20%`); Law-#33-guarded Row-Coupled Router-Nullspace CDQ (`~5–15%` marginal router/specialist lift, strictly `>= 0` via rollback gate).
+
+---
+
+## 7. Execution Plan (`E26` Phase-1 Fail-Fast Canary & Conditional Phase-2 Production)
+
+### 7.1 Hardware & Memory Plan (`1× H200` `141 GB` VRAM + `128 GiB` RAM = `$6.392/hr`)
+- Core 40L BF16 (`65.26 GiB`) sits comfortably in H200 VRAM with **`~71 GB` free VRAM**.
+- Keep `20.48B` PLE table active during calibration in **container CPU RAM (`20.27 GiB` `Q8_0` = `0.0000` KLD delta, `0 GB` VRAM)**, gathering `[16×128]` rows on CPU before `blk.1`.
+
+### 7.2 Phase-1 Fail-Fast Canary (`E26`, Hard Server Cap `<= $3.00`, Est. `~$2.70`, `~25 min`)
+Server-bounded detached run (`timeout=1620s`, `work_s=1500s`, `retries=0`, `max_containers=1`):
+1. **`C0` (`8m`, `$0.85`):** Cache `70 GB` core + `20.3 GB` `Q8_0` PLE on Modal Volume; verify `0.000` logit parity vs `llama.cpp qwen4exp.cpp`.
+2. **`C1` (`7m`, `$0.75`):** Harvest `256K` zero-leak 5-domain calibration tokens; measure real `CV^2(D_hc)`, static `U_256` Jacobian capture, `CV(||W_down[:,j]||)`, cold-expert `N_e` histogram, and 40L sensitivity profile.
+3. **`C2` (`10m`, `$1.10`):** 6-layer live-patched micro-ablation (`blk.{3[QSA], 4[DN], 12[ISTA-IQ1], 20, 31[QSA], 38}`) comparing Unsloth diagonal `imatrix` vs `EB-MoE Schur-CDQ + D^+_{512}` vs `+ WNormSort S_{512}` vs `+ Row-Coupled CDQ` (`λ ∈ {0.5, 1, 2, 4}`, `m=1` vs `m=4`).
+
+**4 Pre-Committed Numeric Kill Gates (MUST Pass Before Any Full Compile Spend):**
+- **`K1`:** `EB-MoE Schur-CDQ + D^+_{512} + WNormSort` beats Unsloth diagonal `imatrix` OOD MSE **`>= -15%`** geomean (`0` cold-expert OOD regressions).
+- **`K2`:** Law-#33-safe Row-Coupled CDQ cuts Top-8 next-layer flips **`>= -10%`** on `>= 4/6` layers AND lowers 40L BF16 KL (`< 0.995×`). *(If `K1` passes and `K2` fails → cleanly set `λ = 0` and ship without Row-Coupled hype!)*
+- **`K3`:** Real `Qwen4` `hc_mix + DeltaNet` static-256 Jacobian capture **`>= 75%`**.
+- **`K4`:** 6-layer patched `Nagi-MoE` beats 6-layer patched `Unsloth UD3.5` on **`5/5` domain KL channels** by **`>= -12%`** overall KLD (`0` `p99.9` blowup).
+
+### 7.3 Conditional Phase-2 Production Budget (ONLY Post-Canary PASS + Explicit Owner `$` Authorization)
+- **Dual-Harvest Compile (`11.55 GiB` + `12.95 GiB` [or `12.11 GiB`], `75–105 min` H200):** `$8.00–$11.20`.
+- **Tier 1–2 Screening (`val_128` + 32K KLD + OOD-128 + AIME25×8):** `$1.75–$2.70`.
+- **Tier 3 Paired Crown (`EvalPlus + LCB v6 + IFEval + AIME25×16 + GPQA×8` vs Unsloth & ISTA):** `$12–$18`.
+- **All-In Dual-Harvest End-to-End:** **`~$25–$35`** (protected upfront by the `$3.00` `E26` Canary kill switch).

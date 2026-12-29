@@ -1,0 +1,39 @@
+{
+  "D_hc_cv_sq": 0.00557,
+  "e_diag_in_static256": 0.99875,
+  "e_full_hc_in_static256": 0.9976,
+  "e_with_dn_in_static256": 0.99033,
+  "e_full_hc_in_512": 0.99876,
+  "e_with_dn_in_512": 0.99253,
+  "k_eff": 7.774,
+  "cascade_40L": {
+    "baseline_iso": {
+      "mean_layer_flip": 0.8843,
+      "L0_flip": 0.832,
+      "L39_flip": 0.9102,
+      "40L_survival": 0.0,
+      "final_rel_mse": 0.0378
+    },
+    "rc_ideal_100pct_capture": {
+      "mean_layer_flip": 0.8769,
+      "L0_flip": 0.582,
+      "L39_flip": 0.8984,
+      "40L_survival": 0.0,
+      "final_rel_mse": 0.0369
+    },
+    "rc_exact_qwen4_hc_only": {
+      "mean_layer_flip": 0.8771,
+      "L0_flip": 0.5859,
+      "L39_flip": 0.8984,
+      "40L_survival": 0.0,
+      "final_rel_mse": 0.0369
+    },
+    "rc_exact_qwen4_hc_plus_DeltaNet": {
+      "mean_layer_flip": 0.8771,
+      "L0_flip": 0.5898,
+      "L39_flip": 0.8984,
+      "40L_survival": 0.0,
+      "final_rel_mse": 0.0369
+    }
+  }
+}

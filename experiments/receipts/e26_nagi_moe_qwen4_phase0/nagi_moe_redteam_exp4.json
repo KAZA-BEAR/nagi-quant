@@ -1,0 +1,74 @@
+{
+  "vcq_d512_stress": [
+    {
+      "config": "d512_lowDC_IQ2XXS",
+      "d_ff": 512,
+      "dc_trace_frac": 0.033,
+      "corr_gt_0p25_frac": 0.0,
+      "law30_triggered": false,
+      "q3c_mse_ratio": 1.00342,
+      "q3c_p999_ratio": 1.01023,
+      "q3c_lmax_ratio": 1.01897,
+      "sb32_mse_ratio": 1.00206,
+      "sb32_p999_ratio": 1.02427,
+      "sb32_lmax_ratio": 1.01341,
+      "anti_permpack_mse_ratio": 0.8788
+    },
+    {
+      "config": "d512_midDC_IQ2XXS",
+      "d_ff": 512,
+      "dc_trace_frac": 0.1057,
+      "corr_gt_0p25_frac": 0.9766,
+      "law30_triggered": true,
+      "q3c_mse_ratio": 1.04816,
+      "q3c_p999_ratio": 1.07476,
+      "q3c_lmax_ratio": 1.06789,
+      "sb32_mse_ratio": 1.01629,
+      "sb32_p999_ratio": 1.05998,
+      "sb32_lmax_ratio": 1.08216,
+      "anti_permpack_mse_ratio": 0.91444
+    },
+    {
+      "config": "d512_hiDC_IQ2XXS",
+      "d_ff": 512,
+      "dc_trace_frac": 0.262,
+      "corr_gt_0p25_frac": 1.0,
+      "law30_triggered": true,
+      "q3c_mse_ratio": 1.1002,
+      "q3c_p999_ratio": 1.17568,
+      "q3c_lmax_ratio": 1.18599,
+      "sb32_mse_ratio": 1.03899,
+      "sb32_p999_ratio": 1.20266,
+      "sb32_lmax_ratio": 1.2294,
+      "anti_permpack_mse_ratio": 0.92725
+    },
+    {
+      "config": "d512_hiDC_IQ2S",
+      "d_ff": 512,
+      "dc_trace_frac": 0.2601,
+      "corr_gt_0p25_frac": 1.0,
+      "law30_triggered": true,
+      "q3c_mse_ratio": 1.05962,
+      "q3c_p999_ratio": 1.0773,
+      "q3c_lmax_ratio": 1.17501,
+      "sb32_mse_ratio": 0.99502,
+      "sb32_p999_ratio": 1.0657,
+      "sb32_lmax_ratio": 1.08263,
+      "anti_permpack_mse_ratio": 0.82847
+    },
+    {
+      "config": "d2048_hiDC_IQ2XXS",
+      "d_ff": 2048,
+      "dc_trace_frac": 0.2626,
+      "corr_gt_0p25_frac": 1.0,
+      "law30_triggered": true,
+      "q3c_mse_ratio": 0.97919,
+      "q3c_p999_ratio": 0.97971,
+      "q3c_lmax_ratio": 0.952,
+      "sb32_mse_ratio": 0.98404,
+      "sb32_p999_ratio": 0.96947,
+      "sb32_lmax_ratio": 0.94952,
+      "anti_permpack_mse_ratio": 0.86655
+    }
+  ]
+}
