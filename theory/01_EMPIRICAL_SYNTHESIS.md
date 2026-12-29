@@ -1,4 +1,4 @@
-# Complete Empirical Synthesis — Wins, Negative Results & 31 Boundary Laws (`1.5B → 30B`, `E01–E24`)
+# Complete Empirical Synthesis — Wins, Negative Results & 32 Boundary Laws (`1.5B → 30B`, `E01–E25`)
 
 All measurements below come from verified, contamination-audited benchmarks and exact byte-for-byte size verification on unmodified stock `llama-server`. Raw JSON receipts are archived in [`experiments/receipts/`](../experiments/receipts/) and the companion `nagi-quant-lab/receipts/` archive.
 
@@ -128,6 +128,33 @@ Evaluated across `32` targeted stress generations (`he_145 × 12`, `he_39 × 12`
 | **COMBINED `Gold n=5` 3-Bench Macro `avg@5` (`4,520` gens)** | `95.35%` (`95.3501%`) | **`95.42%` (`95.4187%`)** | **`+0.07 pp` (NEW SOTA!)** |
 | **COMBINED `Gold n=5` Completion Tokens / 3-Ch Loops** | `1,774,294` / `1/4,520` (`0.022%`) | **`1,751,911` (`-1.26%`)** / `4/4,520` (`0.088%`) | **`-22,383` fewer tok** |
 
+### 1.7 `E23 Nagi-v3-Omega` (`4.492 bpw` Near-Lossless SOTA + `3.095 bpw` Ablation — Proving Laws #25–#26)
+
+> **Receipts:** [`experiments/receipts/omega_v3/`](../experiments/receipts/omega_v3/) · Full Forensics: [`theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md`](06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md).
+
+- **`Nagi-v3-Omega 4.492 bpw` (`14.5655 GiB`, `-44.52 MiB` smaller than uniform-`Q4_K` `Unsloth UD-Q4_K_XL` `14.6090 GiB`):** Reinvesting `127` mid/late FFN `Q4_K → IQ4_XS` bytes into `104 Q8_0` K/V + `21 Q6_K` + `9 Q5_K` + `G_stock^eco` gauges + 6-cluster Softcap-Fisher Schur-CDQ (`0` OPKL) delivered **WT2 PPL `6.7686`** (`+0.89%` over BF16 `6.7090`, **`3.18×` closer** than Unsloth `6.8984`), **`2.76×–5.67×` lower BF16 KL** (`WT2 -63.7%`, `C4 -67.4%`, `val_128 -70.7%`, **`Harmony Math -82.4%`**), a **`3/3` external paired Crown sweep** (**LiveCodeBench `88.56% vs 84.08%` [`+4.48 pp`, Hard `+11.11 pp`]**, **IFEval `91.47% vs 90.72%` [`+0.74 pp`]**, **EvalPlus `avg@3 84.47% vs 84.10%` [`+0.37 pp`]**), OOD AIME/Olympiad `46/64 vs 45/64`, and **`0 vs 3` loops** across `2,635` generations (**Law #25**).
+- **`3.095 bpw` Ablation (Withheld, Law #26):** Applying Softcap-Fisher at `10.0346 GiB` set a 2-bit WT2 PPL record (`7.1359`) and IFEval (`91.48%`) but triggered `domain_0` (FineWeb) guard rejections across all `6/6` early attention layers (`L0..L5`), raised prose KLD (`+8.8%`), and dropped EvalPlus (`83.61%`) and LiveCodeBench (`-3.10 pp`). `E22-S2` stays the 2-bit `10 GiB` flagship.
+
+### 1.8 `E25 Nagi-VCQ` Sub-8 GiB Pure 2-Bit Flagship (`7.7195 GiB` / `2.3806 bpw` vs. `AtomicChat 7.40 GiB` vs. `Unsloth 10.00 GiB` vs. `Stock IQ2_XXS` — Proving Law #32)
+
+> **Reconciled Spend & Receipts:** Compile `52.4 min` H200 (`$5.3985`); full `E25` 4-way evaluation + HF upload = `$13.6048` (`$10.3202` VCQ + `$3.2846` AtomicChat); entire `E24 + E25` VCQ arc = **`$15.9097` reconciled** across 8 closed ledgers (`0` open holds). Raw JSON receipts: [`experiments/receipts/e25_nagi_vcq_2p38/`](../experiments/receipts/e25_nagi_vcq_2p38/) · Standalone 12-page paper: [`paper/vcq_virtual_constant_paper.pdf`](../paper/vcq_virtual_constant_paper.pdf).
+
+- **In-Loop Marginal VCQ Layer Wins (`417/417` matrices, `296` pure 2-bit + `117` `Q4_K/Q8_0` + `4` `IQ3_*`, `0` OPKL, `0.0%` silent fallback):**
+  - Within-head 32-col sink isolation `(S_{128})^H ∈ G_stock^eco` on `attn_output`: **`44/52` (`84.6%`)** MSE wins (`gm = 0.9840`), **`35/52`** tail-guard accepted (`gm = 0.9812`, best **`L03` NoPE `-6.44%`**; `9` MSE winners blocked by `7` `l_max` + `2` `p999` guards).
+  - Law-#30-gated `Q3c` Block-Schur on `ffn_down`: `23` triggered, **`13/23` (`56.5%`)** MSE wins (`gm = 0.9845`), **`8/23`** accepted (`gm = 0.9836`, best accepted `L06 -5.09%`, best raw `L04 -7.47%`; all `5` remaining MSE winners blocked solely by `p999_regress`).
+- **Complete 4-Way & Paired 3-Way Scorecard (`Stock 7.41` vs `AtomicChat 7.4039` vs `Nagi-VCQ 7.7195` vs `Unsloth 10.0029 GiB`):**
+
+| Benchmark / Fidelity Axis (`Stock llama.cpp`) | `Stock IQ2_XXS` (`7.41 GiB`) | `AtomicChat GSQ-RCO` (`7.4039 GiB`) | **`NAGI-VCQ` (`7.7195 GiB`, Ours)** | `Unsloth UD-IQ2_XXS` (`10.0029 GiB` ref) | Verdict (`NAGI-VCQ` vs `AtomicChat`) |
+|---|---:|---:|---:|---:|---|
+| **WT2 PPL ↓** (`BF16 = 6.7090`) | `9.9122` | `8.9842` | **`8.5054`** | `7.1692` | **`-0.4788` (`-21.0%` ΔBF16)** |
+| **WT2 / C4 KLD (`64c`) ↓** | `0.4530 / 0.4590` | `0.3543 / 0.3883` | **`0.3188 / 0.3190`** | `0.0930 / 0.0964` | **`-10.0% / -17.8%`** *(WT2 max `9.93 vs 8.55`)* |
+| **`val_128` Overall / Math / Code / Sci-Chat ↓** | `0.625 / 0.627 / 0.729 / 0.744` | `0.338 / 0.338 / 0.432 / 0.479` | **`0.214 / 0.176 / 0.229 / 0.237`** | `0.079 / 0.082 / 0.112 / 0.117` | **`1.57× / 1.92× / 1.89× / 2.02×` lower** |
+| **`val_long_2048` Overall / Math (`max`) / Code ↓** | `0.733 / 0.652 / 0.693` | `0.406 / 0.337 (21.22) / 0.342` | **`0.295 / 0.212 (11.38) / 0.253`** | `0.098 / 0.070 / 0.099` | **`1.37× / 1.58× (-46.4% max) / 1.35×` lower** |
+| **Official `HumanEval+ pass@3` (`163` paired) ↑** | — | `92.64%` (`151/163`) | **`96.93%` (`158/163`, `#1` of 3!)** | `94.48%` (`154/163`, `5–1`) | **`+4.29 pp` (`7–0`, `p_McN = 0.0156`!)** |
+| **Official `EvalPlus Overall+ pass@3` ↑** | — | `87.13%` (`404`p) | **`88.37%` (`404`p) / `87.50%` (`488`p, `#1` of 3!)** | `87.09%` (`488`p) | **`+1.24 pp` (`+257` more gens in `951s`)** |
+| **Official `EvalPlus Overall+ avg@3` ↑** | — | `83.58%` (`404`p) | **`83.70%` (`404`p)** / `83.13%` (`488`p) | `84.49%` (`488`p, `p=0.171` tie) | **`+0.12 pp`** (`0` loops both) |
+| **Official Google `IFEval` Strict Prompt ↑** | — | `90.35%` (`487`p; `48` errs) | **`89.32%` (`487`p; `18` errs)** | `91.19%` (`522`p, `p=0.099` tie) | Tied (`p=0.588`), **`2.67×` fewer errs** (`523 vs 493 / 541`) |
+
 ---
 
 ## 2. Historical Cross-Scale & Legacy Greedy (`temp = 0.0`) Leaderboards (`1.5B → 30B`)
@@ -184,9 +211,9 @@ Fitting downstream 3-bench greedy accuracy against out-of-distribution `FineWeb`
 | `Nemotron-Cascade-3-30B-A3B` (128-exp MoE) | Naive `50/50` `imatrix` | `FineWeb` → Naive `50/50` | `-0.95 pp` Avg, JSON `100% → 90%` | **Law #2:** `97%` silent `IQ4_NL` fallback + `368×` expert starvation |
 | `Qwen3-30B-A3B-Instruct-2507` (128-exp MoE) | `EB-MoE` true `IQ3_XXS` | Diverse Base → `EB-MoE` shrinkage | `44.60% → 44.00%` (tie), **`100%` JSON** | `EB-MoE` completely cures starvation; local `imatrix` hits MoE router ceiling |
 
-### D. Cross-Architecture `E24` `Nagi-SBDWR` Campaign (`6` Architectures, `1,905,664` FFN Neurons + `428,032` `attn_out` Channels = `2.33M` Audited)
+### D. Cross-Architecture `E24` `Nagi-VCQ` (formerly `Nagi-SBDWR`) Campaign (`6` Architectures, `1,905,664` FFN Neurons + `428,032` `attn_out` Channels = `2.33M` Audited)
 
-> **Reconciled Spend & Receipts:** `$1.986` reconciled + `$0.31` pending reconcile at `15:05+07` · Master Synthesis: [`experiments/receipts/sbdwr_e24/master_synthesis.json`](../experiments/receipts/sbdwr_e24/master_synthesis.json) · `Muse-Glimmer-1.5-30B` Forensics: [`runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json`](../runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json) · Full Report: [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md).
+> **Reconciled Spend & Receipts:** **`$2.3050` reconciled** across `ledger_sbdwr_e24.json` + `ledger_sbdwr_e24_b.json` (`0` open holds) · Master Synthesis: [`experiments/receipts/sbdwr_e24/master_synthesis.json`](../experiments/receipts/sbdwr_e24/master_synthesis.json) · `Muse-Glimmer-1.5-30B` Forensics: [`runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json`](../runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json) · Full Report: [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md).
 
 | Campaign Axis (`E24` Pooled Paired Tests) | Comparison (`n` Layers) | Wins (`< 1.0`) | Geomean Ratio (`Δ%`) | Best / Worst (`95% CI`) | Paired $t$ | Scientific Verdict |
 |---|---|---:|---:|---:|---:|---|
@@ -202,7 +229,7 @@ Fitting downstream 3-bench greedy accuracy against out-of-distribution `FineWeb`
 
 ---
 
-## 3. Thirty-One Verified Empirical Boundary Laws (`#1–#31`, Never Repeat!)
+## 3. Thirty-Two Verified Empirical Boundary Laws (`#1–#32`, Never Repeat!)
 
 Every failed or constrained branch was isolated to its exact mathematical mechanism and machine-checked in Lean 4:
 
@@ -236,4 +263,5 @@ Every failed or constrained branch was isolated to its exact mathematical mechan
 28. **Naive Median Strictly Loses (`Pillar XXI :: T21c`, `E24`):** Folding pruned channels to their median instead of their mean lost **`0/18` (`0.0%`)** layers across all 6 architectures vs `FLAP-ExactBias` (`+1.14%` geomean MSE, up to `+8.01%`, `CI95 [1.0034, 1.0194]`, `t = -2.806`), empirically confirming `T21c` at single-layer level before even accounting for $O(L^2 \delta^2)$ multi-layer residual compounding.
 29. **Anti-PermPack Superblock Range Blowup (`Pillar XXII :: T22d`, `E24`):** Reordering `ffn_down` columns by activation-weighted importance $\sigma_j \|W_{:,j}\|$ (`Q4_PermPack`) lost **`0/18` (`0.0%`)** on `IQ2_XXS` (**`+15.46%` worse geomean MSE**, up to `+70.78%` on `Qwen3-1.7B L27`, `CI95 [1.0830, 1.2309]`, `t = -4.402`) and **`4/18` (`22.2%`)** on `IQ4_XS` (`+6.12%` worse, `t = -3.149`), because importance sorting deterministically pairs large-$|w|$ low-$\sigma$ weights with small-$|w|$ high-$\sigma$ weights inside the same GGML superblock, inflating the shared step scale `max |w|` across high-variance channels (`T22d`).
 30. **DC/Corr Activation Gate for Stock Requant `Q3c` (`Pillar XXII :: T22c`, `E24`):** Stock re-quantized Block-Schur `Q3c` strictly beats baseline `Q1_H` iff body centering + Schur reduction exceeds discrete sink re-quantization overhead ($\delta_{S,\mathrm{req}} < G_{\mathrm{center+schur}}$). It wins **`16/18` (`-14.35%` geomean, up to `-61.2%` on `OPT L00`, `t = +2.958`)** on 2-bit `IQ2_XXS attn_out` and `-9.9%` on `Glimmer-30B L00 ffn_down`, yet reverses on low-DC mid layers (`dcTr ~ 3%`) and 4-bit `IQ4_XS` where $E_{\mathrm{body}}$ is already small — mandating monotone per-layer gating (`Q3c` vs `Q1_H`). Moreover, `Q3d` (`4/14`, `+2.62%`) and `Q3e` (`4/10`, `+0.04%`) prove that `Q3c`'s gain comes specifically from **evicting scattered sink channels out of body superblocks**.
-31. **Heavy-Tail Saturation Law for Fixed `m4/m2` $\beta$ (`E24`):** Because `14.7%–72.1%` of real LLM FFN neurons exhibit excess kurtosis $\kappa > 100$ (`40.4%` in `Muse-Glimmer-1.5-30B`, `49.8%` in `Qwen3-1.7B`, `72.1%` in `OPT-1.3B`), adding a fixed additive penalty $\beta \cdot (m_4/m_2)$ ($\beta = 0.05$) saturates the pruning ranking across mid/late layers (`+5.0%..+22.4%` overall MSE on Glimmer `L12–L39`, `2.17×` on `Qwen3 L27`, `2.08×` on `OPT L00`, even while cutting Glimmer worst-domain MSE `4/4` to `0.469×`). Decoupling the two mechanisms into **`SBDWR-Core`** (pure variance score + sink-protect + Sherman–Morrison ZeroSink + Top-4 Sparse Schur: **`9/10` vs FLAP-ExactBias**, **`10/10` vs Wanda**) plus a targeted extreme-specialist threshold guard avoids bulk saturation. Full forensics in [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md).
+31. **Heavy-Tail Saturation Law for Fixed `m4/m2` $\beta$ (`E24`):** Because `14.7%–72.1%` of real LLM FFN neurons exhibit excess kurtosis $\kappa > 100$ (`40.4%` in `Muse-Glimmer-1.5-30B`, `49.8%` in `Qwen3-1.7B`, `72.1%` in `OPT-1.3B`), adding a fixed additive penalty $\beta \cdot (m_4/m_2)$ ($\beta = 0.05$) saturates the pruning ranking across mid/late layers (`+5.0%..+22.4%` overall MSE on Glimmer `L12–L39`, `2.17×` on `Qwen3 L27`, `2.08×` on `OPT L00`, even while cutting Glimmer worst-domain MSE `4/4` to `0.469×`). Decoupling the two mechanisms into **`VCQ-Core`** (pure variance score + sink-protect + Sherman–Morrison ZeroSink + Top-4 Sparse Schur: **`9/10` vs FLAP-ExactBias**, **`10/10` vs Wanda**) plus a targeted extreme-specialist threshold guard avoids bulk saturation. Full forensics in [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md).
+32. **Sub-8 GiB Pure 2-Bit Routing-vs-Body Asymmetry (`E25`, `Nagi-VCQ 7.72 GiB` vs. `AtomicChat 7.40 GiB`):** Below `8 GiB` on a 30B hybrid SWA+NoPE model, saving the final `323 MiB` (`+4.3%` file size) by crushing `output.weight` to `IQ2_XXS`, `token_embd` to `Q2_K`, and all `52/52` `attn_q` (including `13/13` Global NoPE) to `IQ2_XXS/XS` causes `1.89×–2.02×` worse Harmony Math/Code/Sci KL (`β_top10 = 0.810–0.912`), `2.67×` higher instruction-following error rate (`48 vs 18 / 541`), `+21.1%` longer rambling EvalPlus completions (`314 vs 259 tok/gen`), and `-4.29 pp` `HumanEval+ pass@3` loss (`7–0`, `p = 0.0156`). Conversely, protecting `104/104` K/V + `13/13` NoPE `attn_q` + `output.weight`/`token_embd` while deploying `Nagi-VCQ` (`(S_{128})^H` within-head sink isolation + Law-#30-gated `ffn_down Q3c`) + Schur-CDQ across all `296` pure 2-bit body matrices closes `48%–67%` of the Harmony KL gap to `10.00 GiB` Unsloth using only `12.1%` of the `2.60 GiB` byte delta.
