@@ -413,6 +413,89 @@ try:
         image=spin_image,
         gpu="H200",
         cpu=4.0,
+        memory=49152,
+        volumes={"/results": vol},
+        timeout=2880,
+        startup_timeout=180,
+        retries=0,
+        max_containers=1,
+        min_containers=0,
+        buffer_containers=0,
+        scaledown_window=2,
+        single_use_containers=True,
+    )
+    def omega_compile_ctrl2p38_h200(
+        job: str,
+        bundle_b64: str,
+        bf16_gguf: str,
+        base_gguf: str,
+        prep_v4_pt: str,
+        cdq_passes: int = 1,
+        lmhead_row_chunk: int = 202_048,
+        uniform_token_weights: bool = True,
+    ) -> Dict[str, Any]:
+        """Lean H200 (4c-48G, timeout=2880s, work_s=2640s) exact byte-matched Control-2.38 compiler (sbdwr_q2=False)."""
+        _validate_omega_flags_inline(
+            cdq_passes=cdq_passes,
+            lmhead_row_chunk=lmhead_row_chunk,
+            enable_p_res=False,
+            ack_breaks_mmproj_dflash=False,
+            target_tier="2p38",
+            dual_harvest=False,
+        )
+        flags = [
+            f"--bf16-gguf {bf16_gguf!r}",
+            f"--base-gguf {base_gguf!r}",
+            f"--prep-v4-pt {prep_v4_pt!r}",
+            "--out $OUT",
+            f"--cdq-passes {int(cdq_passes)}",
+            f"--lmhead-row-chunk {int(lmhead_row_chunk)}",
+            "--target-tier '2p38'",
+            "--no-dual-harvest",
+        ]
+        if uniform_token_weights:
+            flags.append("--uniform-token-weights")
+        cmd = "python3 -m nagi_quant.nagi_v3_omega compile " + " ".join(flags)
+        return _exec_bounded(job, bundle_b64, cmd, work_s=2640, hw_label="H200-4c-48G-e25-ctrl-2p38")
+
+    @app.function(
+        image=spin_image,
+        gpu="H200",
+        cpu=2.0,
+        memory=24576,
+        volumes={"/results": vol},
+        timeout=900,
+        startup_timeout=180,
+        retries=0,
+        max_containers=1,
+        min_containers=0,
+        buffer_containers=0,
+        scaledown_window=2,
+        single_use_containers=True,
+    )
+    def omega_tier012_single_h200(
+        job: str,
+        bundle_b64: str,
+        bf16_gguf: str,
+        omega_3p095_gguf: str,
+        primary_tag: str = "ctrl_2p38",
+        kld_chunks: int = 64,
+    ) -> Dict[str, Any]:
+        """Lean single-model H200 (2c-24G, timeout=900s, work_s=720s) Tier-0/1/2 gate for B3 Control-2.38."""
+        flags = [
+            f"--bf16-gguf {bf16_gguf!r}",
+            f"--omega-3p095-gguf {omega_3p095_gguf!r}",
+            f"--primary-tag {primary_tag!r}",
+            "--out $OUT",
+            f"--kld-chunks {int(kld_chunks)}",
+        ]
+        cmd = "python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
+        return _exec_bounded(job, bundle_b64, cmd, work_s=720, hw_label="H200-2c-24G-tier012-single")
+
+    @app.function(
+        image=spin_image,
+        gpu="H200",
+        cpu=4.0,
         memory=65536,
         volumes={"/results": vol},
         timeout=1080,
@@ -619,8 +702,28 @@ try:
                 uniform_token_weights=eff_uniform,
                 target_tier=target_tier,
             )
+        elif mode == "compile-ctrl-2p38":
+            res = omega_compile_ctrl2p38_h200.remote(
+                job=job,
+                bundle_b64=b64,
+                bf16_gguf=bf16_gguf,
+                base_gguf=base_gguf,
+                prep_v4_pt=prep_v4_pt,
+                cdq_passes=cdq_passes,
+                lmhead_row_chunk=lmhead_row_chunk,
+                uniform_token_weights=(True if uniform_token_weights is None else bool(uniform_token_weights)),
+            )
+        elif mode == "tier012-single":
+            res = omega_tier012_single_h200.remote(
+                job=job,
+                bundle_b64=b64,
+                bf16_gguf=bf16_gguf,
+                omega_3p095_gguf=omega_3p095_gguf,
+                primary_tag=primary_tag,
+                kld_chunks=kld_chunks,
+            )
         else:
-            raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|compile-q2|tier012-gate)")
+            raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|compile-q2|compile-ctrl-2p38|tier012-gate|tier012-single)")
         print(json.dumps(res, indent=2), flush=True)
 
 except ImportError:

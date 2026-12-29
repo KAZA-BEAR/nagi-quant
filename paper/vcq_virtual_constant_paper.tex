@@ -24,11 +24,15 @@
 \setlist{nosep,leftmargin=1.35em}
 \captionsetup{font=footnotesize,labelfont=bf}
 \setlength{\columnsep}{0.24in}
-\renewcommand{\topfraction}{0.90}
-\renewcommand{\dbltopfraction}{0.90}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
 \renewcommand{\textfraction}{0.07}
 \renewcommand{\floatpagefraction}{0.75}
 \renewcommand{\dblfloatpagefraction}{0.75}
+\clubpenalty=3000
+\widowpenalty=3000
+\emergencystretch=1.2em
+\newcommand{\ggufname}{\texttt{Muse-Glimmer-1.5-\allowbreak 30B-\allowbreak Nagi-VCQ-\allowbreak 2p38bpw.gguf}}
 
 \definecolor{accent}{HTML}{1E40AF}
 \definecolor{deep}{HTML}{0B2545}
@@ -49,7 +53,7 @@
   linkcolor=accent,
   citecolor=accent,
   urlcolor=accent,
-  pdftitle={The Hidden Constant 1.000 Inside Bias-Free LLMs: Zero-Bias Multi-Sink Pruning, Sink-Isolated 2-Bit Quantization, and Machine-Checked Boundary Laws},
+  pdftitle={VCQ: The Hidden Constant 1.000 Inside Bias-Free LLMs -- Zero-Bias Multi-Sink Pruning, Sink-Isolated 2-Bit Quantization, and Machine-Checked Boundary Laws},
   pdfauthor={Duong Quan}
 }
 
@@ -74,16 +78,16 @@
 \newcommand{\Geco}{\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}}
 \newcommand{\QKK}{\mathrm{QK\_K}}
 
-\title{\vspace{-1.4em}\textbf{\Large The Hidden Constant \texttt{1.000} Inside Bias-Free LLMs:\\[2pt]
+\title{\vspace{-1.4em}\textbf{\Large \texttt{VCQ}: The Hidden Constant \texttt{1.000} Inside Bias-Free LLMs---\\[2pt]
 Zero-Bias Multi-Sink Pruning, Sink-Isolated 2-Bit Quantization,\\[2pt]
 and Machine-Checked Boundary Laws}}
 
 \author{\textbf{Duong Quan} (\texttt{nagisanzenin})\\
 {\small Independent Researcher}\\
-{\footnotesize \href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}} \;\;$\cdot$\;\; DOI: \href{https://doi.org/10.5281/zenodo.25680328}{\texttt{10.5281/zenodo.25680328}}}\\
+{\footnotesize \href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}} \;\;$\cdot$\;\; Companion DOI: \href{https://doi.org/10.5281/zenodo.25729028}{\texttt{10.5281/zenodo.25729028}}}\\
 {\footnotesize \href{https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}{\texttt{huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}}}}
 
-\date{\small December 29, 2026 \;\;$\cdot$\;\; Standalone Research Paper (\texttt{Nagi-SBDWR} / \texttt{E24} \& Lean~4 Pillars~XXI--XXII)}
+\date{\small December 29, 2026 \;\;$\cdot$\;\; Standalone Research Paper (\texttt{Nagi-VCQ} / \texttt{E24}--\texttt{E25} \& Lean~4 Pillars~XXI--XXII)}
 
 \begin{document}
 \maketitle
@@ -91,15 +95,16 @@ and Machine-Checked Boundary Laws}}
 \begin{abstract}
 Modern production Large Language Models (\texttt{Qwen3}, \texttt{OLMo-2}, \texttt{SmolLM2}, \texttt{Muse-Glimmer-1.5-30B}) are overwhelmingly \emph{bias-free} on linear down-projections and employ SwiGLU/SiLU activations inside strict block-quantized deployment formats such as stock \texttt{llama.cpp} GGUF (\texttt{QK\_K=256}). Standard post-training compression methods (\texttt{Wanda}, \texttt{SparseGPT}, \texttt{AWQ}, \texttt{llama-imatrix}) score channels using the uncentered second moment $H=\Sigma+\mu\mu^\top$, conflating static DC offsets with dynamic signal variance; meanwhile, bias-absorbing pruners (\texttt{FLAP}) inject explicit bias tensors rejected by stock bias-free GGUF loaders, and global orthogonal rotations (\texttt{SliceGPT}, \texttt{QuaRot}) break post-norm and multimodal adapter invariance.
 
-Auditing \textbf{2,333,696 channels} (\textbf{1,905,664} FFN neurons and \textbf{428,032} \texttt{attn\_out} channels across \textbf{168 layers} in \textbf{6 distinct architectures} spanning $1\text{B}\to 30\text{B}$, including a matched ReLU causal control \texttt{OPT-1.3B}), we uncover two structural laws and formalize their mechanics in \textbf{29 pure Lean~4.37.1 theorems} (Pillars~XXI--XXII, zero Mathlib, $0$~\texttt{sorry}, $0$ custom axioms, $0$ \texttt{Classical.choice}, explicit rational \texttt{QField} non-vacuity):
+We introduce \textbf{\texttt{Nagi-VCQ}} (\textbf{Virtual-Constant Quantization}), grounded in a 6-architecture, 168-layer audit of \textbf{2,333,696 channels} (\textbf{1,905,664} FFN neurons and \textbf{428,032} \texttt{attn\_out} channels spanning $1\text{B}\to 30\text{B}$, including matched ReLU control \texttt{OPT-1.3B}) and \textbf{29 pure Lean~4.37.1 theorems} (Pillars~XXI--XXII, zero Mathlib, $0$~\texttt{sorry}, $0$ custom axioms, $0$ \texttt{Classical.choice}, explicit rational \texttt{QField} non-vacuity):
 \textbf{(1)~SwiGLU Zero-Death Myth (Law~\#27):} Exactly \textbf{0.000\%} of $1.71\text{M}$ SwiGLU/SiLU neurons are solid-zero (or exact-zero on $>90\%$ of tokens), versus \textbf{6.09\%} solid-zero and \textbf{90.1\%} $>90\%$-zero in ReLU \texttt{OPT-1.3B} at identical $24\text{L}\times 8192$ geometry.
 \textbf{(2)~Universal Internal Virtual Constant \texttt{1.000}:} Every bias-free architecture harbors a low-variance linear functional $v_S(x)=c_S^\top x_S\approx 1.000$ across $256$ sink channels (\texttt{val\_mean}\,$=1.0002$ [$0.9942,1.0053$] across 5 held-out domains on 48L \texttt{Glimmer-30B}; held-out SNR $\alpha_{256}\in[21,12{,}871]$ across all 6 architectures).
-Exploiting this hidden constant with Sherman--Morrison MMSE shrinkage ($c_S^*=H_{SS}^{-1}\mu_S$) and Top-4 sparse Schur compensation (\texttt{SBDWR-Core}, $0$ bias tensors, $100\%$ stock \texttt{QK\_K=256}) matches non-stock \texttt{FLAP-ExactBias} at $0.9996\times$ via \texttt{ZeroSink} alone ($N{=}18$), beats \texttt{FLAP-ExactBias} on \textbf{9/10} pooled layers ($0.9696\times$, up to $-14.6\%$ on \texttt{Qwen2.5} and $11.1\times$ on \texttt{Glimmer} \texttt{L00}), sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, 95\% CI $[0.790,0.988]$, up to $-40.8\%$), and refutes naive median folding (\textbf{0/18}, $1.0114\times$, $t{=}-2.81$, Law~\#28).
-On real stock-GGML \texttt{IQ2\_XXS}/\texttt{IQ4\_XS} quantization, naively centering $H\to\Sigma$ explodes $1.636\times$ (\textbf{0/18}), continuous sink absorption wins \textbf{36/36} ($p<10^{-6}$), and stock re-quantized 256-sink-isolated Block-Schur (\texttt{Q3c}) wins \textbf{16/18} on \texttt{IQ2\_XXS} \texttt{attn\_out} ($0.8565\times = -14.35\%$, CI $[0.773,0.949]$, $t{=}+2.96$, $6/6$ architectures $<1.0$, up to $-61.2\%$ \texttt{OPT} and $-29.4\%$ \texttt{SmolLM2}), whereas activation-importance packing (\texttt{Q4\_PermPack}) loses \textbf{0/18} ($1.155\times$, $t{=}-4.40$, Law~\#29). Causal mechanism isolation (\texttt{Q3d} $1.026\times$, \texttt{Q3e} $1.000\times$) proves that \emph{cross-head sink eviction} drives the 2-bit gain, motivating ecosystem-safe \textbf{Within-Head 32-Col Sub-Block Sink Isolation} under $(S_{128})^H\in\Geco$ ($-21.65\%$ MSE in synthetic real-codec \texttt{IQ2\_XXS} verification).
+Exploiting this hidden constant with Sherman--Morrison MMSE shrinkage ($c_S^*=H_{SS}^{-1}\mu_S$) and Top-4 sparse Schur compensation (\texttt{VCQ-Core}, $0$ bias tensors, $100\%$ stock \texttt{QK\_K=256}) matches non-stock \texttt{FLAP-ExactBias} at $0.9996\times$ via \texttt{ZeroSink} alone ($N{=}18$), beats \texttt{FLAP-ExactBias} on \textbf{9/10} layers ($0.9696\times$, up to $-14.6\%$ on \texttt{Qwen2.5} and $11.1\times$ on \texttt{Glimmer} \texttt{L00}), sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, CI $[0.790,0.988]$, up to $-40.8\%$), and refutes naive median folding (\textbf{0/18}, $1.0114\times$, $t{=}-2.81$, Law~\#28).
+On real stock-GGML \texttt{IQ2\_XXS}/\texttt{IQ4\_XS} quantization (\texttt{E24}), naive centering explodes $1.636\times$ (\textbf{0/18}), continuous sink absorption wins \textbf{36/36} ($p<10^{-6}$), and stock 256-sink-isolated Block-Schur (\texttt{Q3c}) wins \textbf{16/18} on \texttt{IQ2\_XXS} \texttt{attn\_out} ($0.8565\times = -14.35\%$, $6/6$ architectures $<1.0$, up to $-61.2\%$), whereas activation-importance packing (\texttt{Q4\_PermPack}) loses \textbf{0/18} ($1.155\times$, Law~\#29). Causal ablations (\texttt{Q3d} $1.026\times$, \texttt{Q3e} $1.000\times$) isolate \emph{cross-head sink eviction}, unlocking ecosystem-safe \textbf{Within-Head 32-Col Sub-Block Sink Isolation} (\texttt{SNR-Subblock32}) under $(S_{128})^H\in\Geco$.
+\textbf{(3)~End-to-End 30B Stock-GGUF Validation (\texttt{E25}):} Compiling \ggufname{} (\textbf{7.7195\,GiB}, \textbf{2.3806\,bpw}, $731$ tensors, $0\%$ fallback, $P_{\mathrm{res}}=I$) confirms isolated in-pipeline paired VCQ gains across all 52 layers (\texttt{SNR-Subblock32}: \textbf{44/52} MSE wins, \textbf{35/52} accepted, geomean $0.9840$, best \texttt{L03} NoPE $0.9356$; \texttt{Q3c}: $13/23$ MSE wins, $8/23$ accepted, best \texttt{L04} $0.9253$). Under unmodified stock \texttt{llama.cpp}, the integrated $7.72$\,GiB \texttt{Nagi-VCQ} build cuts BF16 KL by \textbf{2.54$\times$--3.57$\times$} across all 5 \texttt{val\_128} domains (overall $0.2144$ vs.\ $0.6260$ [$2.92\times$], Harmony Math \textbf{3.57$\times$}, Code \textbf{3.41$\times$}, WT2 PPL $8.5054$ vs.\ $9.9122$, $3/3$ vs.\ $2/3$ live smoke) over $7.41$\,GiB \texttt{Stock IQ2\_XXS}, and in \textbf{2.28\,GiB less space} than $10.00$\,GiB \texttt{Unsloth UD-IQ2\_XXS} achieves \textbf{87.50\% vs.\ 87.09\%} official \texttt{EvalPlus+ pass@3} (\textbf{HumanEval+ 96.93\% vs.\ 94.48\%}, $+2.45$\,pp; \texttt{avg@3} $83.13\%$ vs.\ $84.43\%$, $p=0.198$; $0$ loops, $0$ leaks) and statistically tied \texttt{IFEval} ($88.89\%$ vs.\ $91.19\%$ strict, $p=0.099$; $92.94\%$ vs.\ $94.41\%$ inst, $p=0.100$).
 \end{abstract}
 
 \noindent\fcolorbox{accent}{boxbg}{\begin{minipage}{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}
-{\scriptsize\textbf{\color{accent}Scope \& Companion Positioning:} This paper is a self-contained study of activation DC/variance decomposition, bias-free virtual constants, structured pruning, and sink-isolated 2-bit quantization (\texttt{E24}, Lean~4 Pillars~XXI--XXII, Boundary Laws~\#27--\#31). It builds upon the ecosystem-safe symmetry group $\Geco$ of our companion stock-GGUF monograph~\cite{nagi_v3} without duplicating its 4-bit \texttt{Nagi-v3-Omega} compiler or Pillars~I--XX.}
+{\scriptsize\textbf{\color{accent}Scope \& Companion Positioning:} This paper is a self-contained study of activation DC/variance decomposition, bias-free virtual constants, structured pruning, sink-isolated 2-bit quantization, and end-to-end 30B deployment (\texttt{E24}--\texttt{E25}, Lean~4 Pillars~XXI--XXII, Boundary Laws~\#27--\#31). It builds upon the ecosystem-safe symmetry group $\Geco$ of our companion stock-GGUF monograph~\cite{nagi_v3} without duplicating its 4-bit \texttt{Nagi-v3-Omega} compiler or Pillars~I--XX.}
 \end{minipage}}\par\smallskip
 
 % ============================================================================
@@ -116,26 +121,27 @@ While prior structured pruning methods such as \texttt{FLAP}~\cite{an2024flap} a
   \item \textbf{Severe Heavy Tails vs.\ Dead ReLU Myths:} Many compression heuristics assume ReLU-like exact-zero activation sparsity. Yet modern SwiGLU/SiLU layers are non-zero almost everywhere while simultaneously hosting rare, ultra-high-kurtosis specialist neurons that single-corpus variance gates silently destroy.
 \end{enumerate}
 
-\paragraph{Discovery of the Hidden Constant \texttt{1.000}.}
-We resolve this tension by uncovering a striking geometric phenomenon shared across every audited bias-free LLM: inside both FFN and attention-output activations, a small subset $S$ of $256$ channels spans an \emph{internal virtual constant} $v_S(x) = c_S^\top x_S$ whose held-out expectation is $1.000$ across diverse text domains while its held-out variance shrinks to $1/\alpha_{256} \ll 1$ ($\alpha_{256}\in[21, 12{,}871]$). In effect, bias-free transformers synthesize their own internal constant wire inside the activation subspace. Any arbitrary bias vector $\Delta b \in \RR^{d_{\mathrm{out}}}$ can therefore be absorbed \emph{with zero extra bias tensors} via a rank-1 weight update $W_{:,S} \leftarrow W_{:,S} + \Delta b (c_S^*)^\top$, where Sherman--Morrison MMSE shrinkage $c_S^* = H_{SS}^{-1}\mu_S = \frac{\alpha_S}{1+\alpha_S} c_S^{\mathrm{unb}}$ unconditionally eliminates low-SNR variance blowup.
+\paragraph{Discovery of the Hidden Constant \texttt{1.000} and \texttt{Nagi-VCQ}.}
+We resolve this tension by introducing \textbf{\texttt{Nagi-VCQ}} (\textbf{Virtual-Constant Quantization})\footnote{For 100\% bit-for-bit verification against \texttt{formal/verify\_all.sh} and immutable receipt archives under \texttt{experiments/receipts/}, the underlying Lean~4 modules (\texttt{Pillar21\_SBDWR\_*}, \texttt{Pillar22\_SBDWR\_*}), compiler flags (\texttt{sbdwr\_q2}), and Python paths (\texttt{sbdwr\_*.py}) retain their original experimental identifier \texttt{SBDWR}.}, built upon a striking geometric phenomenon shared across every audited bias-free LLM: inside both FFN and attention-output activations, a small subset $S$ of $256$ channels spans an \emph{internal virtual constant} $v_S(x) = c_S^\top x_S$ whose held-out expectation is $1.000$ across diverse text domains while its held-out variance shrinks to $1/\alpha_{256} \ll 1$ ($\alpha_{256}\in[21, 12{,}871]$). In effect, bias-free transformers synthesize their own internal constant wire inside the activation subspace. Any arbitrary bias vector $\Delta b \in \RR^{d_{\mathrm{out}}}$ can therefore be absorbed \emph{with zero extra bias tensors} via a rank-1 weight update $W_{:,S} \leftarrow W_{:,S} + \Delta b (c_S^*)^\top$, where Sherman--Morrison MMSE shrinkage $c_S^* = H_{SS}^{-1}\mu_S = \frac{\alpha_S}{1+\alpha_S} c_S^{\mathrm{unb}}$ unconditionally eliminates low-SNR variance blowup.
 
 \paragraph{Contributions.}
-Following a closed-loop formal-empirical methodology, we deliver five standalone contributions:
+Following a closed-loop formal-empirical methodology, we deliver six standalone contributions:
 \begin{itemize}
   \item \textbf{Cross-Architecture Census \& Causal Control (\S\ref{sec:census}):} A 6-architecture, 168-layer, 2,333,696-channel audit (\texttt{E24}) proving the \emph{SwiGLU Zero-Death Myth} (Boundary Law~\#27: $0.000\%$ solid-zero across $1.71\text{M}$ SwiGLU neurons vs.\ $6.09\%$ solid-zero / $90.1\%$ $>90\%$-zero on ReLU \texttt{OPT-1.3B}) and quantifying the universal internal virtual constant \texttt{1.000}.
   \item \textbf{Machine-Checked Lean~4 Canon (\S\ref{sec:theory}):} Pillars~XXI and XXII comprising \textbf{29 axiom-audited public theorems} ($317$ declarations, $4{,}172$ LOC) in pure zero-dependency Lean~4.37.1 ($0$~\texttt{sorry}, $0$ custom axioms, $0$ \texttt{Classical.choice}, explicit \texttt{QField} non-vacuity) formalizing variance absorption, Sherman--Morrison multi-sink MMSE shrinkage, mean-vs-median horizon compounding, kurtosis spike-energy $m_4/m_2$, Block-Schur sink-last completion, and Boundary Laws~\#29--\#30.
-  \item \textbf{Zero-Bias \texttt{SBDWR-Core} Structured Pruning (\S\ref{sec:algorithms}, \S\ref{sec:results}):} Combining variance ranking, sink protection, Top-4 correlation-thresholded sparse Schur compensation, and Sherman--Morrison multi-sink absorption beats non-stock explicit-bias \texttt{FLAP} on \textbf{9/10} layers ($0.9696\times$, up to $-14.6\%$, plus $11.1\times$ on \texttt{Glimmer-30B} \texttt{L00}) and sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, up to $-40.8\%$) with \textbf{0 bias tensors}, while refuting median folding (\textbf{0/18}, Law~\#28) and diagnosing heavy-tail saturation (Law~\#31).
+  \item \textbf{Zero-Bias \texttt{VCQ-Core} Structured Pruning (\S\ref{sec:algorithms}, \S\ref{sec:results}):} Combining variance ranking, sink protection, Top-4 correlation-thresholded sparse Schur compensation, and Sherman--Morrison multi-sink absorption beats non-stock explicit-bias \texttt{FLAP} on \textbf{9/10} layers ($0.9696\times$, up to $-14.6\%$, plus $11.1\times$ on \texttt{Glimmer-30B} \texttt{L00}) and sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, up to $-40.8\%$) with \textbf{0 bias tensors}, while refuting median folding (\textbf{0/18}, Law~\#28) and diagnosing heavy-tail saturation (Law~\#31).
   \item \textbf{Sink-Isolated 2-Bit GGML Quantization \& Mechanism Isolation (\S\ref{sec:results}):} On real stock \texttt{IQ2\_XXS}/\texttt{IQ4\_XS} codecs, \texttt{Q3c} (256-sink-isolated Block-Schur) wins \textbf{16/18} on \texttt{IQ2\_XXS} \texttt{attn\_out} ($-14.35\%$, $6/6$ models $<1.0$, up to $-61.2\%$), while \texttt{Q4\_PermPack} loses \textbf{0/18} ($+15.5\%$, Law~\#29). Paired ablations \texttt{Q3d} ($1.026\times$) and \texttt{Q3e} ($1.000\times$) isolate \emph{cross-head sink eviction} from shared 2-bit superblock scales as the true causal mechanism.
-  \item \textbf{Ecosystem-Safe Within-Head 32-Col Sub-Block Sink Isolation (\S\ref{sec:algorithms}, \S\ref{sec:results}):} Translating the sink-eviction discovery into $(S_{128})^H\in\Geco$ packs each head's top-32 sinks into a dedicated GGML 32-weight sub-block with $P_{\mathrm{res}}=I$, achieving $-21.65\%$ MSE in synthetic real-codec \texttt{IQ2\_XXS} verification as the blueprint for end-to-end \texttt{E25} compilation.
+  \item \textbf{Ecosystem-Safe Within-Head 32-Col Sub-Block Sink Isolation (\S\ref{sec:algorithms}, \S\ref{sec:results}):} Translating sink eviction into $(S_{128})^H\in\Geco$ (\texttt{SNR-Subblock32}) packs each head's top-32 sinks into a dedicated GGML 32-weight sub-block with $P_{\mathrm{res}}=I$ ($-21.65\%$ synthetic real-codec \texttt{IQ2\_XXS} MSE).
+  \item \textbf{End-to-End 30B Stock-GGUF Deployment \& Official Benchmark Validation (\S\ref{sec:e25}):} Full 52-layer compilation of \ggufname{} (\textbf{7.7195\,GiB}, \textbf{2.3806\,bpw}, $731$ tensors, $0\%$ silent fallback) proves isolated real-layer VCQ wins (\texttt{SNR-Subblock32} \textbf{44/52} MSE wins / \textbf{35/52} accepted, best \texttt{L03} NoPE $0.9356$; \texttt{Q3c} $13/23$ wins / $8/23$ accepted, best \texttt{L04} $0.9253$), slashes \texttt{val\_128} BF16 KL by \textbf{2.54$\times$--3.57$\times$} over $7.41$\,GiB \texttt{Stock IQ2\_XXS}, and matches or beats $10.00$\,GiB \texttt{Unsloth UD-IQ2\_XXS} on official \texttt{EvalPlus+ pass@3} (\textbf{87.50\% vs.\ 87.09\%}; \textbf{HumanEval+ 96.93\% vs.\ 94.48\%}) and strict \texttt{IFEval} ($p\ge 0.099$) in \textbf{2.28\,GiB less space}.
 \end{itemize}
 
 % ============================================================================
-\section{The Hidden Constant \texorpdfstring{\texttt{1.000}}{1.000} and Cross-Architecture Channel Census}
+\section{The Hidden Constant \texorpdfstring{\texttt{1.000}}{1.000} and Cross-Architecture Census}
 \label{sec:census}
 
 \subsection{Experimental Audit Protocol (\texttt{E24})}
 To separate universal transformer geometry from model-specific artifacts, we audit six architecturally diverse language models spanning $1\text{B}$ to $30\text{B}$ parameters:
-(i)~\texttt{Muse-Glimmer-1.5-30B} (hybrid SWA+NoPE attention, \texttt{attn\_gate}, Post+QK-Norm, SwiGLU, $d_{\mathrm{model}}{=}6656$, $d_{\mathrm{ff}}{=}19968$, $d_o{=}4096$; $48$ of $52$ layers \texttt{L00..L47} audited within a server-bounded compute budget),
+(i)~\texttt{Muse-Glimmer-1.5-30B} (hybrid SWA+NoPE attention, \texttt{attn\_gate}, Post+QK-Norm, SwiGLU, $d_{\mathrm{model}}{=}6656$, $d_{\mathrm{ff}}{=}19968$, $d_o{=}4096$; $48$ of $52$ layers \texttt{L00..L47} audited within a server-bounded compute budget in \texttt{E24}, with all $52/52$ layers compiled in \texttt{E25}),
 (ii)~\texttt{Qwen3-1.7B} ($28$L, QK-Norm, SiLU, $d_{\mathrm{ff}}{=}6144$),
 (iii)~\texttt{OLMo-2-0425-1B} ($16$L, Post+QK-Norm, SiLU, $d_{\mathrm{ff}}{=}8192$),
 (iv)~\texttt{Qwen2.5-1.5B} ($28$L, QKV-bias / bias-free down-projections, SiLU, $d_{\mathrm{ff}}{=}8960$),
@@ -284,11 +290,11 @@ yielding $\EE[v_S(x)] = (c_S^{\mathrm{unb}})^\top \mu_S = 1$ and $\Var(v_S(x)) =
 \section{Machine-Checked Theory: Lean~4 Pillars~XXI \& XXII}
 \label{sec:theory}
 
-Before running any multi-architecture GPU sweeps, we formalized the exact algebraic, statistical, and block-quantization mechanics of \texttt{Nagi-SBDWR} in \textbf{pure zero-dependency Lean~4.37.1} (\texttt{Mathlib}-free). Every general theorem is proved over an arbitrary constructive \texttt{OrderedField F} with \textbf{zero axioms}, and instantiated on a constructive rational field \texttt{QField} (dependent solely on kernel primitives \texttt{[propext, Quot.sound]}, with \textbf{zero \texttt{Classical.choice}}) alongside concrete \texttt{by decide} integer/rational witnesses verifying non-vacuity. Across Pillars~XXI and XXII, the proof canon contains \textbf{29 public theorems} ($317$ total declarations, $4{,}172$ lines of Lean~4, exit code $0$, $0$ warnings, $0$~\texttt{sorry}). Table~\ref{tab:lean} indexes the complete formal registry.
+Before running any multi-architecture GPU sweeps, we formalized the exact algebraic, statistical, and block-quantization mechanics of \texttt{Nagi-VCQ} in \textbf{pure zero-dependency Lean~4.37.1} (\texttt{Mathlib}-free, modules \texttt{Pillar21\_SBDWR\_*} and \texttt{Pillar22\_SBDWR\_*} retained verbatim for reproducibility). Every general theorem is proved over an arbitrary constructive \texttt{OrderedField F} with \textbf{zero axioms}, and instantiated on a constructive rational field \texttt{QField} (dependent solely on kernel primitives \texttt{[propext, Quot.sound]}, with \textbf{zero \texttt{Classical.choice}}) alongside concrete \texttt{by decide} integer/rational witnesses verifying non-vacuity. Across Pillars~XXI and XXII, the proof canon contains \textbf{29 public theorems} ($317$ total declarations, $4{,}172$ lines of Lean~4, exit code $0$, $0$ warnings, $0$~\texttt{sorry}). Table~\ref{tab:lean} indexes the complete formal registry.
 
 \begin{table*}[t]
 \centering
-\caption{\textbf{Machine-Checked Lean~4.37.1 Proof Registry (Pillars~XXI \& XXII, 29 Public Theorems, 0 \texttt{sorry}, 0 Custom Axioms, 0 \texttt{Classical.choice}).} Every theorem is verified over an arbitrary constructive \texttt{OrderedField F} with explicit \texttt{QField} non-vacuity witnesses (\texttt{formal/receipts/Pillar21\_receipt.txt}, \texttt{Pillar22\_receipt.txt}).}
+\caption{\textbf{Machine-Checked Lean~4.37.1 Proof Registry (Pillars~XXI \& XXII, 29 Public Theorems, 0 \texttt{sorry}, 0 Custom Axioms, 0 \texttt{Classical.choice}).} Every theorem is verified over an arbitrary constructive \texttt{OrderedField F} with explicit \texttt{QField} non-vacuity witnesses (\texttt{formal/receipts/Pillar21\_receipt.txt}, \texttt{Pillar22\_receipt.txt}). Original theorem identifiers retain \texttt{sbdwr} for bit-exact verification against \texttt{formal/verify\_all.sh}.}
 \label{tab:lean}
 \scriptsize
 \setlength{\tabcolsep}{2.0pt}
@@ -305,7 +311,7 @@ Before running any multi-architecture GPU sweeps, we formalized the exact algebr
 \midrule
 \texttt{T22a} & XXII & \leanid{theorem22a\_sherman\_morrison\_mmse\_sink\_shrinkage} & \textbf{0} & $\gamma^*=\frac{\alpha}{1+\alpha}$, $R(\gamma^*)=\frac{b^2}{1+\alpha}$ & \texttt{ZeroSink} $1.00\times$ \\
 \texttt{T22b} & XXII & \leanid{theorem22b\_block\_schur\_sink\_last\_exact\_completion} & \textbf{0} & $w_S^*=w_S-d_R H_{RS}/H_{SS}$ (\texttt{Q3c}$>$\texttt{Q3b}) & \texttt{Q3c} $16/18$ \\
-\texttt{T22c} & XXII & \leanid{theorem22c\_stock\_requant\_activation\_boundary\_law} & \textbf{0} & $\delta_{S,\mathrm{req}}<G_{\mathrm{c+s}}$; monotone SNR & Law~\#30 (2b/4b) \\
+\texttt{T22c} & XXII & \leanid{theorem22c\_stock\_requant\_activation\_boundary\_law} & \textbf{0} & $\delta_{S,\mathrm{req}}<G_{\mathrm{c+s}}$; monotone SNR & Law~\#30 (\texttt{E25}) \\
 \texttt{T22d} & XXII & \leanid{theorem22d\_anti\_permpack\_superblock\_range\_law} & \textbf{0} & $c_q\Delta w^2 \Delta \sigma^2 > 0$ collision & Law~\#29 ($0/18$) \\
 \texttt{T22e} & XXII & \leanid{theorem22e\_qfield\_nonvacuity} + $8$ witnesses (\texttt{w22a--d}) & \texttt{propext,Quot}$^*$ & Constructive \texttt{QField} \& \texttt{decide} & Non-vacuity \\
 \bottomrule
@@ -408,8 +414,8 @@ and under 2-large / 2-small grouping, cross-paired packing exceeds homogeneous-$
 \section{Algorithms: Zero-Bias Pruning \& Sink-Isolated Quantization}
 \label{sec:algorithms}
 
-\subsection{Zero-Bias \texorpdfstring{\texttt{SBDWR-Core}}{SBDWR-Core} Structured Pruning}
-Given a bias-free linear map $Y = X W^\top$ ($W \in \RR^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$, $d_{\mathrm{in}}$ divisible by $\QKK=256$) and pruning budget $m = 256 k$, \texttt{SBDWR-Core} proceeds in four exact stages (Fig.~\ref{fig:architecture}, top-left):
+\subsection{Zero-Bias \texorpdfstring{\texttt{VCQ-Core}}{VCQ-Core} Pruning}
+Given a bias-free linear map $Y = X W^\top$ ($W \in \RR^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$, $d_{\mathrm{in}}$ divisible by $\QKK=256$) and pruning budget $m = 256 k$, \texttt{VCQ-Core} proceeds in four exact stages (Fig.~\ref{fig:architecture}, top-left):
 \begin{enumerate}
   \item \textbf{Variance Scoring with Sink Protection:} Score each column $j$ by centered energy $I_j = \|W_{:,j}\|_2^2\,\Sigma_{jj}$ (equivalent to FLAP's variance score). Identify the top-256 high-SNR sink channels $S_{\mathrm{prot}}$ (ranked by individual $\mu_j^2/\Sigma_{jj}$) and set $I_j = +\infty$ for $j\in S_{\mathrm{prot}}$ so the virtual constant wire is never pruned. Partition into pruned $P$ ($|P|=m$) and kept $K$ ($|K|=d_{\mathrm{in}}-m$).
   \item \textbf{Top-4 Correlation-Thresholded Sparse Schur:} Dense Schur compensation $B = \Sigma_{PK}\Sigma_{KK}^{-1}$ suffers catastrophic finite-sample Wishart overfitting when $N_{\mathrm{cal}}\approx d_K$. For each pruned channel $p\in P$, select at most $k_{\mathrm{schur}}=4$ kept partners $N(p)\subset K$ with Pearson correlation $|\rho_{pj}| > 0.25$, solve the tiny $\le 4\times 4$ ridge system $(\Sigma_{N(p),N(p)} + 10^{-4}I)\,b_p = \Sigma_{N(p),p}$, and update $W_{:,K} \leftarrow W_{:,K} + W_{:,P} B$.
@@ -425,8 +431,8 @@ Given a bias-free linear map $Y = X W^\top$ ($W \in \RR^{d_{\mathrm{out}}\times 
   \item \textbf{Uniform \texttt{QK\_K=256} Slicing:} Dropping columns $P$ from \texttt{ffn\_down} and matching rows from \texttt{ffn\_gate}/\texttt{ffn\_up} yields a $100\%$ stock bias-free GGUF tensor of width $d_{\mathrm{ff}}' = d_{\mathrm{ff}} - 256k$ with zero extra tensors and $P_{\mathrm{res}}=I$.
 \end{enumerate}
 
-\paragraph{Why \texttt{SBDWR-Core} Decouples Fixed $\beta\, m_4/m_2$ (Law~\#31).}
-In our initial \texttt{Glimmer-30B} probe, adding a fixed kurtosis penalty $\beta\,(m_4/m_2)$ ($\beta=0.05$) to the pruning score yielded huge worst-domain wins (\texttt{4/4}, $0.469\times$ geomean), but degraded bulk overall MSE on mid/late layers because $40.4\%$ of SwiGLU neurons naturally have $\kappa>100$, saturating the additive term. Setting $\beta=0$ in \texttt{SBDWR-Core} (reserving $m_4/m_2$ as a targeted extreme-specialist veto gate rather than an additive bulk weight) restores universal overall-MSE dominance (\S\ref{sec:results}).
+\paragraph{Why \texttt{VCQ-Core} Decouples Fixed $\beta\, m_4/m_2$ (Law~\#31).}
+In our initial \texttt{Glimmer-30B} probe, adding a fixed kurtosis penalty $\beta\,(m_4/m_2)$ ($\beta=0.05$) to the pruning score yielded huge worst-domain wins (\texttt{4/4}, $0.469\times$ geomean), but degraded bulk overall MSE on mid/late layers because $40.4\%$ of SwiGLU neurons naturally have $\kappa>100$, saturating the additive term. Setting $\beta=0$ in \texttt{VCQ-Core} (reserving $m_4/m_2$ as a targeted extreme-specialist veto gate rather than an additive bulk weight) restores universal overall-MSE dominance (\S\ref{sec:results}).
 
 \subsection{Block-Schur Sink-Last (\texorpdfstring{\texttt{Q3c}}{Q3c}) \& Within-Head 32-Col Isolation (\texorpdfstring{$(S_{128})^H$}{(S\_128)\^H})}
 Standard PTQ (\texttt{Q1\_H}) runs \texttt{LDLQ+CDQ} directly against uncentered $H = \Sigma + \mu\mu^\top$. Simply replacing $H$ with centered $\Sigma$ (\texttt{Q2\_Sigma\_only}) leaves the mean error $\Delta_W \mu$ unpenalized and explodes MSE (\S\ref{sec:results}). Conversely, \texttt{Q3c} exploits Theorem~\ref{thm:t22b} (\texttt{T22b}) in two stock-compatible stages:
@@ -442,18 +448,18 @@ Standard PTQ (\texttt{Q1\_H}) runs \texttt{LDLQ+CDQ} directly against uncentered
 \end{enumerate}
 
 \paragraph{Mechanism Isolation \& Ecosystem-Safe Within-Head $(S_{128})^H$.}
-On \texttt{ffn\_down}, unrestricted channel permutation $S_{d_{\mathrm{ff}}}\in\Geco$ is an exact symmetry (co-permuting \texttt{ffn\_gate} and \texttt{ffn\_up} rows leaves $P_{\mathrm{res}}=I$), so \texttt{Q3c} deploys natively with zero overhead. On \texttt{attn\_output}, however, arbitrary cross-head column permutations break GQA/RoPE head boundaries. To isolate whether \texttt{Q3c}'s massive 2-bit \texttt{attn\_out} wins come from (a)~virtual-constant SNR $\alpha_S$ alone, or (b)~\emph{evicting scattered high-DC/high-scale sinks out of body superblocks}, we design two paired ablations: \texttt{Q3d} (zero-permutation in-place native 256-col superblock with highest $\alpha$) and \texttt{Q3e} (whole-head permutation selecting the top $256/d_{\mathrm{head}}$ complete heads). As \S\ref{sec:results} proves, both \texttt{Q3d} and \texttt{Q3e} stall even when their sink SNR $\alpha_S$ \emph{exceeds} \texttt{Q3c} by $7\times$!
+On \texttt{ffn\_down}, unrestricted channel permutation $S_{d_{\mathrm{ff}}}\in\Geco$ is an exact symmetry (co-permuting \texttt{ffn\_gate} and \texttt{ffn\_up} rows leaves $P_{\mathrm{res}}=I$), so \texttt{Q3c} deploys natively with zero overhead (gated per layer by Law~\#30). On \texttt{attn\_output}, however, arbitrary cross-head column permutations break GQA/RoPE head boundaries. To isolate whether \texttt{Q3c}'s massive 2-bit \texttt{attn\_out} wins come from (a)~virtual-constant SNR $\alpha_S$ alone, or (b)~\emph{evicting scattered high-DC/high-scale sinks out of body superblocks}, we design two paired ablations: \texttt{Q3d} (zero-permutation in-place native 256-col superblock with highest $\alpha$) and \texttt{Q3e} (whole-head permutation selecting the top $256/d_{\mathrm{head}}$ complete heads). As \S\ref{sec:results} proves, both \texttt{Q3d} and \texttt{Q3e} stall even when their sink SNR $\alpha_S$ \emph{exceeds} \texttt{Q3c} by $7\times$.
 
-This causal diagnosis directly unlocks a stock-compatible solution for \texttt{attn\_output} (Fig.~\ref{fig:architecture}, bottom): the wreath subgroup $(S_{d_{\mathrm{head}}})^H \in \Geco$ (for $d_{\mathrm{head}}=128$, independent permutations \emph{inside each attention head}, applied jointly to \texttt{attn\_v}, \texttt{attn\_gate}, and \texttt{attn\_output}) is an \emph{exact} symmetry that preserves RoPE, GQA, and $P_{\mathrm{res}}=I$ bit-identically. Crucially, GGML 2-bit superblock codecs (\texttt{IQ2\_XXS}, \texttt{IQ2\_XS}, \texttt{IQ2\_S}, \texttt{IQ3\_XXS}) assign \textbf{independent 32-weight sub-block scales (\texttt{ls})} inside every 256-weight superblock. Permuting each 128-dim head independently to pack its top-32 high-DC/high-scale sink channels into ONE dedicated 32-col sub-block evicts scattered sinks out of all remaining $3\times 32 = 96$ body columns of \emph{every} head, followed by Centered-$\Sigma$ body quantization and Block-Schur (\texttt{T22b}) absorption into the union of all $32H$ sink sub-blocks.
+This causal diagnosis directly unlocks a stock-compatible solution for \texttt{attn\_output} (\textbf{\texttt{SNR-Subblock32}}, Fig.~\ref{fig:architecture}, bottom): the wreath subgroup $(S_{d_{\mathrm{head}}})^H \in \Geco$ (for $d_{\mathrm{head}}=128$, independent permutations \emph{inside each attention head}, applied jointly to \texttt{attn\_v}, \texttt{attn\_gate}, and \texttt{attn\_output}) is an \emph{exact} symmetry that preserves RoPE, GQA, and $P_{\mathrm{res}}=I$ bit-identically. Crucially, GGML 2-bit superblock codecs (\texttt{IQ2\_XXS}, \texttt{IQ2\_XS}, \texttt{IQ2\_S}, \texttt{IQ3\_XXS}) assign \textbf{independent 32-weight sub-block scales (\texttt{ls})} inside every 256-weight superblock. Permuting each 128-dim head independently to pack its top-32 high-DC/high-scale sink channels into ONE dedicated 32-col sub-block evicts scattered sinks out of all remaining $3\times 32 = 96$ body columns of \emph{every} head, followed by Centered-$\Sigma$ body quantization and Block-Schur (\texttt{T22b}) absorption into the union of all $32H$ sink sub-blocks, guarded per layer against tail/spike regressions (\S\ref{sec:e25}).
 
 % ============================================================================
-\section{Empirical Results: Cross-Architecture Paired Tournaments}
+\section{Empirical Results: Cross-Architecture Tournaments (\texttt{E24}) \& 30B Deployment (\texttt{E25})}
 \label{sec:results}
 
 \subsection{Phase-0 Controlled Stress Tests (\texorpdfstring{\texttt{sbdwr\_sim.py}}{sbdwr\_sim.py})}
-Before launching cloud GPU sweeps, we stress-tested all mechanisms on a synthetic 52-layer nonlinear Pre-RMSNorm cascade ($35.2\%$ width pruning, $d=256\to 166$, seed~42) and a finite-$N$ Wishart regime ($N_{\mathrm{cal}}=220, d_K=208$):
+Before launching cloud GPU sweeps, we stress-tested all mechanisms in \texttt{sbdwr\_sim.py} on a synthetic 52-layer nonlinear Pre-RMSNorm cascade ($35.2\%$ width pruning, $d=256\to 166$, seed~42) and a finite-$N$ Wishart regime ($N_{\mathrm{cal}}=220, d_K=208$):
 \begin{itemize}
-  \item \textbf{52-Layer Cascade Pruning:} \texttt{Nagi-SBDWR} (zero bias) achieved 1-layer ID MSE $0.7993$ ($6.8\times$ vs.\ \texttt{FLAP} $5.4485$) and Rare MSE $0.9687$ ($37\times$ vs.\ \texttt{FLAP} $35.9677$), compounding at $L=52$ to ID MSE $0.1425$ ($5.0\times$ vs.\ \texttt{FLAP} $0.7130$; $11.0\times$ vs.\ \texttt{Wanda} $1.5640$) and Rare MSE $4.6382$ ($4.8\times$ vs.\ \texttt{FLAP} $22.3904$), whereas \texttt{Naive Median} exploded to $3.5385$ ID / $129.2429$ Rare ($25\times$ worse than \texttt{SBDWR}).
+  \item \textbf{52-Layer Cascade Pruning:} Zero-bias \texttt{Nagi-VCQ} achieved 1-layer ID MSE $0.7993$ ($6.8\times$ vs.\ \texttt{FLAP} $5.4485$) and Rare MSE $0.9687$ ($37\times$ vs.\ \texttt{FLAP} $35.9677$), compounding at $L=52$ to ID MSE $0.1425$ ($5.0\times$ vs.\ \texttt{FLAP} $0.7130$; $11.0\times$ vs.\ \texttt{Wanda} $1.5640$) and Rare MSE $4.6382$ ($4.8\times$ vs.\ \texttt{FLAP} $22.3904$), whereas \texttt{Naive Median} exploded to $3.5385$ ID / $129.2429$ Rare ($25\times$ worse than \texttt{VCQ}).
   \item \textbf{Wishart Overfitting Cure:} At $N_{\mathrm{cal}}=220, d_K=208$, dense Schur lied in-sample ($0.0748$) while blowing up held-out MSE to $2.8488$ (even Ledoit--Wolf dense shrinkage remained $2.7229$). Top-4 Sparse Schur ($|\rho|>0.25$) slashed test MSE to $0.5635$ ($5.06\times$ better, within $0.4\%$ of the $N=4096$ asymptote $0.5612$).
   \item \textbf{Fixed-Bitrate 4.00\,bpw Quantization:} Centered-$\Sigma$ CDQ + BitReallocation + Sink Mean Preservation achieved $0.2720$ ID / $0.3578$ Rare MSE ($3.35\times$ / $6.42\times$ better than uncentered $H$-CDQ; $4.85\times$ better Rare MSE than \texttt{imatrix}($H$)), while a coupled horizon-weighted $H_\gamma$ ablation failed ($1.2587$ ID MSE), confirming decoupled centering + sink absorption.
 \end{itemize}
@@ -589,16 +595,16 @@ Before launching cloud GPU sweeps, we stress-tested all mechanisms on a syntheti
 \end{axis}
 \end{tikzpicture}
 \vspace{-4pt}
-\caption{\textbf{Pooled Cross-Architecture Paired Tournament Results (\texttt{E24}, \texttt{master\_synthesis.json}).} \textbf{(a)}~Geometric mean held-out MSE ratios with 95\% confidence intervals across pruning (top) and real stock-GGML quantization (bottom). Lower than $1.00$ wins. \texttt{SBDWR-Core} beats explicit-bias \texttt{FLAP} ($9/10$) and \texttt{Wanda} ($10/10$) with $0$ bias tensors; \texttt{Q3c} cuts 2-bit \texttt{IQ2\_XXS} MSE by $-14.35\%$ ($16/18$); \texttt{Naive Median}, \texttt{Q4\_PermPack}, and \texttt{Q2\_Sigma-only} all fail $0/18$; \texttt{Q3d}/\texttt{Q3e} stall at parity, isolating cross-head sink eviction. \textbf{(b)}~Per-architecture \texttt{IQ2\_XXS} \texttt{attn\_out} \texttt{Q3c}/\texttt{Q1\_H} ratios: all $6/6$ model geomeans beat baseline, with best-layer reductions from $-10.9\%$ (\texttt{Glimmer}) to $-61.2\%$ (\texttt{OPT}).}
+\caption{\textbf{Pooled Cross-Architecture Paired Tournament Results (\texttt{E24}, \texttt{master\_synthesis.json}).} \textbf{(a)}~Geometric mean held-out MSE ratios with 95\% confidence intervals across pruning (top) and real stock-GGML quantization (bottom). Lower than $1.00$ wins. \texttt{VCQ-Core} beats explicit-bias \texttt{FLAP} ($9/10$) and \texttt{Wanda} ($10/10$) with $0$ bias tensors; \texttt{Q3c} cuts 2-bit \texttt{IQ2\_XXS} MSE by $-14.35\%$ ($16/18$); \texttt{Naive Median}, \texttt{Q4\_PermPack}, and \texttt{Q2\_Sigma-only} all fail $0/18$; \texttt{Q3d}/\texttt{Q3e} stall at parity, isolating cross-head sink eviction. \textbf{(b)}~Per-architecture \texttt{IQ2\_XXS} \texttt{attn\_out} \texttt{Q3c}/\texttt{Q1\_H} ratios: all $6/6$ model geomeans beat baseline, with best-layer reductions from $-10.9\%$ (\texttt{Glimmer}) to $-61.2\%$ (\texttt{OPT}).}
 \label{fig:tournament}
 \end{figure*}
 
-\subsection{Pooled Cross-Architecture Pruning Tournament}
-Table~\ref{tab:pruning} and Figure~\ref{fig:tournament}(a) report the pooled paired structured-pruning tournament at $10\%$ width reduction ($\QKK=256$-aligned) across our audited architectures, comparing $100\%$ stock bias-free \texttt{SBDWR} variants against \texttt{Wanda} (uncentered, bias-free) and \emph{non-stock} explicit-bias \texttt{FLAP-ExactBias} (which injects an exact FP32 bias vector forbidden by bias-free GGUFs).
+\subsection{Pooled Cross-Architecture Pruning Tournament (\texttt{E24})}
+Table~\ref{tab:pruning} and Figure~\ref{fig:tournament}(a) report the pooled paired structured-pruning tournament at $10\%$ width reduction ($\QKK=256$-aligned) across our audited architectures, comparing $100\%$ stock bias-free \texttt{VCQ} variants against \texttt{Wanda} (uncentered, bias-free) and \emph{non-stock} explicit-bias \texttt{FLAP-ExactBias} (which injects an exact FP32 bias vector forbidden by bias-free GGUFs).
 
 \begin{table*}[t]
 \centering
-\caption{\textbf{Pooled Paired Structured Pruning Tournament (\texttt{E24}, $10\%$ \texttt{QK\_K=256} Width Cut, Held-Out Multi-Domain MSE).} All \texttt{SBDWR} variants use \textbf{0 extra bias tensors} ($100\%$ stock GGUF), yet match or beat non-stock explicit-bias \texttt{FLAP-EB} (\texttt{FLAP-ExactBias}) and sweep \texttt{Wanda} $10/10$.}
+\caption{\textbf{Pooled Paired Structured Pruning Tournament (\texttt{E24}, $10\%$ \texttt{QK\_K=256} Width Cut, Held-Out Multi-Domain MSE).} All \texttt{VCQ} variants use \textbf{0 extra bias tensors} ($100\%$ stock GGUF), yet match or beat non-stock explicit-bias \texttt{FLAP-EB} (\texttt{FLAP-ExactBias}) and sweep \texttt{Wanda} $10/10$.}
 \label{tab:pruning}
 \scriptsize
 \setlength{\tabcolsep}{3.0pt}
@@ -606,8 +612,8 @@ Table~\ref{tab:pruning} and Figure~\ref{fig:tournament}(a) report the pooled pai
 \toprule
 \textbf{Paired Comparison} & \textbf{$N$} & \textbf{Wins ($<$1)} & \textbf{Geomean ($\Delta\%$)} & \textbf{Med.} & \textbf{Min (Best)} & \textbf{Max} & \textbf{95\% CI} & \textbf{Paired $t$ / Verdict} \\
 \midrule
-\texttt{SBDWR-Core} ($0$-bias) vs.\ \texttt{FLAP-EB} & 10 & \textbf{9/10} (90\%) & \textbf{0.9696} ($-3.0\%$) & 0.992 & \textbf{0.8536} ($-14.6\%$) & 1.002 & $[0.940, 1.000]$ & $+1.94$ (beats non-stock) \\
-\texttt{SBDWR-Core} ($0$-bias) vs.\ \texttt{Wanda} & 10 & \textbf{10/10} (100\%) & \textbf{0.8836} ($-11.6\%$) & 0.965 & \textbf{0.5917} ($-40.8\%$) & 0.997 & $[0.790, 0.988]$ & $\mathbf{+2.16}$ (universal sweep) \\
+\texttt{VCQ-Core} ($0$-bias) vs.\ \texttt{FLAP-EB} & 10 & \textbf{9/10} (90\%) & \textbf{0.9696} ($-3.0\%$) & 0.992 & \textbf{0.8536} ($-14.6\%$) & 1.002 & $[0.940, 1.000]$ & $+1.94$ (beats non-stock) \\
+\texttt{VCQ-Core} ($0$-bias) vs.\ \texttt{Wanda} & 10 & \textbf{10/10} (100\%) & \textbf{0.8836} ($-11.6\%$) & 0.965 & \textbf{0.5917} ($-40.8\%$) & 0.997 & $[0.790, 0.988]$ & $\mathbf{+2.16}$ (universal sweep) \\
 \texttt{ZeroSink-FLAP} ($0$-bias) vs.\ \texttt{FLAP-EB} & 18 & 8/18 (44\%) & \textbf{0.9996} ($-0.04\%$) & 1.000 & 0.9904 & 1.005 & $[0.998, 1.001]$ & $+0.49$ ($0$-bias parity) \\
 \texttt{Naive-Median} vs.\ \texttt{FLAP-EB} & 18 & \textbf{0/18} (0\%) & \textbf{1.0114} ($+1.1\%$) & 1.006 & 1.0023 & 1.080 & $[1.003, 1.019]$ & $\mathbf{-2.81}$ (\textbf{Law~\#28}) \\
 \bottomrule
@@ -617,12 +623,12 @@ Table~\ref{tab:pruning} and Figure~\ref{fig:tournament}(a) report the pooled pai
 Four clean empirical findings emerge:
 \begin{enumerate}
   \item \textbf{Zero-Bias Multi-Sink = Parity with Explicit Bias:} Replacing \texttt{FLAP-ExactBias}'s non-stock bias vector with Sherman--Morrison multi-sink absorption (\texttt{ZeroSink-FLAP}, identical pruned set) achieves geomean \textbf{0.9996$\times$} (median $1.0000$, 95\% CI $[0.9982, 1.0011]$ across $N{=}18$ layers), proving the hidden constant \texttt{1.000} eliminates the need for explicit bias tensors at virtually zero accuracy cost.
-  \item \textbf{\texttt{SBDWR-Core} Beats Both \texttt{FLAP-ExactBias} and \texttt{Wanda}:} Adding sink protection and Top-4 sparse Schur (\texttt{SBDWR-Core}) wins \textbf{9/10} against explicit-bias \texttt{FLAP} ($0.9696\times$, up to $-14.6\%$ on \texttt{Qwen2.5-1.5B} \texttt{L27}) and sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, CI $[0.790, 0.988]$, up to $-40.8\%$ on \texttt{SmolLM2-1.7B} \texttt{L23}). Per-model geomeans (\texttt{vs.\ FLAP / vs.\ Wanda}) are: \texttt{Qwen2.5-1.5B} $0.9482 / 0.8819$, \texttt{SmolLM2-1.7B} $0.9637 / 0.7671$, \texttt{OPT-1.3B} $0.9710 / 0.9588$, and \texttt{OLMo-2-1B} $0.9946 / 0.9213$.
-  \item \textbf{\texttt{Muse-Glimmer-1.5-30B} \texttt{L00} Breakthrough \& Law~\#31:} On \texttt{Glimmer-30B} \texttt{L00} (\texttt{prune\_1024}), zero-bias \texttt{SBDWR+Top-4 Schur} cuts held-out MSE from $0.003047$ (\texttt{FLAP-ExactBias}) and $0.003118$ (\texttt{Wanda}) down to \textbf{0.0002743}---\textbf{11.1$\times$ lower} overall MSE ($0.0900\times$) and \textbf{19.1$\times$ lower} worst-domain MSE ($0.000766$ vs.\ $0.01466$), matching non-stock explicit-bias \texttt{SBDWR+Top-4 Schur} ($0.0002700$) within $1.6\%$. Top-4 Schur alone beats no-Schur \textbf{4/4} on \texttt{Glimmer} ($0.760\times$ geomean, $3.0\times$ at \texttt{L00}). However, because \texttt{Glimmer-30B}'s initial sweep used fixed $\beta=0.05\, m_4/m_2$, bulk layers \texttt{L12/L27/L39} suffered heavy-tail saturation ($+5.0\%, +9.6\%, +22.4\%$ overall MSE despite winning $4/4$ worst-domain MSE at $0.469\times$). Diagnosing this as \textbf{Boundary Law~\#31} yielded decoupled \texttt{SBDWR-Core} ($\beta=0$), which eliminated bulk regression across all subsequent architectures.
+  \item \textbf{\texttt{VCQ-Core} Beats Both \texttt{FLAP-ExactBias} and \texttt{Wanda}:} Adding sink protection and Top-4 sparse Schur (\texttt{VCQ-Core}) wins \textbf{9/10} against explicit-bias \texttt{FLAP} ($0.9696\times$, up to $-14.6\%$ on \texttt{Qwen2.5-1.5B} \texttt{L27}) and sweeps \texttt{Wanda} \textbf{10/10} ($0.8836\times$, CI $[0.790, 0.988]$, up to $-40.8\%$ on \texttt{SmolLM2-1.7B} \texttt{L23}). Per-model geomeans (\texttt{vs.\ FLAP / vs.\ Wanda}) are: \texttt{Qwen2.5-1.5B} $0.9482 / 0.8819$, \texttt{SmolLM2-1.7B} $0.9637 / 0.7671$, \texttt{OPT-1.3B} $0.9710 / 0.9588$, and \texttt{OLMo-2-1B} $0.9946 / 0.9213$.
+  \item \textbf{\texttt{Muse-Glimmer-1.5-30B} \texttt{L00} Breakthrough \& Law~\#31:} On \texttt{Glimmer-30B} \texttt{L00} (\texttt{prune\_1024}), zero-bias \texttt{VCQ+Top-4 Schur} cuts held-out MSE from $0.003047$ (\texttt{FLAP-ExactBias}) and $0.003118$ (\texttt{Wanda}) down to \textbf{0.0002743}---\textbf{11.1$\times$ lower} overall MSE ($0.0900\times$) and \textbf{19.1$\times$ lower} worst-domain MSE ($0.000766$ vs.\ $0.01466$), matching non-stock explicit-bias \texttt{VCQ+Top-4 Schur} ($0.0002700$) within $1.6\%$. Top-4 Schur alone beats no-Schur \textbf{4/4} on \texttt{Glimmer} ($0.760\times$ geomean, $3.0\times$ at \texttt{L00}). However, because \texttt{Glimmer-30B}'s initial sweep used fixed $\beta=0.05\, m_4/m_2$, bulk layers \texttt{L12/L27/L39} suffered heavy-tail saturation ($+5.0\%, +9.6\%, +22.4\%$ overall MSE despite winning $4/4$ worst-domain MSE at $0.469\times$). Diagnosing this as \textbf{Boundary Law~\#31} yielded decoupled \texttt{VCQ-Core} ($\beta=0$), which eliminated bulk regression across all subsequent architectures.
   \item \textbf{Boundary Law~\#28 (Naive Median Fails):} Median folding lost \textbf{0/18} layers ($1.0114\times$, up to $+8.01\%$, $t{=}-2.81$), empirically confirming Theorem~\ref{thm:t21c} (\texttt{T21c}) even at single-layer horizon $L=1$ before $O(L^2\delta^2)$ compounding.
 \end{enumerate}
 
-\subsection{Pooled Real-GGML Quantization Tournament \& Causal Mechanism Isolation}
+\subsection{Pooled Real-GGML Quantization Tournament \& Mechanism Isolation (\texttt{E24})}
 Table~\ref{tab:quant} and Figure~\ref{fig:tournament} present the real stock-GGML \texttt{LDLQ+CDQ} quantization tournament across \texttt{IQ2\_XXS} ($\approx 2.06$\,bpw) and \texttt{IQ4\_XS} ($\approx 4.25$\,bpw), measuring strictly held-out multi-domain MSE against the production uncentered-$H$ baseline \texttt{Q1\_H}.
 
 \begin{table*}[t]
@@ -653,10 +659,10 @@ Table~\ref{tab:quant} and Figure~\ref{fig:tournament} present the real stock-GGM
 Five high-signal empirical findings validate Pillars~XXI--XXII:
 \begin{enumerate}
   \item \textbf{Centering Without Sink Absorption Fails; Continuous Sink Sweeps \texttt{36/36}:} Naive \texttt{Q2\_Sigma\_only} explodes $1.636\times$ (\textbf{0/18}, up to $9.28\times$, $t{=}-3.21$) because DC mean drift accounts for $21.3\%$--$30.3\%$ of error on \texttt{Glimmer} \texttt{attn\_out} (vs.\ $0.1\%$ under \texttt{Q1\_H}). Restoring DC via continuous multi-sink absorption (\texttt{Q3a\_Oracle}) wins \textbf{18/18} on \texttt{IQ2\_XXS} ($0.9629\times$, $t{=}+6.26$) and \textbf{18/18} on \texttt{IQ4\_XS} ($0.9796\times$, $t{=}+7.66$)---combined \textbf{36/36} (exact two-sided sign test $p = 2.9\times 10^{-11} < 10^{-6}$).
-  \item \textbf{Stock \texttt{Q3c} Slashes 2-Bit \texttt{IQ2\_XXS} MSE by $-14.35\%$ Across All 6 Architectures:} Stock re-quantized 256-sink-isolated Block-Schur (\texttt{Q3c}) wins \textbf{16/18} layers ($0.8565\times$, CI $[0.773, 0.949]$, $t{=}+2.96$), beating \texttt{Q1\_H} on \textbf{6/6 architecture geomeans} (Fig.~\ref{fig:tournament}(b)): \texttt{OPT-1.3B} $0.5712$ (\texttt{L00} $-61.2\%$), \texttt{SmolLM2-1.7B} $0.8157$ (\texttt{L00} $-29.4\%$), \texttt{Qwen3-1.7B} $0.8540$ (\texttt{L00} $-21.4\%$), \texttt{Qwen2.5-1.5B} $0.9160$ (\texttt{L00} $-15.0\%$), \texttt{Glimmer-30B} $0.9441$ (\texttt{L12} $-10.9\%$, \texttt{L00} $-7.7\%$), and \texttt{OLMo-2-1B} $0.9558$ (\texttt{L15} $-11.7\%$). Remarkably, \texttt{Q3c} even \emph{surpasses} the continuous-sink oracle \texttt{Q3a} ($0.8565\times$ vs.\ $0.9629\times$)---and also cuts \texttt{Glimmer-30B} \texttt{L00 ffn\_down} \texttt{IQ2\_XXS} MSE by $-9.9\%$ ($0.9009\times$)!
+  \item \textbf{Stock \texttt{Q3c} Slashes 2-Bit \texttt{IQ2\_XXS} MSE by $-14.35\%$ Across All 6 Architectures:} Stock re-quantized 256-sink-isolated Block-Schur (\texttt{Q3c}) wins \textbf{16/18} layers ($0.8565\times$, CI $[0.773, 0.949]$, $t{=}+2.96$), beating \texttt{Q1\_H} on \textbf{6/6 architecture geomeans} (Fig.~\ref{fig:tournament}(b)): \texttt{OPT-1.3B} $0.5712$ (\texttt{L00} $-61.2\%$), \texttt{SmolLM2-1.7B} $0.8157$ (\texttt{L00} $-29.4\%$), \texttt{Qwen3-1.7B} $0.8540$ (\texttt{L00} $-21.4\%$), \texttt{Qwen2.5-1.5B} $0.9160$ (\texttt{L00} $-15.0\%$), \texttt{Glimmer-30B} $0.9441$ (\texttt{L12} $-10.9\%$, \texttt{L00} $-7.7\%$), and \texttt{OLMo-2-1B} $0.9558$ (\texttt{L15} $-11.7\%$). Remarkably, \texttt{Q3c} even \emph{surpasses} the continuous-sink oracle \texttt{Q3a} ($0.8565\times$ vs.\ $0.9629\times$)---and also cuts \texttt{Glimmer-30B} \texttt{L00 ffn\_down} \texttt{IQ2\_XXS} MSE by $-9.9\%$ ($0.9009\times$).
   \item \textbf{Smoking-Gun Causal Isolation (\texttt{Q3c} vs.\ \texttt{Q3d}/\texttt{Q3e}):} Why did stock-requantized \texttt{Q3c} beat continuous-sink \texttt{Q3a} by over $10$\,pp? The paired ablations \texttt{Q3d} ($1.0262\times$, $4/14$, $t{=}-2.38$) and \texttt{Q3e} ($1.0004\times$, $4/10$, $t{=}-0.04$) expose the exact cause. On \texttt{Qwen2.5-1.5B} \texttt{L00}, whole-head \texttt{Q3e} and native-block \texttt{Q3d} achieve \emph{7$\times$ higher} virtual-constant SNR than \texttt{Q3c} ($\alpha_{\mathrm{head}}=88{,}517$ and $\alpha_{\mathrm{nat}}=72{,}471$ vs.\ $\alpha_{256}=12{,}186$), yet \texttt{Q3c} slashes MSE by $-15.0\%$ while \texttt{Q3d} loses ($+1.3\%$) and \texttt{Q3e} only reaches $-7.1\%$. The mechanism is \textbf{cross-head sink eviction}: \texttt{Q3c} removes scattered high-DC / massive-scale sink channels out of \emph{every} remaining $(d_{\mathrm{in}}-256)$ body superblock, preventing them from inflating the shared 2-bit superblock scale $d$ across the matrix body before absorbing residuals via Block-Schur (\texttt{T22b}). Leaving sinks trapped inside body blocks (\texttt{Q3d}) or body heads (\texttt{Q3e}) leaves the shared 2-bit scale polluted.
-  \item \textbf{Within-Head 32-Col Sub-Block Sink Isolation Verification:} Testing our ecosystem-safe $(S_{128})^H\in\Geco$ remedy (packing each 128-dim head's top-32 sinks into a dedicated GGML 32-col sub-block with independent sub-block scale \texttt{ls}, followed by Centered-$\Sigma$ + Block-Schur \texttt{T22b}) on synthetic real-codec \texttt{IQ2\_XXS} attention-output blocks confirms a \textbf{$-21.65\%$ MSE reduction} over \texttt{Q1\_H} with $P_{\mathrm{res}}=I$ and zero extra bytes.
-  \item \textbf{Boundary Laws~\#29 \& \#30 Confirmed:} Activation-importance packing (\texttt{Q4\_PermPack}) lost \textbf{0/18} on \texttt{IQ2\_XXS} ($1.1546\times$, up to $+70.8\%$, $t{=}-4.40$) and $4/18$ on \texttt{IQ4\_XS} ($1.0612\times$, $t{=}-3.15$), directly validating Theorem~\ref{thm:t22d} (\texttt{T22d}). Meanwhile, \texttt{Q3c} wins on 2-bit high-DC layers ($16/18$ \texttt{IQ2\_XXS} \texttt{attn\_out}, $-9.9\%$ \texttt{Glimmer} \texttt{L00 ffn\_down}) while reversing on 4-bit \texttt{IQ4\_XS} (\texttt{Glimmer} \texttt{attn\_out} $1.069\times$, \texttt{Q3e} $1.015\times$) and low-DC mid FFN layers (\texttt{dcTr}\,$\approx 3\%$), matching Theorem~\ref{thm:t22c} (\texttt{T22c}) and mandating a monotone per-layer accept gate.
+  \item \textbf{Within-Head 32-Col Sub-Block Sink Isolation Verification:} Testing our ecosystem-safe $(S_{128})^H\in\Geco$ remedy (\texttt{SNR-Subblock32}) on synthetic real-codec \texttt{IQ2\_XXS} attention-output blocks confirms a \textbf{$-21.65\%$ MSE reduction} over \texttt{Q1\_H} with $P_{\mathrm{res}}=I$ and zero extra bytes, directly motivating full 30B deployment (\S\ref{sec:e25}).
+  \item \textbf{Boundary Laws~\#29 \& \#30 Confirmed:} Activation-importance packing (\texttt{Q4\_PermPack}) lost \textbf{0/18} on \texttt{IQ2\_XXS} ($1.1546\times$, up to $+70.8\%$, $t{=}-4.40$) and $4/18$ on \texttt{IQ4\_XS} ($1.0612\times$, $t{=}-3.15$), validating Theorem~\ref{thm:t22d} (\texttt{T22d}). Meanwhile, \texttt{Q3c} wins on 2-bit high-DC layers ($16/18$ \texttt{IQ2\_XXS} \texttt{attn\_out}, $-9.9\%$ \texttt{Glimmer} \texttt{L00 ffn\_down}) while reversing on 4-bit \texttt{IQ4\_XS} (\texttt{Glimmer} \texttt{attn\_out} $1.069\times$, \texttt{Q3e} $1.015\times$) and low-DC mid FFN layers (\texttt{dcTr}\,$\approx 3\%$), matching Theorem~\ref{thm:t22c} (\texttt{T22c}) and mandating a monotone per-layer accept gate.
 \end{enumerate}
 
 % ============================================================================
@@ -670,26 +676,25 @@ Five high-signal empirical findings validate Pillars~XXI--XXII:
   eco/.style={draw=tealc!90, fill=softteal, rounded corners=1.2pt, align=center, inner sep=1.5pt},
   arr/.style={-{Stealth[length=4.5pt]}, thick, draw=deep!80}
 ]
-% === TOP-LEFT PANEL: Virtual Constant 1.000 -> SBDWR-Core Pruning (x: 0..7.7cm) ===
+% === TOP-LEFT PANEL: Virtual Constant 1.000 -> VCQ-Core Pruning ===
 \node[panel, fill=softamber, draw=amberc!85, text width=7.5cm, align=center] (vc) at (3.85, 3.05) {
   \textbf{\color{amberc}(A) Internal Virtual Constant \texttt{1.000} (\texttt{T22a})}\\[1pt]
   {\tiny $v_S(x)=(c_S^*)^\top x_S \approx 1.000$,\;$c_S^*=H_{SS}^{-1}\mu_S=\frac{\alpha}{1+\alpha}c_S^{\mathrm{unb}}$}\\
   {\tiny $\Rightarrow$ \textbf{0 extra bias tensors} (unconditional low-SNR cure)}
 };
 \node[panel, text width=7.5cm, align=center] (prune) at (3.85, 1.50) {
-  \textbf{\color{deep}\texttt{SBDWR-Core} Zero-Bias Pruning (\texttt{QK\_K=256})}\\[1pt]
+  \textbf{\color{deep}\texttt{VCQ-Core} Zero-Bias Pruning (\texttt{QK\_K=256})}\\[1pt]
   {\tiny 1.\,Rank by $\|W_{:,j}\|_2^2\sigma_j^2$ + protect top-256 sinks ($S_{\mathrm{prot}}$)}\\
   {\tiny 2.\,Top-4 sparse Schur ($|\rho|{>}0.25$): $W_K \mathrel{+}= W_P B$ (Wishart-safe)}\\
   {\tiny 3.\,Sink fold: $W_S \mathrel{+}= \Delta b_{\mathrm{res}}(c_S^*)^\top$ (\textbf{9/10} \texttt{FLAP-EB}, \textbf{10/10} \texttt{Wanda})}
 };
 \draw[arr] (vc.south) -- (prune.north);
 
-% === TOP-RIGHT PANEL: Scattered Sinks vs Q3c 256-Col Block-Schur (x: 8.5..17.2cm) ===
+% === TOP-RIGHT PANEL: Scattered Sinks vs Q3c 256-Col Block-Schur ===
 \node[panel, fill=softred!55, draw=crimsonc!75, text width=8.4cm, align=center] (scat) at (12.85, 3.12) {
   \textbf{\color{crimsonc}(B) Baseline \texttt{Q1\_H} / \texttt{Q3d} / \texttt{Q3e}: Scattered High-DC Sinks}\\[1pt]
   {\tiny Sinks trapped inside body superblocks inflate every shared 2-bit scale $d$}
 };
-% 4 mini superblocks showing scattered red S cleanly separated inside each blue block
 \node[body, minimum width=1.42cm, minimum height=0.40cm] at (9.46, 2.38) {\tiny Blk 0};
 \node[sink, minimum width=0.34cm, minimum height=0.40cm] at (10.37, 2.38) {\tiny\textbf{S}};
 \node[body, minimum width=1.42cm, minimum height=0.40cm] at (11.56, 2.38) {\tiny Blk 1};
@@ -708,25 +713,23 @@ Five high-signal empirical findings validate Pillars~XXI--XXII:
 
 % === BOTTOM FULL-WIDTH PANEL: Within-Head 32-Col Sub-Block Sink Isolation (S_128)^H ===
 \node[draw=tealc!85, thick, rounded corners=3pt, fill=softteal!45, minimum width=17.2cm, minimum height=2.25cm] (whframe) at (8.60, -0.78) {};
-\node[font=\scriptsize\bfseries\color{tealc}] at (8.60, 0.12) {(C) Ecosystem-Safe Within-Head 32-Col Sub-Block Sink Isolation: $(S_{128})^H \in \Geco$ (\texttt{attn\_output}, $P_{\mathrm{res}}=I$, 0 bytes, 0 kernel)};
+\node[font=\scriptsize\bfseries\color{tealc}] at (8.60, 0.12) {(C) Within-Head 32-Col Sub-Block Sink Isolation (\texttt{SNR-Subblock32}): $(S_{128})^H\in\Geco$ (\texttt{attn\_out}, $P_{\mathrm{res}}=I$, 0\,B)};
 \node[font=\tiny\color{muted}] at (5.80, -0.18) {One 256-Col Superblock = 2 Heads $\times$ (4 $\times$ 32-Col Sub-Blocks, indep.\ scales \texttt{ls})};
 
-% Head h (4 x 32-col sub-blocks, clean 2-line cells, zero crowding)
 \node[sink, minimum width=1.18cm, minimum height=0.58cm] (h1s)  at (0.95, -0.75) {\tiny 32 \textbf{S}\\[-1pt]\tiny\texttt{ls}$_0$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h1b1) at (2.25, -0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_1$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h1b2) at (3.55, -0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_2$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h1b3) at (4.85, -0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_3$};
-% Head h+1 (4 x 32-col sub-blocks)
 \node[sink, minimum width=1.18cm, minimum height=0.58cm] (h2s)  at (6.75, -0.75) {\tiny 32 \textbf{S}\\[-1pt]\tiny\texttt{ls}$_4$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h2b1) at (8.05, -0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_5$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h2b2) at (9.35, -0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_6$};
 \node[eco,  minimum width=1.18cm, minimum height=0.58cm] (h2b3) at (10.65,-0.75) {\tiny 32 B\\[-1pt]\tiny\texttt{ls}$_7$};
-% Outcome badge on right (luxurious spacing!)
+
 \node[panel, fill=white, draw=tealc!90, text width=4.85cm, align=center] (badge) at (14.40, -0.82) {
   {\scriptsize\textbf{\color{tealc}Head-Local Block-Schur (\texttt{T22b})}}\\[1pt]
   {\tiny Centered-$\Sigma_{RR}$ on clean 96-col body}\\
   {\tiny $\rightarrow$ absorb residual into 32-col \textbf{S}}\\
-  {\tiny \textbf{\color{tealc}$-21.65\%$ MSE} in real-codec \texttt{IQ2\_XXS} (\texttt{E25})}
+  {\tiny \textbf{\color{tealc}E25 Real 30B: 44/52 wins (35/52 acc)}}
 };
 \draw[arr, draw=tealc!90] (h2b3.east) -- (badge.west |- h2b3.east);
 
@@ -736,36 +739,189 @@ Five high-signal empirical findings validate Pillars~XXI--XXII:
 \draw[arr, dashed, draw=accent!80] (q3c.south) -- (12.85, 0.35);
 \end{tikzpicture}
 \vspace{-4pt}
-\caption{\textbf{Architectural Blueprint: Virtual Constant \texttt{1.000}, Block-Schur Sink-Last (\texttt{Q3c}), and Ecosystem-Safe Within-Head $(S_{128})^H$ Isolation.} \textbf{(A)}~The internal virtual constant enables zero-bias \texttt{SBDWR-Core} pruning via Top-4 sparse Schur and Sherman--Morrison sink folding. \textbf{(B)}~Evicting scattered high-DC sinks out of body superblocks before Block-Schur sink-last re-quantization (\texttt{Q3c}) explains the $-14.35\%$ 2-bit \texttt{IQ2\_XXS} gain. \textbf{(C)}~To bring sink eviction to \texttt{attn\_output} without breaking RoPE/GQA or $P_{\mathrm{res}}=I$, $(S_{128})^H\in\Geco$ packs each head's top-32 sinks into a dedicated 32-weight GGML sub-block with independent scale \texttt{ls} ($-21.65\%$ synthetic real-codec \texttt{IQ2\_XXS} verification).}
+\caption{\textbf{Architectural Blueprint: Virtual Constant \texttt{1.000}, Block-Schur Sink-Last (\texttt{Q3c}), and Ecosystem-Safe Within-Head $(S_{128})^H$ Isolation.} \textbf{(A)}~The internal virtual constant enables zero-bias \texttt{VCQ-Core} pruning via Top-4 sparse Schur and Sherman--Morrison sink folding. \textbf{(B)}~Evicting scattered high-DC sinks out of body superblocks before Block-Schur sink-last re-quantization (\texttt{Q3c}) explains the $-14.35\%$ 2-bit \texttt{IQ2\_XXS} gain. \textbf{(C)}~To bring sink eviction to \texttt{attn\_output} without breaking RoPE/GQA or $P_{\mathrm{res}}=I$, $(S_{128})^H\in\Geco$ (\texttt{SNR-Subblock32}) packs each head's top-32 sinks into a dedicated 32-weight GGML sub-block with independent scale \texttt{ls} ($44/52$ MSE wins and $35/52$ accepted in \texttt{E25} 30B deployment).}
 \label{fig:architecture}
 \end{figure*}
 
+% ============================================================================
+\subsection{End-to-End 30B Stock-GGUF Deployment (\texttt{E25}, \texorpdfstring{$7.72$\,GiB}{7.72 GiB} \texttt{Nagi-VCQ-2.38bpw})}
+\label{sec:e25}
+
+To test whether the layer-level \texttt{VCQ} physics transfers to a real full-scale 30B reasoning deployment under unmodified stock \texttt{llama.cpp}, we integrated both ecosystem-safe VCQ mechanisms---\textbf{\texttt{SNR-Subblock32}} on \texttt{attn\_output} under $(S_{128})^H\in\Geco$ and Law~\#30-gated \textbf{\texttt{Q3c}} on \texttt{ffn\_down}---into the pure weight-space compiler~\cite{nagi_v3} alongside $\Geco$ gauges, 1-pass Block-Newton Schur-CDQ, and protected K/V \& NoPE bit allocation, compiling all $52/52$ layers ($417/417$ linear matrices) of \texttt{Muse-Glimmer-1.5-30B} in a single H200 run (\texttt{wall\_s}\,$=3{,}142.57$\,s, $52.4$\,min).
+
+The compiled artifact, \ggufname{}, occupies exactly \textbf{8,288,722,720\,B} (\textbf{7.7195\,GiB}, \textbf{2.3806\,bpw}, \texttt{file\_type}\,$=19$, $731$ tensors: $170$ \texttt{IQ2\_XXS}, $48$ \texttt{IQ2\_XS}, $78$ \texttt{IQ2\_S}, $3$ \texttt{IQ3\_XXS}, $1$ \texttt{IQ3\_S}, $1$ \texttt{Q3\_K}, $113$ \texttt{Q4\_K}, $4$ \texttt{Q8\_0}, $313$ \texttt{F32}; $0.0\%$ silent fallback, $P_{\mathrm{res}}=I$, bit-identical \texttt{mmproj}/\texttt{DFlash-2}). This sub-$8$\,GiB build is \textbf{2.2834\,GiB ($22.8\%$) smaller} than \texttt{Unsloth UD-IQ2\_XXS} ($10.0029$\,GiB) and only $+0.3107$\,GiB ($+4.2\%$) above \texttt{Stock --imatrix IQ2\_XXS} ($7.4088$\,GiB).
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+% --- Panel (a): 52-Layer In-Pipeline Paired VCQ Guard Telemetry (E25) ---
+\begin{axis}[
+  name=axE1,
+  width=0.455\textwidth, height=4.85cm,
+  xlabel={\scriptsize Layer index $\ell$ (\texttt{Muse-Glimmer-1.5-30B}, 52 layers)},
+  ylabel={\scriptsize Paired Layer MSE Ratio ($<1$ wins)},
+  xmin=-1, xmax=52, ymin=0.908, ymax=1.022,
+  xtick={0,10,20,30,40,51},
+  ytick={0.92,0.94,0.96,0.98,1.00,1.02},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  xlabel style={yshift=2pt}, ylabel style={yshift=-2pt},
+  legend style={at={(0.98,0.03)}, anchor=south east, font=\tiny, fill=white, fill opacity=0.94, draw=rulecol, inner sep=1.5pt, legend columns=2, column sep=2pt},
+  title={\scriptsize\textbf{(a) 52-Layer Paired VCQ Telemetry (\texttt{E25})}},
+  title style={yshift=-4pt}
+]
+\draw[deep, dashed, thick] (axis cs:-1,1.0) -- (axis cs:52,1.0);
+% Subtle curve connecting all 52 SNR-Subblock32 layers
+\addplot[color=accent!45, thin, mark=none, forget plot] coordinates {
+(0,0.9552) (1,0.9740) (2,0.9788) (3,0.9356) (4,0.9776) (5,0.9744) (6,0.9811) (7,0.9523) (8,1.0021) (9,0.9437) (10,0.9651) (11,0.9438) (12,0.9682) (13,0.9702) (14,0.9582) (15,0.9793) (16,0.9714) (17,0.9893) (18,0.9884) (19,0.9972) (20,0.9781) (21,0.9935) (22,0.9915) (23,0.9961) (24,0.9983) (25,0.9971) (26,0.9918) (27,1.0075) (28,1.0046) (29,0.9782) (30,0.9931) (31,0.9735) (32,0.9925) (33,0.9789) (34,0.9973) (35,1.0033) (36,0.9843) (37,0.9949) (38,0.9830) (39,0.9939) (40,0.9904) (41,1.0102) (42,1.0085) (43,0.9990) (44,1.0023) (45,0.9880) (46,0.9939) (47,1.0031) (48,0.9964) (49,0.9796) (50,0.9839) (51,0.9827)
+};
+% SNR-Subblock32 accepted (35/52)
+\addplot[only marks, mark=*, mark size=1.6pt, color=accent] coordinates {
+(0,0.9552) (1,0.9740) (2,0.9788) (3,0.9356) (4,0.9776) (7,0.9523) (11,0.9438) (12,0.9682) (13,0.9702) (14,0.9582) (15,0.9793) (16,0.9714) (17,0.9893) (19,0.9972) (21,0.9935) (22,0.9915) (23,0.9961) (24,0.9983) (25,0.9971) (26,0.9918) (29,0.9782) (30,0.9931) (31,0.9735) (32,0.9925) (33,0.9789) (34,0.9973) (36,0.9843) (37,0.9949) (38,0.9830) (39,0.9939) (43,0.9990) (46,0.9939) (48,0.9964) (50,0.9839) (51,0.9827)
+};
+\addlegendentry{SNR acc (35)}
+% SNR-Subblock32 guarded/rejected (17/52)
+\addplot[only marks, mark=o, mark size=1.6pt, color=accent!80] coordinates {
+(5,0.9744) (6,0.9811) (8,1.0021) (9,0.9437) (10,0.9651) (18,0.9884) (20,0.9781) (27,1.0075) (28,1.0046) (35,1.0033) (40,0.9904) (41,1.0102) (42,1.0085) (44,1.0023) (45,0.9880) (47,1.0031) (49,0.9796)
+};
+\addlegendentry{SNR guard (17)}
+% Q3c accepted (8/23)
+\addplot[only marks, mark=triangle*, mark size=2.0pt, color=tealc] coordinates {
+(5,0.9717) (6,0.9491) (7,0.9551) (30,0.9994) (38,0.9992) (43,0.9993) (44,0.9977) (45,0.9989)
+};
+\addlegendentry{Q3c acc (8)}
+% Q3c guarded/rejected (15/23)
+\addplot[only marks, mark=triangle, mark size=2.0pt, color=crimsonc] coordinates {
+(0,0.9657) (1,0.9467) (2,0.9933) (3,0.9307) (4,0.9253) (39,1.0009) (40,1.0007) (41,1.0012) (42,1.0003) (46,1.0003) (47,1.0010) (48,1.0009) (49,1.0025) (50,1.0043) (51,1.0071)
+};
+\addlegendentry{Q3c guard (15)}
+
+\node[font=\tiny\bfseries, color=accent, anchor=west] at (axis cs:6.8,0.9355) {\texttt{L03} 0.936};
+\draw[->, thin, color=accent] (axis cs:6.7,0.9356) -- (axis cs:3.7,0.9356);
+\node[font=\tiny\bfseries, color=crimsonc, anchor=west] at (axis cs:6.8,0.9215) {\texttt{L04} 0.925};
+\draw[->, thin, color=crimsonc] (axis cs:6.7,0.9225) -- (axis cs:4.6,0.9250);
+\node[font=\tiny\bfseries, color=tealc, anchor=west] at (axis cs:12.5,0.9488) {\texttt{L06} acc 0.949};
+\draw[->, thin, color=tealc] (axis cs:12.3,0.9491) -- (axis cs:6.8,0.9491);
+\end{axis}
+
+% --- Panel (b): End-to-End BF16 KL across val_128 & val_long_2048 ---
+\begin{axis}[
+  name=axE2,
+  at={($(axE1.east)+(1.35cm,0)$)}, anchor=west,
+  width=0.435\textwidth, height=4.85cm,
+  ybar=2pt, bar width=6.0pt,
+  ymin=0, ymax=1.10,
+  ylabel={\scriptsize BF16 KL Divergence ($\downarrow$)},
+  symbolic x coords={Math,Code,SciCh,STEM,FineW,M-2K},
+  xtick=data,
+  xticklabel style={font=\scriptsize},
+  ytick={0,0.2,0.4,0.6,0.8,1.0},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  ylabel style={yshift=-2pt},
+  legend style={at={(0.50,0.98)}, anchor=north, font=\tiny, fill=white, fill opacity=0.95, draw=rulecol, inner sep=1.5pt, legend columns=2, column sep=4pt},
+  title={\scriptsize\textbf{(b) End-to-End 30B BF16 KL (\texttt{val\_128} \& 2K CoT)}},
+  title style={yshift=-4pt}
+]
+\addplot[fill=crimsonc!72, draw=crimsonc] coordinates {
+  (Math,0.6275) (Code,0.7791) (SciCh,0.8027) (STEM,0.4036) (FineW,0.6640) (M-2K,0.5903)
+};
+\addlegendentry{Stock \texttt{IQ2\_XXS} (7.41G)}
+\addplot[fill=accent!85, draw=accent] coordinates {
+  (Math,0.1757) (Code,0.2285) (SciCh,0.2367) (STEM,0.1445) (FineW,0.2617) (M-2K,0.2124)
+};
+\addlegendentry{\texttt{Nagi-VCQ} (7.72G)}
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:Math,0.635) {3.57$\times$};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:Code,0.785) {3.41$\times$};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:SciCh,0.808) {3.39$\times$};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:STEM,0.410) {2.79$\times$};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:FineW,0.670) {2.54$\times$};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:M-2K,0.596) {2.78$\times$};
+\end{axis}
+\end{tikzpicture}
+\vspace{-4pt}
+\caption{\textbf{End-to-End 30B Stock-GGUF Deployment (\texttt{E25}, \texttt{Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf}, $7.7195$\,GiB).} \textbf{(a)}~Isolated in-pipeline paired guard telemetry across all 52 layers: \texttt{SNR-Subblock32} wins overall MSE on \textbf{44/52} layers (\textbf{35/52} accepted, geomean $0.9840$, best \texttt{L03} NoPE $0.9356$); Law~\#30-triggered \texttt{Q3c} wins \textbf{13/23} (\textbf{8/23} accepted, best overall \texttt{L04} $0.9253$ caught by $p_{99.9}$ guard, best accepted \texttt{L06} $0.9491$). \textbf{(b)}~Integrated end-to-end BF16 KL divergence under stock \texttt{llama.cpp}: \texttt{Nagi-VCQ-2.38bpw} cuts KL by \textbf{2.54$\times$--3.57$\times$} across all 5 \texttt{val\_128} domains and \textbf{2.78$\times$} on 2048-token Math Long-CoT (\texttt{M-2K}) over \texttt{Stock --imatrix IQ2\_XXS}.}
+\label{fig:e25}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Master \texttt{E25} 30B Validation Scorecard (\texttt{Muse-Glimmer-1.5-30B}, Unmodified Stock \texttt{llama.cpp}).} \textbf{Top:} Isolated marginal VCQ paired telemetry inside the 52-layer compile (\texttt{nagi\_v3\_omega\_summary.json}). \textbf{Bottom:} End-to-end stock-GGUF deployment fidelity and official reasoning benchmarks comparing $7.72$\,GiB \texttt{Nagi-VCQ-2.38bpw} against $7.41$\,GiB \texttt{Stock --imatrix IQ2\_XXS} and $2.28$\,GiB larger $10.00$\,GiB \texttt{Unsloth UD-IQ2\_XXS} (\texttt{tier012\_gate\_summary.json}, \texttt{crown5\_master\_summary.json}, \texttt{gen\_summary\_*.json}).}
+\label{tab:e25}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\multicolumn{6}{@{}l@{}}{\textbf{Part A: Isolated Marginal VCQ Telemetry Inside 52-Layer 30B Compile (\texttt{wall\_s}\,$=3{,}142.57$\,s, $417/417$ linear matrices)}} \\
+\midrule
+\textbf{In-Pipeline Paired VCQ Module} & \textbf{Eval.} & \textbf{MSE Wins} & \textbf{Acc.} & \textbf{Geomean / Best} & \textbf{Guard Breakdown} \\
+\midrule
+\texttt{SNR-Sub32} (\texttt{attn\_out}, $(S_{128})^H$) & 52/52 & \textbf{44/52} (84.6\%) & \textbf{35/52} & \textbf{0.9840} / \texttt{L03} \textbf{.9356} & $7$ $\ell_{\max}$, $2$ $p_{99.9}$, $8$ no-imp. \\
+\texttt{Q3c} Block-Schur (\texttt{ffn\_down}, Law~\#30) & 23/52$^\dagger$ & \textbf{13/23} (56.5\%) & \textbf{8/23} & \textbf{0.9845} / \texttt{L04} \textbf{.9253} & $5$ $p_{99.9}$ (\texttt{L00--L04}), $10$ no-imp. \\
+\midrule
+\multicolumn{6}{@{}l@{}}{\textbf{Part B: End-to-End Integrated Stock-GGUF Deployment \& Official Benchmarks (Unmodified \texttt{llama.cpp})}} \\
+\midrule
+\textbf{End-to-End Metric} & \textbf{\texttt{Nagi-VCQ}} & \textbf{\texttt{Stock}} & \textbf{\texttt{Unsloth}} & \textbf{Delta / Ratio} & \textbf{Statistical / Hygiene Verdict} \\
+\midrule
+GGUF Size ($731$ tensors) & \textbf{7.7195\,GiB} & 7.4088\,GiB & 10.0029\,GiB & $+0.31$ / $\mathbf{-2.28\,\text{GiB}}$ & $2.3806$\,bpw; $0\%$ fallb.; \textbf{22.8\% smaller} \\
+Live Smoke (Math/Code/JSON) & \textbf{3 / 3} & 2 / 3 & --- & \textbf{Pass} vs.\ Code fail & $0$ leaks; Stock failed code prompt \\
+WikiText-2 PPL (\texttt{BF16}\,$=6.7090$) & \textbf{8.5054} & 9.9122 & 7.1692 & $\mathbf{-1.4068}$ ($-43.9\%$) & Closes $43.9\%$ of Stock PPL gap \\
+WikiText-2 KLD / Top-1 & \textbf{.3188}/\textbf{78.1\%} & .4981/72.9\% & .0930/88.4\% & $\mathbf{-36.0\%}$/$\mathbf{+5.15\,\text{pp}}$ & $1.56\times$ lower WT2 KLD vs.\ Stock \\
+C4 KLD / Top-1 & \textbf{.3190}/\textbf{75.6\%} & .5136/68.9\% & .0964/86.8\% & $\mathbf{-37.9\%}$/$\mathbf{+6.76\,\text{pp}}$ & $1.61\times$ lower C4 KLD vs.\ Stock \\
+\texttt{val\_128} Overall KL ($131\text{K}$ tok) & \textbf{0.2144} & 0.6260 & 0.0793 & \textbf{2.92$\times$} ($-65.8\%$) & $\beta\in[.906,.958]$ vs.\ $[.637,.801]$ \\
+\quad Math / Code / Sci-Chat KL & \textbf{.176}/\textbf{.229}/\textbf{.237} & .628/.779/.803 & .082/.111/.117 & \textbf{3.57}/\textbf{3.41}/\textbf{3.39$\times$} & Reasoning channels crushed $>3.3\times$ \\
+\quad College STEM / FineWeb KL & \textbf{.1445}/\textbf{.2617} & .4036/.6640 & .0387/.0821 & \textbf{2.79$\times$} / \textbf{2.54$\times$} & Universal $5/5$ domain sweep \\
+\texttt{val\_long\_2048} All / Math-CoT & \textbf{.2951}/\textbf{.2124} & .6393/.5903 & .0977/.0702 & \textbf{2.17$\times$} / \textbf{2.78$\times$} & Tail 1K--2K KL: $.2602$ vs.\ $.4738$ \\
+\midrule
+\textbf{EvalPlus+} \texttt{pass@3} ($488\times 3$) & \textbf{87.50\%} & --- & 87.09\% & \textbf{+0.41\,pp} ($12$--$10$) & \textbf{Beats 10\,GiB Unsloth} ($p{=}.832$) \\
+\quad \textbf{HumanEval+} \texttt{pass@3} ($163$) & \textbf{96.93\%} & --- & 94.48\% & \textbf{+2.45\,pp} ($5$--$1$) & \textbf{HE Base 99.39\%} exact tie ($0$--$0$) \\
+\quad EvalPlus+ \texttt{avg@3} ($1{,}450$ gens) & \textbf{83.13\%} & --- & 84.43\% & $-1.30$\,pp ($[-3.2,.6]$) & \textbf{Tied} ($p{=}.198$); \textbf{0 loops, 0 leaks} \\
+\textbf{IFEval} Prompt Strict ($522$) & \textbf{88.89\%} & --- & 91.19\% & $-2.30$\,pp ($[-4.8,.2]$) & \textbf{Tied} ($p{=}.099$); 3 loops, 0 leaks \\
+\quad IFEval Inst.\ Strict ($522$) & \textbf{92.94\%} & --- & 94.41\% & $-1.47$\,pp ($[-3.2,.2]$) & \textbf{Tied} ($p{=}.100$); loose $90.2/93.8\%$ \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize $^\dagger$29/52 mid-depth FFN layers skipped by Law~\#30; best accepted \texttt{Q3c} is \texttt{L06} ($0.9491$, $-5.09\%$), accepted geomean $0.9836$.}
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:e25} and Figure~\ref{fig:e25} establish three rigorous empirical outcomes:
+\begin{enumerate}
+  \item \textbf{Direct Proof of Isolated Marginal VCQ Gains on Real 30B Layers (Part~A):} Inside the live 52-layer compile, every \texttt{attn\_output} matrix runs a paired comparison between \texttt{SNR-Subblock32} ($(S_{128})^H$) and the incumbent $\Geco$ \texttt{default\_wo\_rms} gauge. \texttt{SNR-Subblock32} reduces held-out layer MSE on \textbf{44/52 layers} ($84.6\%$, geomean \textbf{0.9840}, peaking at \texttt{L03} NoPE \textbf{0.9356} [$-6.44\%$] and \texttt{L11} NoPE $0.9438$ [$-5.62\%$]) and passes all tail/spike guards on \textbf{35/52 layers} (accepted geomean $0.9811$; the remaining 17 rejections break down into $7$ $\ell_{\max}$ spike guards, $2$ $p_{99.9}$ guards, and $8$ \texttt{overall\_no\_improve}). On \texttt{ffn\_down}, the Law~\#30 trigger fires on $23/52$ layers (cleanly skipping $29$ low-DC mid layers), winning overall MSE on \textbf{13/23} ($56.5\%$, geomean $0.9845$, best \texttt{L04} \textbf{0.9253} [$-7.47\%$]) and passing all guards on \textbf{8/23} (\texttt{L05--L07, L30, L38, L43--L45}, best accepted \texttt{L06} \textbf{0.9491} [$-5.09\%$]). Notably, all $5$ early layers \texttt{L00--L04} achieved strong overall MSE wins ($0.9253$--$0.9933$) yet were cleanly protected by the $p_{99.9}$ guard, while $10$ late layers hit \texttt{overall\_no\_improve} ($1.0003$--$1.0071$).
+  \item \textbf{Massive Integrated End-to-End Fidelity Gain Over Stock \texttt{IQ2\_XXS} (Part~B):} Under unmodified stock \texttt{llama.cpp}, the integrated $7.7195$\,GiB \texttt{Nagi-VCQ-2.38bpw} artifact passes \textbf{3/3} live reasoning smoke tests (whereas $7.41$\,GiB \texttt{Stock --imatrix IQ2\_XXS} fails code generation with empty content after $1{,}068$ reasoning characters), cuts full WikiText-2 PPL from $9.9122 \to \mathbf{8.5054}$ ($-1.4068$, closing $43.9\%$ of Stock's gap to BF16 $6.7090$), lowers WT2/C4 KLD by \textbf{$-36.0\%$/$-37.9\%$} with $+5.15$/$+6.76$\,pp higher exact Top-1 agreement, and slashes \texttt{val\_128} BF16 KL by \textbf{2.92$\times$ overall} ($0.2144$ vs.\ $0.6260$)---\textbf{3.57$\times$} on Harmony Math, \textbf{3.41$\times$} on Code, \textbf{3.39$\times$} on Sci-Chat, \textbf{2.79$\times$} on STEM, \textbf{2.54$\times$} on FineWeb, and \textbf{2.17$\times$} overall / \textbf{2.78$\times$} Math on 2048-token Long-CoT (\texttt{val\_long\_2048})---while restoring logit calibration slopes from $\beta_{\mathrm{top10}}\in[0.637,0.801]$ to $[0.906,0.958]$.
+  \item \textbf{Punching $+2.28$\,GiB Above Its Weight on Official External Benchmarks:} Despite occupying \textbf{2.2834\,GiB ($22.8\%$) less memory} than $10.0029$\,GiB \texttt{Unsloth UD-IQ2\_XXS} (which retains $160$ \texttt{IQ3\_XXS} and $73$ \texttt{IQ3\_S} tensors vs.\ $170$ true 2-bit \texttt{IQ2\_XXS} tensors in \texttt{Nagi-VCQ-2.38bpw}), \texttt{Nagi-VCQ-2.38bpw} \emph{exceeds} $10.00$\,GiB Unsloth on official hardened \texttt{EvalPlus+ pass@3} (\textbf{87.50\% vs.\ 87.09\%}, $+0.41$\,pp, $12$--$10$, $488$ paired $\times 3$) and \textbf{HumanEval+ pass@3} (\textbf{96.93\% vs.\ 94.48\%}, $+2.45$\,pp, $5$--$1$; \texttt{HumanEval Base pass@3} exact \textbf{99.39\%} tie), remains statistically tied on \texttt{EvalPlus+ avg@3} ($83.13\%$ vs.\ $84.43\%$, $p=0.198$) with \textbf{0 repetition loops and 0 Harmony leaks} across $1{,}450$ generations, and stays statistically tied ($\alpha=0.05$) on official Google \texttt{IFEval} Prompt Strict (\textbf{88.89\% vs.\ 91.19\%}, $p=0.099$) and Instruction Strict (\textbf{92.94\% vs.\ 94.41\%}, $p=0.100$; $3$ loops, $0$ leaks across $523$ generations; loose metrics trail by $-3.26$/$-2.11$\,pp, $p\le 0.011$).
+\end{enumerate}
+
+\paragraph{Strict Attribution Honesty.}
+We separate two distinct causal claims in \texttt{E25}: (a)~the \textbf{2.54$\times$--3.57$\times$} end-to-end KL reduction over \texttt{Stock --imatrix IQ2\_XXS} reflects the \emph{integrated} \texttt{Nagi-VCQ} compiler stack ($\Geco$ bilinear gauges + Block-Newton Schur-CDQ + protected K/V \& NoPE bit allocation + VCQ \texttt{SNR-Subblock32} \& \texttt{Q3c}), not VCQ alone; (b)~the \emph{isolated marginal contribution} of VCQ on real 30B layers is measured directly by the 52-layer in-pipeline paired guard telemetry (Part~A of Table~\ref{tab:e25}: $44/52$ \texttt{SNR-Subblock32} MSE wins / $35/52$ accepted; $13/23$ \texttt{Q3c} MSE wins / $8/23$ accepted); and (c)~a standalone full-model end-to-end ablation compiling the identical $7.72$\,GiB budget with \texttt{sbdwr\_q2=False} is left as a clean follow-up (\S\ref{sec:limitations}).
+
+% ============================================================================
 \section{Boundary Laws, Related Work, Limitations \& Future Work}
 \label{sec:discussion}
 
 \subsection{Summary of Boundary Laws}
-\crownbox{Five Empirical \& Formal Boundary Laws Established in \texttt{E24}}{
+\crownbox{Five Empirical \& Formal Boundary Laws Established in \texttt{E24}--\texttt{E25}}{
 \footnotesize
 \begin{itemize}
   \item \textbf{Law~\#27 (SwiGLU Zero-Death Myth):} $0.000\%$ solid-zero and $0.000\%$ $>90\%$-zero across $1.71\text{M}$ SwiGLU/SiLU neurons vs.\ $6.091\%$ / $90.090\%$ in ReLU \texttt{OPT-1.3B}. Dead-zero pruning is strictly a ReLU artifact.
   \item \textbf{Law~\#28 (Naive Median Strictly Loses; \texttt{T21c}):} Median folding loses $0/18$ ($+1.14\%$, $t{=}-2.81$) at $L{=}1$ and compounds as $O(L^2\delta^2)$ past crossover $L^*$.
   \item \textbf{Law~\#29 (Anti-PermPack Range Blowup; \texttt{T22d}):} Sorting columns by $\sigma_j\|W_{:,j}\|$ causes deterministic $(w_{\mathrm{hi}},\sigma_{\mathrm{lo}})+(w_{\mathrm{lo}},\sigma_{\mathrm{hi}})$ superblock collisions, losing $0/18$ ($+15.5\%$, $t{=}-4.40$) on \texttt{IQ2\_XXS}.
-  \item \textbf{Law~\#30 (Stock Re-Quant Activation Gate; \texttt{T22c}):} Stock \texttt{Q3c} beats \texttt{Q1\_H} iff $\delta_{S,\mathrm{req}} < G_{\mathrm{c+s}}$: wins $16/18$ on high-DC 2-bit \texttt{IQ2\_XXS}, reverses on 4-bit \texttt{IQ4\_XS} and low-DC mid layers; requires a monotone per-layer gate.
-  \item \textbf{Law~\#31 (Heavy-Tail Saturation of Fixed $m_4/m_2$ $\beta$):} With $15\%$--$72\%$ of FFN neurons naturally at $\kappa>100$, fixed additive $\beta=0.05\,m_4/m_2$ degrades bulk MSE; decoupling into \texttt{SBDWR-Core} ($\beta=0$) restores $9/10$ wins vs.\ \texttt{FLAP} and $10/10$ vs.\ \texttt{Wanda}.
+  \item \textbf{Law~\#30 (Stock Re-Quant Activation Gate; \texttt{T22c}):} Stock \texttt{Q3c} beats \texttt{Q1\_H} iff $\delta_{S,\mathrm{req}} < G_{\mathrm{c+s}}$: wins $16/18$ on high-DC 2-bit \texttt{IQ2\_XXS} (\texttt{E24}) and $13/23$ triggered layers ($8/23$ accepted) in \texttt{E25}, reversing on 4-bit \texttt{IQ4\_XS} and low-DC mid layers; requires a monotone per-layer gate.
+  \item \textbf{Law~\#31 (Heavy-Tail Saturation of Fixed $m_4/m_2$ $\beta$):} With $15\%$--$72\%$ of FFN neurons naturally at $\kappa>100$, fixed additive $\beta=0.05\,m_4/m_2$ degrades bulk MSE; decoupling into \texttt{VCQ-Core} ($\beta=0$) restores $9/10$ wins vs.\ \texttt{FLAP} and $10/10$ vs.\ \texttt{Wanda}.
 \end{itemize}
 }
 
 \subsection{Honest Positioning Against Prior Art}
-\textbf{Structured Pruning:} \texttt{Wanda}~\cite{sun2024wanda} and \texttt{SparseGPT}~\cite{frantar2023sparsegpt} rely on uncentered second moments ($H$), conflating static DC with variance. \texttt{FLAP}~\cite{an2024flap} directly precedes our use of channel variance and mean absorption, but requires explicit bias injection (illegal in stock bias-free GGUFs), ignores inter-channel Schur compensation, and uses heterogeneous layer widths that break scalar \texttt{n\_ff}. \texttt{SliceGPT}~\cite{ashkboos2024slicegpt} performs dense PCA rotations incompatible with post-norm blocks and \texttt{mmproj}/\texttt{DFlash-2} invariance~\cite{nagi_v3}. \texttt{SBDWR-Core} preserves $100\%$ stock bias-free $\QKK=256$ GGUF compatibility via the internal virtual constant \texttt{1.000} and Top-4 sparse Schur.
+\textbf{Structured Pruning:} \texttt{Wanda}~\cite{sun2024wanda} and \texttt{SparseGPT}~\cite{frantar2023sparsegpt} rely on uncentered second moments ($H$), conflating static DC with variance. \texttt{FLAP}~\cite{an2024flap} directly precedes our use of channel variance and mean absorption, but requires explicit bias injection (illegal in stock bias-free GGUFs), ignores inter-channel Schur compensation, and uses heterogeneous layer widths that break scalar \texttt{n\_ff}. \texttt{SliceGPT}~\cite{ashkboos2024slicegpt} performs dense PCA rotations incompatible with post-norm blocks and \texttt{mmproj}/\texttt{DFlash-2} invariance~\cite{nagi_v3}. \texttt{VCQ-Core} preserves $100\%$ stock bias-free $\QKK=256$ GGUF compatibility via the internal virtual constant \texttt{1.000} and Top-4 sparse Schur.
 
-\textbf{Low-Bit PTQ \& Coordinate Descent:} \texttt{GPTQ}~\cite{frantar2023gptq}, \texttt{AWQ}~\cite{lin2024awq}, \texttt{CDQuant}~\cite{nair2024cdquant}, \texttt{QEP}~\cite{arai2025qep}, and \texttt{Nagi-v3-Omega}~\cite{nagi_v3} optimize uncentered $H$-weighted distortion (or activation-scaled equivalents). \texttt{OmniQuant}~\cite{shao2024omniquant} learns shift parameters requiring explicit biases; \texttt{QuIP\#}~\cite{tseng2024quip}, \texttt{QuaRot}~\cite{ashkboos2024quarot}, \texttt{QTIP}~\cite{tseng2024qtip}, and \texttt{SpinQuant}~\cite{liu2025spinquant} rely on online Hadamard/orthogonal rotations outside unmodified stock \texttt{llama.cpp} kernels. \texttt{Q3c} and Within-Head $(S_{128})^H$ operate purely in weight space inside stock GGML superblocks, targeting the exact 2-bit scale-pollution bottleneck left untouched by standard $H$-\texttt{LDLQ+CDQ}.
+\textbf{Low-Bit PTQ \& Coordinate Descent:} \texttt{GPTQ}~\cite{frantar2023gptq}, \texttt{AWQ}~\cite{lin2024awq}, \texttt{CDQuant}~\cite{nair2024cdquant}, \texttt{QEP}~\cite{arai2025qep}, and \texttt{Nagi-v3-Omega}~\cite{nagi_v3} optimize uncentered $H$-weighted distortion (or activation-scaled equivalents). \texttt{OmniQuant}~\cite{shao2024omniquant} learns shift parameters requiring explicit biases; \texttt{QuIP\#}~\cite{tseng2024quip}, \texttt{QuaRot}~\cite{ashkboos2024quarot}, \texttt{QTIP}~\cite{tseng2024qtip}, and \texttt{SpinQuant}~\cite{liu2025spinquant} rely on online Hadamard/orthogonal rotations outside unmodified stock \texttt{llama.cpp} kernels. \texttt{Q3c} and Within-Head \texttt{SNR-Subblock32} ($(S_{128})^H\in\Geco$) operate purely in weight space inside stock GGML superblocks, targeting the exact 2-bit scale-pollution bottleneck left untouched by standard $H$-\texttt{LDLQ+CDQ}.
 
-\subsection{Honest Limitations and Next Steps (\texttt{E25})}
-To maintain strict scientific transparency, we highlight four explicit boundaries of the current evidence:
+\subsection{Honest Limitations and Future Work}
+\label{sec:limitations}
+To maintain strict scientific transparency, we explicitly delineate five boundaries of the current evidence:
 \begin{enumerate}
-  \item \textbf{Layer-Level Held-Out MSE vs.\ End-to-End Model Metrics:} All \texttt{E24} pruning and quantization tournaments evaluate \emph{layer-level held-out multi-domain MSE} (overall, worst-domain, and $p_{99.9}$ token error) across strictly disjoint validation splits. End-to-end full-model GGUF compilation measuring WikiText-2 perplexity, BF16 forward KL divergence (\texttt{val\_128}/\texttt{val\_long\_2048}), and multi-step reasoning benchmarks (\texttt{MATH-500}, \texttt{LiveCodeBench}, \texttt{EvalPlus}, \texttt{IFEval}) has \emph{not yet been executed} and is the explicit scope of follow-up campaign \texttt{E25}.
-  \item \textbf{Audit Coverage \& Pruning Sweep Asymmetry:} On \texttt{Muse-Glimmer-1.5-30B}, $48/52$ layers (\texttt{L00..L47}) completed before the server-bounded $540\text{s}$ deadline (\texttt{L48..L51} deferred). Moreover, \texttt{SBDWR-Core} ($\beta=0$) was designed directly from diagnosing Law~\#31 on \texttt{Glimmer-30B} and \texttt{Qwen3-1.7B} and subsequently validated on the remaining four architectures ($N{=}10$ probe layers across \texttt{OLMo-2}, \texttt{Qwen2.5}, \texttt{SmolLM2}, \texttt{OPT}); re-running $\beta=0$ \texttt{SBDWR-Core} on \texttt{Glimmer-30B} \texttt{L12..L39} remains queued for \texttt{E25}.
-  \item \textbf{Within-Head $(S_{128})^H$ Stage:} Within-Head 32-Col Sub-Block Sink Isolation currently rests on exact $\Geco$ group theory, causal mechanism isolation from \texttt{Q3c}/\texttt{Q3d}/\texttt{Q3e}, and synthetic real-codec \texttt{IQ2\_XXS} verification ($-21.65\%$ MSE). Real-checkpoint \texttt{Muse-Glimmer-1.5-30B} canary gating and full $3.095$\,bpw ($10.0346$\,GiB) 2-bit compilation targeting \texttt{Nagi-v2-SOTA} (\texttt{E22-S2}) constitute \texttt{E25}.
+  \item \textbf{Integrated Pipeline Attribution vs.\ Standalone \texttt{sbdwr\_q2=False} 30B Ablation:} As stated in \S\ref{sec:e25}, the $2.92\times$--$3.57\times$ end-to-end KL gain of \ggufname{} over \texttt{Stock --imatrix IQ2\_XXS} reflects the full integrated \texttt{Nagi-VCQ} compiler ($\Geco$ gauges + Block-Newton Schur-CDQ + protected K/V \& NoPE allocation + VCQ \texttt{SNR-Subblock32} \& \texttt{Q3c}). While the isolated marginal VCQ lift on real 30B layers is directly verified via in-pipeline 52-layer paired guard telemetry ($44/52$ \texttt{SNR-Subblock32}, $13/23$ \texttt{Q3c}), a standalone end-to-end 30B recompile at the exact $7.72$\,GiB budget with \texttt{sbdwr\_q2=False} has not yet been run and is left as a clean follow-up ablation.
+  \item \textbf{End-to-End Evaluation Coverage:} In \texttt{E25}, \texttt{EvalPlus} ($488$ paired problems $\times n=3$, $1{,}450/1{,}626$ gens, $40$ server-timeout errors) and \texttt{IFEval} ($522$ paired prompts, $523/541$ gens, $18$ errors) were graded strictly on the paired completed intersection against $10.00$\,GiB \texttt{Unsloth UD-IQ2\_XXS}; long-context \texttt{RULER} ($16\text{K}/32\text{K}$), \texttt{LiveCodeBench}, and \texttt{MATH-500} generation sweeps for the $7.72$\,GiB tier remain queued, as does evaluating \texttt{Nagi-VCQ} at the higher $3.095$\,bpw ($10.03$\,GiB) iso-size tier against Unsloth.
+  \item \textbf{End-to-End Structured Pruning Deployment:} All \texttt{VCQ-Core} pruning sweeps in \texttt{E24} evaluate layer-level held-out multi-domain MSE ($N{=}10$ probe layers across \texttt{OLMo-2}, \texttt{Qwen2.5}, \texttt{SmolLM2}, and \texttt{OPT} after diagnosing Law~\#31 on \texttt{Glimmer-30B} and \texttt{Qwen3-1.7B}). End-to-end 30B width-pruned GGUF compilation (\texttt{VCQ-Core} $\beta=0$ + 2-bit \texttt{Nagi-VCQ}) remains future work.
+  \item \textbf{Audit Coverage \& Tail-Guard Interaction:} In the \texttt{E24} census of \texttt{Glimmer-30B}, $48/52$ layers (\texttt{L00..L47}) completed before the $540$\,s deadline (\texttt{E25} subsequently compiled all $52/52$ layers). In \texttt{E25}, early-layer \texttt{Q3c} (\texttt{L00--L04}) achieved $-0.7\%$ to $-7.5\%$ overall MSE reductions but tripped the $p_{99.9}$ tail guard, motivating tail-aware sink-block damping in future compilers.
   \item \textbf{Scope of Lean~4 Formalization:} Pillars~XXI--XXII machine-check exact algebraic, quadratic-form, and finite-support probabilistic laws over arbitrary constructive \texttt{OrderedField F}. They do not formalize IEEE-754 rounding errors, finite-sample concentration of empirical covariance estimates, or non-convex global multi-layer transformer dynamics.
 \end{enumerate}
 
@@ -773,7 +929,7 @@ To maintain strict scientific transparency, we highlight four explicit boundarie
 \section{Conclusion}
 \label{sec:conclusion}
 
-By auditing $2.33\text{M}$ channels across six LLM architectures and machine-checking $29$ zero-axiom Lean~4 theorems, we demonstrated that modern bias-free SwiGLU LLMs contain zero dead exact-zero neurons (Law~\#27) yet universally synthesize an internal \textbf{virtual constant \texttt{1.000}} across $256$ sink channels. Exploiting this hidden constant with Sherman--Morrison MMSE shrinkage ($c_S^*=H_{SS}^{-1}\mu_S$) and Top-4 sparse Schur (\texttt{SBDWR-Core}) eliminates explicit bias tensors from structured pruning while beating non-stock \texttt{FLAP} ($9/10$) and \texttt{Wanda} ($10/10$). On real stock 2-bit GGML quantization (\texttt{IQ2\_XXS}), isolating scattered high-DC sinks via Block-Schur (\texttt{Q3c}) reduces held-out MSE by $-14.35\%$ across $16/18$ layers ($6/6$ architectures), while paired ablations isolate cross-head sink eviction as the governing physical mechanism and yield ecosystem-safe Within-Head 32-Col Sub-Block Sink Isolation ($(S_{128})^H\in\Geco$) for zero-overhead end-to-end 2-bit compilation.
+By auditing $2.33\text{M}$ channels across six LLM architectures, machine-checking $29$ zero-axiom Lean~4 theorems, and compiling a full 52-layer 30B stock GGUF artifact, we demonstrated that modern bias-free SwiGLU LLMs contain zero dead exact-zero neurons (Law~\#27) yet universally synthesize an internal \textbf{virtual constant \texttt{1.000}} across $256$ sink channels. Exploiting this hidden constant with Sherman--Morrison MMSE shrinkage ($c_S^*=H_{SS}^{-1}\mu_S$) and Top-4 sparse Schur (\texttt{VCQ-Core}) eliminates explicit bias tensors from structured pruning while beating non-stock \texttt{FLAP} ($9/10$) and \texttt{Wanda} ($10/10$). On real stock 2-bit GGML quantization (\texttt{IQ2\_XXS}), isolating scattered high-DC sinks via Block-Schur (\texttt{Q3c}) reduces held-out MSE by $-14.35\%$ across $16/18$ layers ($6/6$ architectures), while paired ablations isolate cross-head sink eviction as the governing physical mechanism and yield ecosystem-safe Within-Head 32-Col Sub-Block Sink Isolation (\texttt{SNR-Subblock32}, $(S_{128})^H\in\Geco$). Deployed end-to-end in \ggufname{} ($7.7195$\,GiB, $2.3806$\,bpw), \texttt{Nagi-VCQ} delivers direct 52-layer paired VCQ gains (\texttt{44/52} \texttt{SNR-Subblock32}, \texttt{13/23} \texttt{Q3c}), slashes BF16 KL by $2.54\times$--$3.57\times$ over stock \texttt{IQ2\_XXS}, and matches or beats $10.00$\,GiB \texttt{Unsloth UD-IQ2\_XXS} on hardened \texttt{EvalPlus+ pass@3} ($87.50\%$ vs.\ $87.09\%$) and strict \texttt{IFEval} in $2.28$\,GiB less space.
 
 \begin{thebibliography}{99}
 \footnotesize
@@ -782,7 +938,7 @@ By auditing $2.33\text{M}$ channels across six LLM architectures and machine-che
 \bibitem{nagi_v3}
 D.~Quan.
 \newblock Why Low-Bit Stock-GGUF Quantization Fails---and How to Reach Near-Lossless Fidelity: 26 Empirical Boundary Laws, 253 Machine-Checked Lean~4 Theorems, and Pure Weight-Space Compilation (\texttt{Nagi-v3-Omega} \& \texttt{Nagi-v2-SOTA}).
-\newblock Technical Report \texttt{v3.0}, Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25680328}{\texttt{10.5281/zenodo.25680328}}, 2026.
+\newblock Technical Report \texttt{v3.0.0}, Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25729028}{\texttt{10.5281/zenodo.25729028}}, 2026.
 
 \bibitem{an2024flap}
 Y.~An, X.~Zhao, T.~Yu, M.~Tang, and J.~Wang.

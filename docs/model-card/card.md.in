@@ -12,25 +12,29 @@ tags:
 - 2-bit
 - iq2_xxs
 - nagi-quant
+- nagi-vcq
 - math
 - reasoning
 license: other
 ---
 
-[![GitHub · NAGI-QUANT](https://img.shields.io/badge/GitHub-NAGI--QUANT-1647AA?logo=github&logoColor=white&labelColor=101F39&style=flat-square)](https://github.com/nagisanzenin/nagi-quant) [![Zenodo](https://img.shields.io/badge/Zenodo-263D66?style=flat-square)](https://doi.org/10.5281/zenodo.25680328) [![Report PDF](https://img.shields.io/badge/Report%20PDF-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/nagi_quant_theory_v2.pdf) [![Experiments](https://img.shields.io/badge/Experiments-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/experiments/INDEX.md) [![Lean proofs](https://img.shields.io/badge/Lean%20proofs-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/tree/main/formal)
+[![GitHub · NAGI-QUANT](https://img.shields.io/badge/GitHub-NAGI--QUANT-1647AA?logo=github&logoColor=white&labelColor=101F39&style=flat-square)](https://github.com/nagisanzenin/nagi-quant) [![Zenodo](https://img.shields.io/badge/Zenodo-263D66?style=flat-square)](https://doi.org/10.5281/zenodo.25729028) [![Report v3 PDF](https://img.shields.io/badge/Report%20v3%20PDF-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/nagi_quant_theory_v3.pdf) [![VCQ Paper PDF](https://img.shields.io/badge/VCQ%20Paper%20PDF-1647AA?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/vcq_virtual_constant_paper.pdf) [![Experiments](https://img.shields.io/badge/Experiments-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/experiments/INDEX.md) [![Lean proofs](https://img.shields.io/badge/Lean%2022%20Pillars-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/tree/main/formal)
 
-![NAGI v3 Omega & NAGI v2 • Muse-Glimmer 1.5 30B • Near-Lossless 4.492 bpw (14.5655 GiB): −70.7% BF16 KL (3.4×), +0.89% WT2 PPL vs BF16, +4.48 pp LiveCodeBench, −82.4% Harmony Math KL (5.7×) vs Unsloth UD-Q4_K_XL • Plus 2-bit NAGI v2 (10.0346 GiB)](assets/cover.png)
+**[Cite NAGI v3](https://doi.org/10.5281/zenodo.25729028)** · [Research paper](https://nagisanzenin.github.io/research/nagi-quant/) · [VCQ Standalone Paper](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/vcq_virtual_constant_paper.pdf) · [BibTeX](https://nagisanzenin.github.io/research/nagi-quant/citation.bib)
+
+![NAGI v3 Omega & NAGI v2 • Muse-Glimmer 1.5 30B • Near-Lossless 4.492 bpw (14.5655 GiB): −70.7% BF16 KL (3.4×), +0.89% WT2 PPL vs BF16, +4.48 pp LiveCodeBench, −82.4% Harmony Math KL (5.7×) vs Unsloth UD-Q4_K_XL • Plus 2-bit NAGI v2 (10.0346 GiB) & Sub-8 GiB NAGI-VCQ (7.7195 GiB)](assets/cover.png)
 
 {{omega45_paired}}
 
-**[Download NAGI v3 Omega · 14.57 GiB (Near-Lossless 4.49 bpw) ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v3-Omega-NearLossless-4p50bpw.gguf)**  ·  **[Download NAGI v2 · 10.03 GiB (2-Bit IQ2_XXS) ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)**  ·  [Quick start](#quick-start)  ·  [NAGI-QUANT source](https://github.com/nagisanzenin/nagi-quant)
+**[Download NAGI v3 Omega · 14.57 GiB (Near-Lossless 4.49 bpw) ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v3-Omega-NearLossless-4p50bpw.gguf)**  ·  **[Download NAGI v2 · 10.03 GiB (3.095 bpw) ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)**  ·  **[Download NAGI-VCQ · 7.72 GiB (Sub-8 GiB 2.38 bpw) ↓](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf)**  ·  [Quick start](#quick-start)  ·  [NAGI-QUANT source](https://github.com/nagisanzenin/nagi-quant)
 
-This repository ships two stock-GGUF mixed-precision builds of [Muse-Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) for unmodified `llama.cpp`, with zero custom kernels, zero distillation (`0` OPKL steps), and bit-identical compatibility with `mmproj` and `DFlash-2`:
+This repository ships **three** clean stock-GGUF flagship tiers of [Muse-Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) for unmodified `llama.cpp`, with zero custom kernels, zero distillation (`0` OPKL steps), and bit-identical compatibility with `mmproj` and `DFlash-2`:
 
-- **NAGI v3 Omega (`14.5655 GiB`, `4.492 bpw`)** — flagship Near-Lossless build (`44.52 MiB` smaller than `Unsloth UD-Q4_K_XL`). Cuts BF16 KL divergence by **2.8× to 5.7×** across every evaluated corpus (`+0.89%` WikiText-2 perplexity over BF16) and leads on all three external Crown suites (**LiveCodeBench +4.48 pp**, **IFEval +0.74 pp**, **EvalPlus avg@3 +0.37 pp**) with **zero repetition loops** across 2,635 generations.
-- **NAGI v2 (`10.0346 GiB`, `3.095 bpw`)** — flagship 2-bit build for 12 GB VRAM / 16 GB unified memory. Leads `Unsloth UD-IQ2_XXS` on EvalPlus, LiveCodeBench, Gold `avg@5`, held-out OOD accuracy (`+2.34 pp`), and BF16 KL (`−14.2%`).
+- **NAGI v3 Omega (`14.5655 GiB`, `4.492 bpw`)** — flagship Near-Lossless build for **16–24 GB VRAM / 24–32 GB unified memory** (`44.52 MiB` smaller than `Unsloth UD-Q4_K_XL`). Cuts BF16 KL divergence by **2.8× to 5.7×** across every evaluated corpus (`+0.89%` WikiText-2 perplexity over BF16) and leads on all three external Crown suites (**LiveCodeBench +4.48 pp**, **IFEval +0.74 pp**, **EvalPlus avg@3 +0.37 pp**) with **zero repetition loops** across 2,635 generations.
+- **NAGI v2 (`10.0346 GiB`, `3.095 bpw`)** — flagship compact build for **12–16 GB VRAM / 16 GB unified memory**. Leads `Unsloth UD-IQ2_XXS` on EvalPlus, LiveCodeBench, Gold `avg@5`, held-out OOD accuracy (`+2.34 pp`), and BF16 KL (`−14.2%`).
+- **NEW · NAGI-VCQ (`7.7195 GiB`, `2.381 bpw`)** — **first sub-8 GiB stock-GGUF build of `Muse-Glimmer-1.5-30B`** for **10–12 GB VRAM (RTX 3060 / 4070) & 16 GB MacBooks with long context** (`2.28 GiB` smaller than `Unsloth UD-IQ2_XXS`). Powered by **Virtual-Constant Quantization (`Nagi-VCQ`, Lean 4 Pillars XXI–XXII)**, it cuts BF16 KL by **2.5×–3.57×** vs. stock `llama-quantize --imatrix IQ2_XXS` (`−36% / −38%` WT2/C4 KLD, `−1.41` WT2 PPL) while achieving **`87.50%` EvalPlus `pass@3` (`HumanEval+ pass@3 96.93%`, `+2.45 pp` over `10.00 GiB` Unsloth)** and **`88.89%` Google IFEval Prompt Strict** (`0` coding loops, `0` leaks).
 
-[Near-Lossless 4.49 bpw](#near-lossless-449-bpw-nagi-v3-omega) · [2-Bit 3.095 bpw](#ultra-compact-2-bit-nagi-v2-e22-s2) · [Method](#quantization-method) · [Files](#files) · [Quick start](#quick-start) · [Verification](#research-and-verification)
+[Near-Lossless 4.49 bpw](#near-lossless-449-bpw-nagi-v3-omega) · [Compact 3.095 bpw](#ultra-compact-2-bit-nagi-v2-e22-s2) · [Sub-8 GiB NAGI-VCQ 2.38 bpw](#sub-8-gib-pure-2-bit-nagi-vcq--2381-bpw) · [Method](#quantization-method) · [Files](#files) · [Quick start](#quick-start) · [Verification](#research-and-verification)
 
 ---
 
@@ -79,6 +83,36 @@ On the frozen zero-leakage OOD suite (`64` AIME/Olympiad math + `64` MBPP+ code 
 ![2-bit ablation comparing NAGI v2 (E22-S2) and NAGI v3 Omega at 3.095 bpw: WT2 PPL improved 7.1419 to 7.1359 and IFEval strict rose 90.17% to 91.48%, while EvalPlus avg@3 fell 85.41% to 83.61% and prose KLD increased 8.8%, so v3 Omega 3.095 was withheld](assets/omega45_3p095_ablation.png)
 
 The Dual-Harvest compiler also produced an experimental 3.095 bpw build (`10.0346 GiB`). On the exact same size budget, concentrating Softcap-Fisher weight on Harmony reasoning tokens set a new 2-bit **WikiText-2 PPL record (`7.1359` vs `7.1419`)**, lowered `val_128` Harmony Math KL by **−19.2%** below v2, and beat `Unsloth UD-IQ2_XXS` on **IFEval strict (`91.48% vs 91.11%`, `+0.37 pp`)** and tied **RULER (`100.0%`)**, but raised prose KLD (`WT2 0.0982 vs 0.0903`, `+8.8%`) and dropped coding accuracy (**EvalPlus `avg@3` `83.61%` vs v2 `85.41%`**, **LiveCodeBench `−3.10 pp` vs Unsloth**). We withheld that 3.095 bpw build and keep **NAGI v2 (E22-S2)** as the recommended 2-bit release.
+
+---
+
+## Sub-8 GiB Pure 2-Bit (NAGI-VCQ · 2.381 bpw)
+
+**NAGI-VCQ (`7.7195 GiB`, `8,288,722,720 B`, `2.3806 bpw`, `file_type = 19`)** is the first sub-8 GiB stock-GGUF release of `Muse-Glimmer-1.5-30B` — **`2.28 GiB` smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) so a 30B frontier reasoning model runs comfortably inside **10–12 GB VRAM GPUs (RTX 3060 / 4070)** or **16 GB MacBooks** with long context.
+
+Across all 52 layers, `NAGI-VCQ` protects all `104/104` GQA K/V matrices (`Q4_K`/`Q8_0`), all `13/13` Global NoPE `attn_q` projections (`Q4_K`), and `output.weight` (`IQ3_S`), while quantizing **all 52/52 `attn_output` and `ffn_down` matrices to genuine 2-bit (`IQ2_XXS/IQ2_XS/IQ2_S`)** using **Virtual-Constant Quantization (`Nagi-VCQ`, Lean 4 Pillars XXI–XXII)**:
+- **Within-Head 32-Col Sub-Block Sink Isolation (`(S_128)^H ∈ G_stock^eco`, `P_res = I`, `0` extra bytes):** packs scattered attention sinks into sub-block `0` of every head, improving held-out MSE on **`44/52` (`84.6%`)** attention blocks (`35/52` accepted by the strict 5-domain + `p99.9` + `L_max` guard, best `−6.44%` on `L03 NoPE`).
+- **Sink-Isolated Block-Schur `Q3c` on `ffn_down`:** gated by Empirical Boundary Law #30 (`23` triggered layers, `13/23` MSE wins, `8/23` accepted, best `−7.47%` on `L04`).
+
+### Paired Scorecard (`7.72 GiB` NAGI-VCQ vs. `7.41 GiB` Stock `--imatrix IQ2_XXS` & `10.00 GiB` Unsloth)
+
+All measurements ran on unmodified stock `llama.cpp` (`llama-perplexity` + `llama-server`, raw receipts in [`experiments/receipts/e25_nagi_vcq_2p38/`](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e25_nagi_vcq_2p38)):
+
+| Metric (`Muse-Glimmer-1.5-30B`, Stock `llama.cpp`) | **`NAGI-VCQ` (`7.72 GiB`, `2.38 bpw`)** | `Stock --imatrix IQ2_XXS` (`7.41 GiB`) | Delta vs. Stock | `Unsloth UD-IQ2_XXS` (`10.00 GiB`, *+2.28 GiB*) |
+|---|---:|---:|---:|---:|
+| **Live `llama-server` Smoke (Math + Code + JSON)** | **`3/3` clean** | `2/3` *(Python empty)* | **100% pass** | `3/3` |
+| **WikiText-2 Full PPL (`BF16 = 6.7090`)** | **`8.5054`** | `9.9122` | **`−1.4068` (`−43.9%` ΔBF16)** | `7.1692` |
+| **WikiText-2 KLD (`64c`) / Top-1 Match** | **`0.3188` / `78.05%`** | `0.4981` / `72.90%` | **`−36.0%` KL / `+5.15 pp`** | `0.0930` / `88.43%` |
+| **C4 KLD (`64c`) / Top-1 Match** | **`0.3190` / `75.62%`** | `0.5136` / `68.86%` | **`−37.9%` KL / `+6.76 pp`** | `0.0964` / `86.81%` |
+| **`val_128` Overall BF16 KL (`131K` tok)** | **`0.21436`** (`p99 2.36`) | `0.62605` (`p99 4.93`) | **`2.92×` lower (`−65.8%`)** | `0.07929` |
+| **`val_128` Harmony Math / Code / Sci-Chat KL** | **`0.1757` / `0.2285` / `0.2367`** | `0.6275` / `0.7791` / `0.8027` | **`3.57×` / `3.41×` / `3.39×` lower** | `0.0822` / `0.1115` / `0.1172` |
+| **`val_128` College STEM / FineWeb-Edu KL** | **`0.1445` / `0.2617`** | `0.4036` / `0.6640` | **`2.79×` / `2.54×` lower** | `0.0387` / `0.0821` |
+| **`val_long_2048` Long-CoT KL (`Math`)** | **`0.2951` (`0.2124`)** | `0.6393` (`0.5903`) | **`2.17×` (`2.78×` Math)** | `0.0977` (`0.0702`) |
+| **Official `EvalPlus+` `pass@3` (`488` paired, `80×` tests)** | **`87.50%`** *(**`HumanEval+ 96.93%`**!)* | — | — | `87.09%` *(`HE+ 94.48%`)* · **`+0.41 pp` (`+2.45 pp` HE+!)** |
+| **Official `EvalPlus+` `avg@3` (`488` paired, `0` loops)** | **`83.13%`** *(`HE+ 91.62%`, `MBPP+ 78.87%`)* | — | — | `84.49%` *(`p = 0.171`, statistically tied!)* |
+| **Official Google `IFEval` (`522` paired, `0` leaks)** | **`88.89%` strict / `92.94%` inst** | — | — | `91.19%` / `94.41%` *(`p = 0.099`, `3` loops each)* |
+
+*Attribution note:* End-to-end `2.5×–3.57×` KL reductions vs. stock `llama-quantize --imatrix IQ2_XXS` reflect the integrated `NAGI-VCQ` compilation stack (`G_stock^eco` gauges + Block-Newton Schur-CDQ + protected K/V & Global NoPE + `VCQ`); `VCQ`-only marginal gains are isolated via 52-layer in-pipeline paired guard telemetry (`44/52` `SNR-Subblock32` MSE wins, `35/52` accepted; `13/23` `Q3c` MSE wins, `8/23` accepted).
 
 ---
 
@@ -157,24 +191,24 @@ NAGI v2 answered **107/128** correctly vs **104/128** (+5 on MBPP+ code, −2 on
 
 ![After distillation composite KL decreased from 0.1289 to 0.1259. Held-out accuracy fell from 83.59% to 79.69% and code fell from 95.31% to 87.50%.](assets/decision.png)
 
-The experimental E22-3A build used 96 OPKL steps and 439 Polyak flips. It reduced composite KL by 0.0030, while held-out accuracy fell by 5/128 (3.91 pp). Both released flagships (**NAGI v3 Omega 4.49 bpw** and **NAGI v2 3.095 bpw**) use **zero OPKL distillation**.
+The experimental E22-3A build used 96 OPKL steps and 439 Polyak flips. It reduced composite KL by 0.0030, while held-out accuracy fell by 5/128 (3.91 pp). All three released flagships (**NAGI v3 Omega 4.49 bpw**, **NAGI v2 3.095 bpw**, and **NAGI-VCQ 2.38 bpw**) use **zero OPKL distillation**.
 
 ---
 
 ## Quantization method
 
-Both shipped builds use pure weight-space compilation over 27.855 billion text parameters (`731` GGUF tensors, zero silent `IQ4_NL` fallbacks, zero gradient distillation):
+All three shipped builds use pure weight-space compilation over 27.855 billion text parameters (`731` GGUF tensors, zero silent `IQ4_NL` fallbacks, zero gradient distillation):
 
-1. **Ecosystem-safe bilinear gauges (`G_stock^eco`).** Coupled attention (`V↔O`, gated-VO) and SwiGLU (`Up↔Down`) matrices are rescaled before quantization with zero residual-stream changes, preserving exact drop-in compatibility with `mmproj` and `DFlash-2`.
+1. **Ecosystem-safe bilinear gauges (`G_stock^eco`).** Coupled attention (`V↔O`, gated-VO) and SwiGLU (`Up↔Down`) matrices are rescaled before quantization with zero residual-stream changes (`P_res = I`), preserving exact drop-in compatibility with `mmproj` and `DFlash-2`.
 2. **6-cluster Softcap-Fisher Schur-CDQ (`NAGI v3 Omega 4.49 bpw`).** Compiles from BF16 using a zero-leakage 1,280-sequence calibration corpus (`1.53M` tokens, zero overlap across `15,450` eval items) with Softcap-Fisher curvature weighting, dual `p99.9 + L_max` tail guards, and monotone per-layer acceptance (**374/417 matrices improved** over v2, **51/52 FFN** with −8.61% mean MSE, **44/52 attention**, and `output.weight` KL −1.85%).
-3. **Zero-donor monotone precision budgets.** At **4.492 bpw**, all 104 K/V matrices hold `Q8_0` and 21 critical layers hold `Q6_K` inside `14.5655 GiB`. At **3.095 bpw**, all 104 K/V matrices hold `Q4_K` or `Q8_0` inside `10.0346 GiB`.
+3. **Virtual-Constant Quantization (`NAGI-VCQ 2.38 bpw`, Pillars XXI–XXII).** Exploits the universal internal virtual constant `1.000` (`c_S* = H_SS^-1 μ_S`) and isolates scattered attention sinks into dedicated 32-column sub-blocks within each head (`(S_128)^H ∈ G_stock^eco`) plus Boundary-Law-#30-gated Block-Schur `Q3c` on 2-bit `ffn_down` matrices (`0` extra bytes, uniform token curvature to avoid 2-bit prose starvation).
+4. **Precision protection budgets.** All three tiers protect all `104/104` GQA K/V matrices (`Q8_0` at 4.49 bpw; `Q4_K`/`Q8_0` at 3.095 & 2.38 bpw) and Global NoPE routing (`Q4_K`/`Q6_K`).
 
 ## Files
 
 - **[NAGI v3 Omega · 14.5655 GiB (4.492 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v3-Omega-NearLossless-4p50bpw.gguf)** — **recommended flagship** for 16–24 GB VRAM or 24–32 GB unified memory. Near-lossless fidelity (`+0.89%` WT2 PPL over BF16, 3×–5.7× lower KL than `UD-Q4_K_XL` in 44.5 MiB less space).
-- **[NAGI v2 · 10.0346 GiB (3.095 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)** — **recommended 2-bit build** for 12 GB VRAM or 16 GB unified memory.
-- **[E20 · 9.9998 GiB (3.084 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-IQ2_XXS.gguf)** — strict sub-10 GiB build (`3.25 MiB` smaller than `UD-IQ2_XXS`).
-- **[E06 · 10.38 GiB (3.196 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-IQ3_XXS.gguf)** — earlier `IQ3_XXS` build.
+- **[NAGI v2 · 10.0346 GiB (3.095 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-v2-IQ2_XXS.gguf)** — **recommended compact flagship** for 12–16 GB VRAM or 16 GB unified memory.
+- **[NAGI-VCQ · 7.7195 GiB (2.381 bpw)](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/resolve/main/Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf)** — **recommended sub-8 GiB flagship** for 10–12 GB VRAM (RTX 3060 / 4070) or 16 GB MacBooks with long context (`87.50%` EvalPlus `pass@3`, `88.89%` IFEval, `3.57×` lower Math KL vs. stock `IQ2_XXS`).
 
 ## Quick start
 
@@ -193,7 +227,7 @@ llama-server \
   --reasoning-effort low
 ```
 
-**Ultra-Compact 2-Bit IQ2_XXS (12 GB VRAM / 16 GB unified memory):**
+**Compact 3.095 bpw (12–16 GB VRAM / 16 GB unified memory):**
 
 ```bash
 hf download nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF \
@@ -206,17 +240,30 @@ llama-server \
   --reasoning-effort low
 ```
 
+**Sub-8 GiB NAGI-VCQ 2.38 bpw (10–12 GB VRAM RTX 3060/4070 / 16 GB MacBook with long context):**
+
+```bash
+hf download nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF \
+  Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf --local-dir .
+
+llama-server \
+  -m Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf \
+  -ngl 99 -fa on --jinja \
+  -c 16384 --temp 0.6 --top-p 0.95 --top-k 40 \
+  --reasoning-effort low
+```
+
 Open [localhost:8080](http://localhost:8080) once the server starts. For terminal chat, replace `llama-server` with `llama-cli`. Reduce `-c 4096` if memory is tight.
 
 ## Research and verification
 
-**[GitHub · nagisanzenin/nagi-quant](https://github.com/nagisanzenin/nagi-quant)** hosts the compiler, Lean 4 formal proofs (**20/20 pillars, 253 machine-checked theorems, 0 `sorry`**), and raw evaluation receipts.
+**[GitHub · nagisanzenin/nagi-quant](https://github.com/nagisanzenin/nagi-quant)** hosts the compiler, Lean 4 formal proofs (**22/22 pillars, 282 machine-checked theorems, 0 `sorry`**), **31 Empirical Boundary Laws**, and raw evaluation receipts.
 
-- **Understand the method.** Read the [technical report](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/nagi_quant_theory_v2.pdf) and the [experiment registry](https://github.com/nagisanzenin/nagi-quant/blob/main/experiments/INDEX.md).
-- **Check the benchmark receipts.** Inspect the [NAGI v3 Omega receipts](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/omega_v3), [Crown 5-suite records](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/crown5_suite), and [E22 records](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e22_nagi_v2).
+- **Understand the method.** Read the [NAGI v3 Technical Report](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/nagi_quant_theory_v3.pdf), the standalone [VCQ Research Paper](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/vcq_virtual_constant_paper.pdf), and the [experiment registry](https://github.com/nagisanzenin/nagi-quant/blob/main/experiments/INDEX.md).
+- **Check the benchmark receipts.** Inspect the [NAGI-VCQ 2.38 bpw receipts](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e25_nagi_vcq_2p38), [NAGI v3 Omega receipts](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/omega_v3), [Crown 5-suite records](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/crown5_suite), and [E22 records](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e22_nagi_v2).
 - **Review the formal proofs.** See the [Lean 4 suite](https://github.com/nagisanzenin/nagi-quant/tree/main/formal) and [verification script](https://github.com/nagisanzenin/nagi-quant/blob/main/formal/verify_all.sh). Formal proofs establish mathematical properties under stated assumptions; benchmark scores come from the empirical runs.
 
-[Previous v2 card](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/tree/47f5a94b759311b6510ac8169ad8fcc5226d7561) · [Zenodo](https://doi.org/10.5281/zenodo.25680328)
+[Previous v2 card](https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/tree/47f5a94b759311b6510ac8169ad8fcc5226d7561) · [v3 report](https://doi.org/10.5281/zenodo.25729028)
 
 <details>
 <summary>File verification and citation</summary>
@@ -233,14 +280,21 @@ f9aac3180c8bb22181c7787abe1379f4db32f5acf92c898001cd43791563d468
 361887550eee501a96cdc318af06f196855bd53c60ee4146c482b1f860ec7018
 ```
 
+**NAGI-VCQ (E25 · Sub-8 GiB 2.381 bpw)** · `8,288,722,720` bytes · `731` tensors · `file_type = 19` · `27.855B` text parameters
+
+```text
+0d88cf3d7f76b7ea78ec66cfb1314200d22b817eb98a5e932b90fcd43d92ea65
+```
+
 ```bibtex
-@misc{duong2026nagiv3omega,
-  author       = {Duong, Quan},
-  title        = {Muse-Glimmer-1.5-30B-Nagi-v3-Omega: Near-Lossless 4.49 bpw and 2-Bit Stock-GGUF Quantization via Ecosystem-Safe Bilinear Gauges and Softcap-Fisher Schur-CDQ},
-  year         = {2026},
-  month        = dec,
-  howpublished = {\url{https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF}},
-  doi          = {10.5281/zenodo.25680328}
+@techreport{duong2026nagi,
+  author = {Duong, Quan},
+  title = {{Why Low-Bit Stock-GGUF Quantization Fails—and How to Reach Near-Lossless Fidelity: 26 Empirical Boundary Laws, 253 Machine-Checked Lean 4 Theorems, and Pure Weight-Space Compilation (Nagi-v3-Omega \& Nagi-v2-SOTA)}},
+  institution = {Independent Researcher},
+  year = {2026},
+  number = {v3.0.0},
+  doi = {10.5281/zenodo.25729028},
+  url = {https://doi.org/10.5281/zenodo.25729028}
 }
 ```
 

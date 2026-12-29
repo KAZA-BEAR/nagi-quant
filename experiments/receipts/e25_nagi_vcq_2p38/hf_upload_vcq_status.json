@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "repo_id": "nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF",
+  "commit_url": "https://huggingface.co/nagisanzeninz/Muse-Glimmer-1.5-30B-Nagi-GGUF/commit/9a7aeeec98c9b0860d1fd0c9a3425fc4a92b1543",
+  "commit_oid": "9a7aeeec98c9b0860d1fd0c9a3425fc4a92b1543",
+  "commit_message": "Release NAGI-VCQ 7.72 GiB (2.38 bpw, Sub-8 GiB) + update 3-tier flagship model card",
+  "uploaded_ggufs": [
+    {
+      "vol_path": "/results/e25_sbdwr_2p38_v1/Muse-Glimmer-1.5-30B-Nagi-SBDWR-2p38bpw.gguf",
+      "path_in_repo": "Muse-Glimmer-1.5-30B-Nagi-VCQ-2p38bpw.gguf",
+      "bytes": 8288722720,
+      "gib": 7.7195,
+      "sha256": "0d88cf3d7f76b7ea78ec66cfb1314200d22b817eb98a5e932b90fcd43d92ea65"
+    }
+  ],
+  "uploaded_assets": [],
+  "uploaded_figure": false,
+  "wall_s": 36.84
+}

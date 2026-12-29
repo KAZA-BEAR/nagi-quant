@@ -1,0 +1,61 @@
+{
+  "identity": {
+    "model_tag": "sbdwr_2p38",
+    "path": "/results/e25_sbdwr_2p38_v1/Muse-Glimmer-1.5-30B-Nagi-SBDWR-2p38bpw.gguf",
+    "name": "Muse-Glimmer-1.5-30B-Nagi-SBDWR-2p38bpw.gguf",
+    "size_bytes": 8288722720,
+    "head64m_sha256": "9445c3a5abdcf3dfda494fe368355592987519bd2f3544544947ecbd76b957fd"
+  },
+  "canary": false,
+  "suites": {
+    "evalplus": {
+      "suite": "evalplus",
+      "completed": 1450,
+      "total": 1626,
+      "written_this_run": 1490,
+      "errors": 40,
+      "loops": 0,
+      "harmony_leaks": 0,
+      "completion_tokens": 376161,
+      "elapsed_s": 950.7,
+      "status": "partial"
+    },
+    "ifeval": {
+      "suite": "ifeval",
+      "completed": 0,
+      "total": 541,
+      "written_this_run": 0,
+      "errors": 0,
+      "loops": 0,
+      "harmony_leaks": 0,
+      "completion_tokens": 0,
+      "elapsed_s": 0.01,
+      "status": "partial"
+    },
+    "ruler_le16k": {
+      "suite": "ruler_le16k",
+      "completed": 0,
+      "total": 234,
+      "written_this_run": 0,
+      "errors": 0,
+      "loops": 0,
+      "harmony_leaks": 0,
+      "completion_tokens": 0,
+      "elapsed_s": 0.01,
+      "status": "partial"
+    },
+    "ruler_32k": {
+      "suite": "ruler_32k",
+      "completed": 0,
+      "total": 78,
+      "written_this_run": 0,
+      "errors": 0,
+      "loops": 0,
+      "harmony_leaks": 0,
+      "completion_tokens": 0,
+      "elapsed_s": 0.0,
+      "status": "partial"
+    }
+  },
+  "elapsed_s": 1010.3
+}
