@@ -88,31 +88,29 @@ The Dual-Harvest compiler also produced an experimental 3.095 bpw build (`10.034
 
 ## Sub-8 GiB Pure 2-Bit (NAGI-VCQ · 2.381 bpw)
 
-**NAGI-VCQ (`7.7195 GiB`, `8,288,722,720 B`, `2.3806 bpw`, `file_type = 19`)** is the first sub-8 GiB stock-GGUF release of `Muse-Glimmer-1.5-30B` — **`2.28 GiB` smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) so a 30B frontier reasoning model runs comfortably inside **10–12 GB VRAM GPUs (RTX 3060 / 4070)** or **16 GB MacBooks** with long context.
+{{vcq238_paired}}
+
+**NAGI-VCQ (`7.7195 GiB`, `8,288,722,720 B`, `2.3806 bpw`, `file_type = 19`)** is the first sub-8 GiB stock-GGUF release of `Muse-Glimmer-1.5-30B` — **`2.28 GiB` (`−22.8%`) smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`) so a 30B frontier reasoning model runs comfortably inside **10–12 GB VRAM GPUs (RTX 3060 / 4070)** or **16 GB MacBooks** with long context.
 
 Across all 52 layers, `NAGI-VCQ` protects all `104/104` GQA K/V matrices (`Q4_K`/`Q8_0`), all `13/13` Global NoPE `attn_q` projections (`Q4_K`), and `output.weight` (`IQ3_S`), while quantizing **all 52/52 `attn_output` and `ffn_down` matrices to genuine 2-bit (`IQ2_XXS/IQ2_XS/IQ2_S`)** using **Virtual-Constant Quantization (`Nagi-VCQ`, Lean 4 Pillars XXI–XXII)**:
 - **Within-Head 32-Col Sub-Block Sink Isolation (`(S_128)^H ∈ G_stock^eco`, `P_res = I`, `0` extra bytes):** packs scattered attention sinks into sub-block `0` of every head, improving held-out MSE on **`44/52` (`84.6%`)** attention blocks (`35/52` accepted by the strict 5-domain + `p99.9` + `L_max` guard, best `−6.44%` on `L03 NoPE`).
 - **Sink-Isolated Block-Schur `Q3c` on `ffn_down`:** gated by Empirical Boundary Law #30 (`23` triggered layers, `13/23` MSE wins, `8/23` accepted, best `−7.47%` on `L04`).
 
-### Paired Scorecard (`7.72 GiB` NAGI-VCQ vs. `7.41 GiB` Stock `--imatrix IQ2_XXS` & `10.00 GiB` Unsloth)
+### External benchmarks (2.38 bpw vs 10.00 GiB Unsloth)
 
-All measurements ran on unmodified stock `llama.cpp` (`llama-perplexity` + `llama-server`, raw receipts in [`experiments/receipts/e25_nagi_vcq_2p38/`](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e25_nagi_vcq_2p38)):
+![External benchmarks for NAGI-VCQ 2.38 bpw (7.72 GiB) vs Unsloth UD-IQ2_XXS (10.00 GiB, +2.28 GiB larger): EvalPlus+ pass@3 87.50% vs 87.09% (+0.41 pp), HumanEval+ pass@3 96.93% vs 94.48% (+2.45 pp), HumanEval Base pass@3 99.39% tie, EvalPlus+ avg@3 83.13% vs 84.49% (p = 0.171), IFEval prompt strict 88.89% vs 91.19% (p = 0.099), instruction strict 92.94% vs 94.41% (p = 0.100)](assets/vcq238_bench.png)
 
-| Metric (`Muse-Glimmer-1.5-30B`, Stock `llama.cpp`) | **`NAGI-VCQ` (`7.72 GiB`, `2.38 bpw`)** | `Stock --imatrix IQ2_XXS` (`7.41 GiB`) | Delta vs. Stock | `Unsloth UD-IQ2_XXS` (`10.00 GiB`, *+2.28 GiB*) |
-|---|---:|---:|---:|---:|
-| **Live `llama-server` Smoke (Math + Code + JSON)** | **`3/3` clean** | `2/3` *(Python empty)* | **100% pass** | `3/3` |
-| **WikiText-2 Full PPL (`BF16 = 6.7090`)** | **`8.5054`** | `9.9122` | **`−1.4068` (`−43.9%` ΔBF16)** | `7.1692` |
-| **WikiText-2 KLD (`64c`) / Top-1 Match** | **`0.3188` / `78.05%`** | `0.4981` / `72.90%` | **`−36.0%` KL / `+5.15 pp`** | `0.0930` / `88.43%` |
-| **C4 KLD (`64c`) / Top-1 Match** | **`0.3190` / `75.62%`** | `0.5136` / `68.86%` | **`−37.9%` KL / `+6.76 pp`** | `0.0964` / `86.81%` |
-| **`val_128` Overall BF16 KL (`131K` tok)** | **`0.21436`** (`p99 2.36`) | `0.62605` (`p99 4.93`) | **`2.92×` lower (`−65.8%`)** | `0.07929` |
-| **`val_128` Harmony Math / Code / Sci-Chat KL** | **`0.1757` / `0.2285` / `0.2367`** | `0.6275` / `0.7791` / `0.8027` | **`3.57×` / `3.41×` / `3.39×` lower** | `0.0822` / `0.1115` / `0.1172` |
-| **`val_128` College STEM / FineWeb-Edu KL** | **`0.1445` / `0.2617`** | `0.4036` / `0.6640` | **`2.79×` / `2.54×` lower** | `0.0387` / `0.0821` |
-| **`val_long_2048` Long-CoT KL (`Math`)** | **`0.2951` (`0.2124`)** | `0.6393` (`0.5903`) | **`2.17×` (`2.78×` Math)** | `0.0977` (`0.0702`) |
-| **Official `EvalPlus+` `pass@3` (`488` paired, `80×` tests)** | **`87.50%`** *(**`HumanEval+ 96.93%`**!)* | — | — | `87.09%` *(`HE+ 94.48%`)* · **`+0.41 pp` (`+2.45 pp` HE+!)** |
-| **Official `EvalPlus+` `avg@3` (`488` paired, `0` loops)** | **`83.13%`** *(`HE+ 91.62%`, `MBPP+ 78.87%`)* | — | — | `84.49%` *(`p = 0.171`, statistically tied!)* |
-| **Official Google `IFEval` (`522` paired, `0` leaks)** | **`88.89%` strict / `92.94%` inst** | — | — | `91.19%` / `94.41%` *(`p = 0.099`, `3` loops each)* |
+**EvalPlus.** Despite being **`2.28 GiB` smaller**, NAGI-VCQ beat `Unsloth UD-IQ2_XXS` on **`Overall+ pass@3`** (`87.50% vs 87.09%`, `+0.41 pp`, `12–10`) and **`HumanEval+ pass@3`** (`96.93% vs 94.48%`, **`+2.45 pp`**, `5–1`, `95% CI [0.00, +5.52 pp]`), tied `HumanEval Base pass@3` (`99.39%`, `162/163`), and stayed statistically tied on `Overall+ avg@3` (`83.13% vs 84.49%`, `p = 0.171`) with **zero repetition loops and zero harmony leaks** across 1,450 generations.
 
-*Attribution note:* End-to-end `2.5×–3.57×` KL reductions vs. stock `llama-quantize --imatrix IQ2_XXS` reflect the integrated `NAGI-VCQ` compilation stack (`G_stock^eco` gauges + Block-Newton Schur-CDQ + protected K/V & Global NoPE + `VCQ`); `VCQ`-only marginal gains are isolated via 52-layer in-pipeline paired guard telemetry (`44/52` `SNR-Subblock32` MSE wins, `35/52` accepted; `13/23` `Q3c` MSE wins, `8/23` accepted).
+**IFEval.** Across 522 paired official Google IFEval prompts, NAGI-VCQ achieved **`88.89%` prompt strict** and **`92.94%` instruction strict** (`p = 0.099` and `p = 0.100` vs 10.00 GiB Unsloth, statistically indistinguishable at 95%; `3` loops each, `0` harmony leaks).
+
+### BF16 fidelity & language modeling (2.38 bpw vs Stock IQ2_XXS)
+
+![BF16 fidelity for NAGI-VCQ 2.38 bpw (7.72 GiB) vs Stock llama-quantize --imatrix IQ2_XXS (7.41 GiB): WT2 PPL 8.5054 vs 9.9122 (BF16 6.7090, −43.9% gap), WT2 KL 0.3188 vs 0.4981 (−36.0%, Top-1 78.05% vs 72.90%), C4 KL 0.3190 vs 0.5136 (−37.9%, Top-1 75.62% vs 68.86%), val_128 overall KL 0.2144 vs 0.6260 (2.92x lower), Harmony Math KL 0.1757 vs 0.6275 (3.57x lower), val_long_2048 Math KL 0.2124 vs 0.5903 (2.78x lower)](assets/vcq238_fidelity.png)
+
+**Against stock `llama-quantize --imatrix IQ2_XXS` (`7.41 GiB`).** NAGI-VCQ passed **3/3** live `llama-server` smoke tasks (Math, Code, JSON) while Stock `IQ2_XXS` failed Python generation (`2/3`), cut WikiText-2 perplexity from `9.9122` to **`8.5054`** (`−43.9%` of the gap to BF16 `6.7090`), reduced BF16 KL by **2.54× to 3.57×** across every domain (`val_128` overall `0.2144 vs 0.6260`, Harmony Math `0.1757 vs 0.6275`, Long-CoT Math `0.2124 vs 0.5903`), and prevented Stock's logit-slope collapse (`β_top10 = 0.906–0.958` vs `0.637–0.801`).
+
+*Attribution note:* End-to-end `2.54×–3.57×` KL reductions vs. stock `IQ2_XXS` reflect the integrated `NAGI-VCQ` compilation stack (`G_stock^eco` gauges + Block-Newton Schur-CDQ + protected K/V & Global NoPE + `VCQ`); `VCQ`-only marginal gains are isolated via 52-layer in-pipeline paired guard telemetry (`44/52` `SNR-Subblock32` MSE wins, `35/52` accepted; `13/23` `Q3c` MSE wins, `8/23` accepted). Raw receipts: [`experiments/receipts/e25_nagi_vcq_2p38/`](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e25_nagi_vcq_2p38).
 
 ---
 

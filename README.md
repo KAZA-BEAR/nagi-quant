@@ -54,6 +54,8 @@ Across **`2,333,696` audited real channels** (`1,905,664` FFN neurons + `428,032
 
 ### `E25` End-to-End 30B Production Deployment: **`Nagi-VCQ` (`7.7195 GiB`, `2.381 bpw`)**
 
+![NAGI-VCQ 2.38 bpw (7.72 GiB) at a glance vs Stock IQ2_XXS (7.41 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)](docs/figures/vcq238_paired.png)
+
 Compiling all `52/52` `attn_output` & `ffn_down` tensors in genuine 2-bit (`IQ2_XXS/XS/S`) with Within-Head 32-Col Sink Isolation (`44/52` MSE wins, `35/52` accepted by 5-domain + `p99.9` + `L_max` guard, best `-6.44%` on `L03 NoPE`) and Law-#30-gated `Q3c` Block-Schur (`13/23` MSE wins, `8/23` accepted, best `-7.47%` on `L04`) ships a `30B` model **`2.28 GiB` smaller** than `Unsloth UD-IQ2_XXS` (`10.0029 GiB`):
 
 | Metric (`Muse-Glimmer-1.5-30B`, Unmodified Stock `llama.cpp`) | **`Nagi-VCQ` (`7.72 GiB`, `2.38 bpw`)** | `Stock --imatrix IQ2_XXS` (`7.41 GiB`) | Delta vs. Stock | `Unsloth UD-IQ2_XXS` (`10.00 GiB`, *+2.28 GiB*) |

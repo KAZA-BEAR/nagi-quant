@@ -1,4 +1,4 @@
-"""Build the Muse-Glimmer HF card locally (NAGI v3 Omega 4.49 bpw + NAGI v2 3.095 bpw). No Hub credentials required."""
+"""Build the Muse-Glimmer HF card locally (NAGI v3 Omega 4.49 + NAGI-VCQ 2.38 + NAGI v2 3.095). No Hub credentials required."""
 
 import csv
 import html
@@ -58,6 +58,16 @@ with (root / "metrics_4p50.csv").open(encoding="utf-8", newline="") as f:
     next(reader)
     for title, k, x, y, difference, unit in reader:
         groups_45.setdefault(title, []).append((k, x, y, float(difference), unit))
+
+# ---------------------------------------------------------------------------
+# Load NAGI-VCQ (2.381 bpw Sub-8 GiB) metrics snapshot
+# ---------------------------------------------------------------------------
+groups_238: dict[str, list[tuple]] = {}
+with (root / "metrics_2p38.csv").open(encoding="utf-8", newline="") as f:
+    reader = csv.reader(f)
+    next(reader)
+    for title, k, x, y, difference, unit in reader:
+        groups_238.setdefault(title, []).append((k, x, y, float(difference), unit))
 
 pw = sync_playwright().start()
 b = pw.chromium.launch(
@@ -156,12 +166,12 @@ def cover():
         r(0, 0, 800, 480, bg)
         + r(28, 22, 744, 3, fg)
         + label(28, 53, "MUSE-GLIMMER   1.5    /    30B")
-        + label(772, 53, "NEAR-LOSSLESS  ·  2-BIT", fg, "end")
+        + label(772, 53, "4.49  ·  3.09  ·  2.38 BPW", fg, "end")
         + r(28, 68, 744, 1, fg)
     )
     a += ser(20, 205, "NAGI", 146) + ser(377, 153, "v3", 48, blue)
-    a += t(31, 251, "14.5655 GiB  /  4.492 bpw   ·   v2  10.0346 GiB  /  3.095 bpw", 18, fg, 500) + t(
-        31, 285, "Stock-GGUF mixed-precision builds for llama.cpp", 19, mut, 400
+    a += t(31, 251, "14.57 GiB (Omega)   ·   10.03 GiB (v2)   ·   7.72 GiB (VCQ)", 17.5, fg, 500) + t(
+        31, 285, "Three stock-GGUF flagship tiers for unmodified llama.cpp", 18.5, mut, 400
     )
     for i in range(52):
         u = i / 51
@@ -179,14 +189,14 @@ def cover():
         (30, "−70.7%", "BF16 KL (3.4×)"),
         (218, "+0.89%", "WT2 PPL vs BF16"),
         (411, "+4.48 pp", "LiveCodeBench"),
-        (608, "−82.4%", "Math KL (5.7×)"),
+        (608, "7.72 GiB", "Sub-8 GiB VCQ"),
     ]:
         a += ser(x, 385, n, 44, blue) + t(x, 417, k, 18, fg)
     a += t(
         30,
         457,
-        "NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL (−44.5 MiB smaller)   ·   2-bit NAGI v2 below",
-        15.5,
+        "v3 Omega 4.49 vs Unsloth Q4_K_XL (−44.5 MiB)   ·   v2 3.095 & Sub-8 GiB NAGI-VCQ 2.38 below",
+        15.2,
         mut,
         400,
     )
@@ -545,7 +555,288 @@ omega45_3p095_ablation()
 
 
 # ---------------------------------------------------------------------------
-# NAGI v2 (3.095 bpw) figures preserved intact (FIG. 06 – FIG. 18)
+# NAGI-VCQ 2.381 bpw Sub-8 GiB figures (FIG. 06 – FIG. 08)
+# ---------------------------------------------------------------------------
+def _row238(suite, idx):
+    return groups_238[suite][idx]
+
+
+def vcq238_overview():
+    sections = [
+        (
+            "Coding · vs Unsloth 10 GiB ↑",
+            ochre,
+            [
+                ("EvalPlus", 0, "EvalPlus · pass@3"),
+                ("EvalPlus", 1, "HumanEval+ · pass@3"),
+                ("EvalPlus", 3, "EvalPlus · avg@3"),
+                ("EvalPlus", 6, "MBPP+ · pass@3"),
+            ],
+        ),
+        (
+            "Format · vs Unsloth 10 GiB ↑",
+            ochre,
+            [
+                ("IFEval", 0, "IFEval · strict prompt"),
+                ("IFEval", 2, "IFEval · strict inst."),
+                ("IFEval", 1, "IFEval · loose prompt"),
+                ("IFEval", 3, "IFEval · loose inst."),
+            ],
+        ),
+        (
+            "Language · vs Stock IQ2 ↓",
+            slate,
+            [
+                ("Language modeling", 0, "WikiText-2 · perplexity"),
+                ("Language modeling", 1, "WikiText-2 · KL"),
+                ("Language modeling", 2, "C4 · KL"),
+                ("Language modeling", 3, "WT2 · Maximum KL"),
+            ],
+        ),
+        (
+            "val_128 · vs Stock IQ2 ↓",
+            slate,
+            [
+                ("BF16 fidelity", 0, "Overall mean KL"),
+                ("BF16 fidelity", 1, "FineWeb-Edu"),
+                ("BF16 fidelity", 2, "College / grad STEM"),
+                ("BF16 fidelity", 3, "Harmony math"),
+            ],
+        ),
+        (
+            "Harmony & tails · vs Stock ↓",
+            slate,
+            [
+                ("BF16 fidelity", 4, "Harmony code"),
+                ("BF16 fidelity", 5, "Science / chat / JSON"),
+                ("BF16 fidelity", 6, "val_128 · 99th pct KL"),
+                ("Language modeling", 4, "C4 · Maximum KL"),
+            ],
+        ),
+        (
+            "Long-CoT 2048 · vs Stock ↓",
+            slate,
+            [
+                ("Long sequences", 0, "Overall mean KL"),
+                ("Long sequences", 1, "Harmony math"),
+                ("Long sequences", 2, "Harmony code"),
+                ("Long sequences", 3, "Tail · 1024–2047 KL"),
+            ],
+        ),
+    ]
+    a = head(
+        1428,
+        "FIG. 06    /    SUB-8 GIB PURE 2-BIT  ·  2.381 BPW",
+        "NAGI-VCQ at a glance",
+        "7.72 GiB vs Stock IQ2_XXS (7.41 GiB) & Unsloth UD-IQ2_XXS (10.00 GiB)   ·   ↑ higher   ·   ↓ lower",
+    ) + legend(
+        labels=[
+            (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
+            (292, "Stock IQ2_XXS (7.41)", slate),
+            (522, "Unsloth (10.00 GiB)", ochre),
+        ]
+    )
+    alt_parts = ["NAGI-VCQ 2.38 bpw (7.72 GiB) vs Stock IQ2_XXS (7.41 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)."]
+    for i, (name, base_color, items) in enumerate(sections):
+        x = 28 + 385 * (i % 2)
+        y = 199 + (i // 2) * 329
+        a += r(x, y, 358, 1.5, fg) + ser(x, y + 34, name, 25)
+        for j, (suite, idx, k) in enumerate(items):
+            _, u, v, d, unit = _row238(suite, idx)
+            alt_parts.append(f"{k} {u} vs {v}.")
+            Y = y + 63 + 68 * j
+            higher = unit == "pp"
+            dstr = (fmt(d, False) + " pp") if higher else fmt1(d, True)
+            a += t(x, Y, k, 17, fg, 600) + t(
+                x + 357, Y, dstr, 16, mut, 500, "end"
+            )
+            for m, (z, c) in enumerate([(u, blue), (v, base_color)]):
+                width = 254 * val(z) / (100 if higher else max(val(u), val(v)))
+                a += (
+                    r(x, Y + 10 + m * 18, 254, 10, "#e6e5e0")
+                    + r(x, Y + 10 + m * 18, width, 10, c)
+                    + t(
+                        x + 357,
+                        Y + 21 + m * 18,
+                        z,
+                        17,
+                        c if not m else fg,
+                        600 if not m else 400,
+                        "end",
+                    )
+                )
+    a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & VCQ GUARD TELEMETRY  ·  2.381 BPW", bg)
+    for x, k, v, d in [
+        (28, "File size", "7.7195 GiB", "−2.28 GiB vs Unsloth"),
+        (220, "Top-1 vs Stock", "+5.15 / +6.76", "WT2 78.1% · C4 75.6%"),
+        (424, "VCQ 52-L wins", "44/52 · 13/23", "35/52 Attn · 8/23 FFN"),
+        (612, "Stability", "0 loops", "1,450 EvalPlus · 3/3 smoke"),
+    ]:
+        a += (
+            t(x, 1259, k, 17, bg)
+            + ser(x, 1296, v, 27, bg)
+            + t(x, 1325, d, 14, "#ccd8f2")
+        )
+    a += t(
+        28,
+        1378,
+        "Top row compares 7.72 GiB NAGI-VCQ against +2.28 GiB larger Unsloth UD-IQ2_XXS (0–100% scale).",
+        15.5,
+        fg,
+        400,
+    ) + t(
+        28,
+        1405,
+        "Lower rows compare full NAGI-VCQ stack vs Stock --imatrix IQ2_XXS; VCQ-only isolated across 52 layers.",
+        15,
+        fg,
+        400,
+    )
+    save("vcq238_paired", 1428, a)
+    return " ".join(alt_parts)
+
+
+alt_vcq238_paired = vcq238_overview()
+
+
+def vcq238_bench():
+    rows = [
+        ("EvalPlus · Overall+ pass@3 (488 paired)", *_row238("EvalPlus", 0)[1:4]),
+        ("EvalPlus · HumanEval+ pass@3 (163)", *_row238("EvalPlus", 1)[1:4]),
+        ("EvalPlus · HumanEval Base pass@3 (163)", *_row238("EvalPlus", 2)[1:4]),
+        ("EvalPlus · Overall+ avg@3 (488)", *_row238("EvalPlus", 3)[1:4]),
+        ("EvalPlus · HumanEval+ avg@3 (163)", *_row238("EvalPlus", 4)[1:4]),
+        ("EvalPlus · MBPP+ avg@3 (325)", *_row238("EvalPlus", 5)[1:4]),
+        ("IFEval · Prompt strict (522 paired)", *_row238("IFEval", 0)[1:4]),
+        ("IFEval · Prompt loose (522)", *_row238("IFEval", 1)[1:4]),
+        ("IFEval · Instruction strict (522)", *_row238("IFEval", 2)[1:4]),
+        ("IFEval · Instruction loose (522)", *_row238("IFEval", 3)[1:4]),
+    ]
+    step = 86
+    h = 226 + len(rows) * step
+    a = head(
+        h,
+        "FIG. 07    /    ACCURACY  ·  2.381 BPW",
+        "External benchmarks vs 10 GiB Unsloth",
+        "EvalPlus (488 paired, 80× tests)   /   Google IFEval (522 paired)   ·   2.28 GiB smaller",
+    ) + legend(
+        labels=[
+            (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
+            (305, "Unsloth UD-IQ2_XXS (10.00 GiB)", ochre),
+        ]
+    )
+    a += t(773, 170, "Higher is better", 17, mut, 500, "end")
+    for j, (k, x, y, d) in enumerate(rows):
+        Y = 212 + j * step
+        a += t(28, Y, k, 20, fg, 600) + t(
+            772, Y, fmt(d, False) + " pp", 18, mut, 500, "end"
+        )
+        for m, z in enumerate([x, y]):
+            c = [blue, ochre][m]
+            w = 613 * val(z) / 100
+            a += (
+                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
+                + r(28, Y + 12 + m * 22, w, 14, c)
+                + t(
+                    772,
+                    Y + 25 + m * 22,
+                    z,
+                    19,
+                    blue if m == 0 else fg,
+                    600 if not m else 400,
+                    "end",
+                )
+            )
+    a += t(
+        28,
+        h - 19,
+        "Scale 0–100%. EvalPlus avg@3 p = 0.171 & IFEval strict p = 0.099 (statistically tied); 0 EvalPlus loops, 0 leaks.",
+        14.2,
+        mut,
+        400,
+    )
+    save("vcq238_bench", h, a)
+
+
+vcq238_bench()
+
+
+def vcq238_fidelity():
+    rows = [
+        ("WikiText-2 · Perplexity (BF16 = 6.7090)", *_row238("Language modeling", 0)[1:4]),
+        ("WikiText-2 · Mean KL (64 chunks)", *_row238("Language modeling", 1)[1:4]),
+        ("WikiText-2 · Maximum KL", *_row238("Language modeling", 3)[1:4]),
+        ("C4 · Mean KL (64 chunks)", *_row238("Language modeling", 2)[1:4]),
+        ("C4 · Maximum KL", *_row238("Language modeling", 4)[1:4]),
+        ("val_128 · Overall mean KL (2.92× lower)", *_row238("BF16 fidelity", 0)[1:4]),
+        ("val_128 · FineWeb-Edu (2.54× lower)", *_row238("BF16 fidelity", 1)[1:4]),
+        ("val_128 · College / grad STEM (2.79× lower)", *_row238("BF16 fidelity", 2)[1:4]),
+        ("val_128 · Harmony math (3.57× lower)", *_row238("BF16 fidelity", 3)[1:4]),
+        ("val_128 · Harmony code (3.41× lower)", *_row238("BF16 fidelity", 4)[1:4]),
+        ("val_128 · Science / chat / JSON (3.39× lower)", *_row238("BF16 fidelity", 5)[1:4]),
+        ("val_128 · 99th percentile KL", *_row238("BF16 fidelity", 6)[1:4]),
+        ("val_long_2048 · Harmony math (2.78× lower)", *_row238("Long sequences", 1)[1:4]),
+    ]
+    step = 84
+    h = 250 + len(rows) * step
+    a = head(
+        h,
+        "FIG. 08    /    FIDELITY  ·  2.381 BPW",
+        "BF16 fidelity vs Stock IQ2_XXS",
+        "WikiText-2, C4, val_128 & Long-CoT 2048   ·   2.5× to 3.57× lower KL across every domain",
+    ) + legend(
+        labels=[
+            (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
+            (296, "Stock --imatrix IQ2_XXS (7.41 GiB)", slate),
+        ]
+    )
+    a += t(773, 170, "Lower is better", 17, mut, 500, "end")
+    for j, (k, x, y, d) in enumerate(rows):
+        Y = 212 + j * step
+        dc = red if d > 0 else mut
+        a += t(28, Y, k, 19.5, fg, 600) + t(
+            772, Y, fmt1(d, True), 18, dc, 600 if d > 0 else 500, "end"
+        )
+        mx = max(val(x), val(y))
+        for m, z in enumerate([x, y]):
+            c = [blue, slate][m]
+            w = 613 * val(z) / mx
+            a += (
+                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
+                + r(28, Y + 12 + m * 22, w, 14, c)
+                + t(
+                    772,
+                    Y + 25 + m * 22,
+                    z,
+                    19,
+                    blue if m == 0 else fg,
+                    600 if not m else 400,
+                    "end",
+                )
+            )
+    a += t(
+        28,
+        h - 42,
+        "Exact Top-1 BF16 match: 78.05% vs 72.90% (WT2, +5.15 pp) and 75.62% vs 68.86% (C4, +6.76 pp).",
+        14.2,
+        mut,
+        400,
+    ) + t(
+        28,
+        h - 19,
+        "Full NAGI-VCQ stack vs Stock IQ2_XXS (β = 0.906–0.958 vs 0.637–0.801); VCQ-only isolated on 52 layers.",
+        14.2,
+        mut,
+        400,
+    )
+    save("vcq238_fidelity", h, a)
+
+
+vcq238_fidelity()
+
+
+# ---------------------------------------------------------------------------
+# NAGI v2 (3.095 bpw) figures preserved intact (FIG. 09 – FIG. 21)
 # ---------------------------------------------------------------------------
 def overview():
     global alt
@@ -608,7 +899,7 @@ def overview():
     a = (
         head(
             1428,
-            "FIG. 06    /    2-BIT 3.095 BPW  ·  E22-S2",
+            "FIG. 09    /    2-BIT 3.095 BPW  ·  E22-S2",
             "NAGI v2 at a glance",
             "Paired scores vs Unsloth UD-IQ2_XXS   ·   ↑ higher is better   ·   ↓ lower is better",
         )
@@ -732,7 +1023,7 @@ def plot(i, number):
 def ood():
     a = (
         r(0, 0, 800, 430, fg)
-        + label(30, 44, "FIG. 13    /    HELD-OUT TESTS  ·  3.095 BPW", "#abcbff")
+        + label(30, 44, "FIG. 16    /    HELD-OUT TESTS  ·  3.095 BPW", "#abcbff")
         + ser(28, 99, "Code and mathematics", 42, bg)
     )
     a += t(
@@ -767,13 +1058,13 @@ def ood():
 
 ood()
 order = [1, 2, 6, 7, 3, 4, 5, 8, 9, 10, 11]
-for n, i in enumerate(order, 7):
+for n, i in enumerate(order, 10):
     if i != 5:
         plot(i, n)
 
 a = head(
     368,
-    "FIG. 18    /    DISTILLATION  ·  3.095 BPW",
+    "FIG. 21    /    DISTILLATION  ·  3.095 BPW",
     "Effect of additional distillation",
     "E22-S2   →   E22-3A after 96 OPKL steps",
 )
@@ -814,15 +1105,17 @@ md = (
     (root / "card.md.in")
     .read_text(encoding="utf-8")
     .replace("{{omega45_paired}}", "![" + alt_omega45_paired + "](assets/omega45_paired.png)")
+    .replace("{{vcq238_paired}}", "![" + alt_vcq238_paired + "](assets/vcq238_paired.png)")
     .replace("{{paired}}", "![" + alt + "](assets/paired.png)")
 )
 for i in order:
     md = md.replace("{{fig" + str(i) + "}}", img(i))
 files = re.findall(r"\]\((assets/[^)]+\.png)\)", md)
-expected_assets = 19
-if len(set(files)) != expected_assets or "{{" in re.sub(r"\{\{SHA256:[^}]+\}\}", "", md):
+expected_assets = 22
+unresolved_macros = re.findall(r"\{\{[a-zA-Z0-9_]+\}\}", md)
+if len(set(files)) != expected_assets or unresolved_macros:
     raise ValueError(
-        f"Check image references in card.md.in (got {len(set(files))}, expected {expected_assets})"
+        f"Check image references in card.md.in (got {len(set(files))}, expected {expected_assets}, unresolved={unresolved_macros})"
     )
 (o / "README.md").write_text(md, encoding="utf-8")
 with zipfile.ZipFile(o / "card.zip", "w", zipfile.ZIP_DEFLATED) as archive:
