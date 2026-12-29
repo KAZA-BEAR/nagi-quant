@@ -1,0 +1,25 @@
+{
+  "identity": {
+    "model_tag": "atomic_gsq_rco_740",
+    "path": "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-GSQ-RCO-7950M-IQ2_XXS_S.gguf",
+    "name": "Muse-Glimmer-1.5-30B-GSQ-RCO-7950M-IQ2_XXS_S.gguf",
+    "size_bytes": 7949829152,
+    "head64m_sha256": "5092368e501021c479d46f397c894c721b93f5ad62cbedaa84f1950885c01ab7"
+  },
+  "canary": false,
+  "suites": {
+    "ifeval": {
+      "suite": "ifeval",
+      "completed": 493,
+      "total": 541,
+      "written_this_run": 541,
+      "errors": 48,
+      "loops": 1,
+      "harmony_leaks": 0,
+      "completion_tokens": 190842,
+      "elapsed_s": 612.76,
+      "status": "partial"
+    }
+  },
+  "elapsed_s": 666.0
+}

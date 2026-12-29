@@ -1,15 +1,17 @@
 Suite,Metric,NAGI-VCQ 2.38,Baseline,Difference,Unit,Ref10G
-EvalPlus,Overall+  pass@3 (488),87.50%,87.09%,0.41,pp,
-EvalPlus,HumanEval+  pass@3 (163),96.93%,94.48%,2.45,pp,
-EvalPlus,HumanEval Base  pass@3 (163),99.39%,99.39%,0.00,pp,
-EvalPlus,Overall+  avg@3 (488),83.13%,84.49%,-1.37,pp,
-EvalPlus,HumanEval+  avg@3 (163),91.62%,92.43%,-0.82,pp,
-EvalPlus,MBPP+  avg@3 (325),78.87%,80.51%,-1.64,pp,
-EvalPlus,MBPP+  pass@3 (325),82.77%,83.38%,-0.62,pp,
-IFEval,Prompt · strict (522),88.89%,91.19%,-2.30,pp,
-IFEval,Prompt · loose (522),90.23%,93.49%,-3.26,pp,
-IFEval,Instruction · strict (522),92.94%,94.41%,-1.47,pp,
-IFEval,Instruction · loose (522),93.84%,95.95%,-2.11,pp,
+EvalPlus,Overall+  pass@3 (404 paired),88.37%,87.13%,1.24,pp,87.09%
+EvalPlus,HumanEval+  pass@3 (163 · 7–0),96.93%,92.64%,4.29,pp,94.48%
+EvalPlus,HumanEval Base  pass@3 (163),99.39%,98.16%,1.23,pp,99.39%
+EvalPlus,Overall+  avg@3 (404 paired),83.70%,83.58%,0.12,pp,84.49%
+EvalPlus,HumanEval+  avg@3 (163),91.72%,90.59%,1.12,pp,92.43%
+EvalPlus,MBPP+  avg@3 (241),78.28%,78.84%,-0.55,pp,80.51%
+EvalPlus,MBPP+  pass@3 (241),82.57%,83.40%,-0.83,pp,83.38%
+EvalPlus,Completed in 951s (1626 max),89.18%,73.37%,15.81,pp,
+IFEval,Prompt · strict (487 paired),89.32%,90.35%,-1.03,pp,91.19%
+IFEval,Prompt · loose (487),90.76%,92.20%,-1.44,pp,93.49%
+IFEval,Instruction · strict (487),93.33%,93.77%,-0.44,pp,94.41%
+IFEval,Instruction · loose (487),94.28%,94.93%,-0.65,pp,95.95%
+IFEval,Valid completions (541 total),96.67%,91.13%,5.55,pp,99.63%
 Top-1 BF16 agreement,WikiText-2 · Top-1,78.05%,77.15%,0.90,pp,88.43%
 Top-1 BF16 agreement,C4 · Top-1,75.62%,73.54%,2.08,pp,86.81%
 Language modeling,WT2 · perplexity,8.5054,8.9842,-5.3,%,7.1692

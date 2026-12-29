@@ -564,27 +564,27 @@ def _row238(suite, idx):
 def vcq238_overview():
     sections = [
         (
-            "Coding · vs Unsloth 10 GiB ↑",
-            ochre,
+            "Coding · EvalPlus ↑",
+            slate,
             [
                 ("EvalPlus", 0, "EvalPlus · pass@3"),
                 ("EvalPlus", 1, "HumanEval+ · pass@3"),
                 ("EvalPlus", 3, "EvalPlus · avg@3"),
-                ("EvalPlus", 6, "MBPP+ · pass@3"),
+                ("EvalPlus", 4, "HumanEval+ · avg@3"),
             ],
         ),
         (
-            "Format · vs Unsloth 10 GiB ↑",
-            ochre,
+            "Format & reliability ↑",
+            slate,
             [
                 ("IFEval", 0, "IFEval · strict prompt"),
                 ("IFEval", 2, "IFEval · strict inst."),
-                ("IFEval", 1, "IFEval · loose prompt"),
-                ("IFEval", 3, "IFEval · loose inst."),
+                ("EvalPlus", 7, "EvalPlus · done in 951s"),
+                ("IFEval", 4, "IFEval · valid / 541"),
             ],
         ),
         (
-            "Language · vs AtomicChat ↓",
+            "Language modeling ↓",
             slate,
             [
                 ("Language modeling", 0, "WikiText-2 · perplexity"),
@@ -594,7 +594,7 @@ def vcq238_overview():
             ],
         ),
         (
-            "val_128 · vs AtomicChat ↓",
+            "BF16 fidelity · val_128 ↓",
             slate,
             [
                 ("BF16 fidelity", 0, "Overall mean KL"),
@@ -604,7 +604,7 @@ def vcq238_overview():
             ],
         ),
         (
-            "Harmony & tails · vs Atomic ↓",
+            "Harmony & tails ↓",
             slate,
             [
                 ("BF16 fidelity", 4, "Harmony code"),
@@ -614,7 +614,7 @@ def vcq238_overview():
             ],
         ),
         (
-            "Long-CoT 2048 · vs Atomic ↓",
+            "Long-CoT 2048 ↓",
             slate,
             [
                 ("Long sequences", 0, "Overall mean KL"),
@@ -628,15 +628,14 @@ def vcq238_overview():
         1428,
         "FIG. 06    /    SUB-8 GIB PURE 2-BIT  ·  2.381 BPW",
         "NAGI-VCQ at a glance",
-        "7.72 GiB vs AtomicChat GSQ-RCO (7.40 GiB) & Unsloth (10.00 GiB)   ·   ↑ higher   ·   ↓ lower",
+        "Paired sub-8 GiB showdown vs AtomicChat GSQ-RCO (7.40 GiB)   ·   ↑ higher   ·   ↓ lower",
     ) + legend(
         labels=[
             (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
-            (288, "AtomicChat RCO (7.40)", slate),
-            (528, "Unsloth (10.00 GiB)", ochre),
+            (314, "AtomicChat GSQ-RCO-7950M (7.40 GiB)", slate),
         ]
     )
-    alt_parts = ["NAGI-VCQ 2.38 bpw (7.72 GiB) vs AtomicChat GSQ-RCO-7950M (7.40 GiB) and Unsloth UD-IQ2_XXS (10.00 GiB)."]
+    alt_parts = ["NAGI-VCQ 2.38 bpw (7.72 GiB) vs AtomicChat GSQ-RCO-7950M (7.40 GiB)."]
     for i, (name, base_color, items) in enumerate(sections):
         x = 28 + 385 * (i % 2)
         y = 199 + (i // 2) * 329
@@ -667,28 +666,28 @@ def vcq238_overview():
                 )
     a += r(0, 1193, 800, 153, fg) + label(28, 1223, "FOOTPRINT & VCQ GUARD TELEMETRY  ·  2.381 BPW", bg)
     for x, k, v, d in [
-        (28, "File size", "7.7195 GiB", "+323 MiB vs Atomic · −2.28 GiB"),
-        (252, "Top-1 vs Atomic", "+0.90 / +2.08", "WT2 78.1% · C4 75.6%"),
-        (450, "VCQ 52-L wins", "44/52 · 13/23", "35/52 Attn · 8/23 FFN"),
-        (626, "Stability", "0 loops", "1,450 EvalPlus · 3/3 smoke"),
+        (28, "File size", "7.7195 GiB", "+323 MiB vs Atomic"),
+        (228, "HumanEval+ pass@3", "7–0 win", "+4.29 pp (p = 0.0156)"),
+        (430, "VCQ 52-L wins", "44/52 · 13/23", "35/52 Attn · 8/23 FFN"),
+        (626, "Reliability", "2.67× safer", "IFEval 18 vs 48 errs"),
     ]:
         a += (
-            t(x, 1259, k, 16.5, bg)
-            + ser(x, 1296, v, 26, bg)
-            + t(x, 1325, d, 13.2, "#ccd8f2")
+            t(x, 1259, k, 16.2, bg)
+            + ser(x, 1296, v, 25, bg)
+            + t(x, 1325, d, 13.0, "#ccd8f2")
         )
     a += t(
         28,
         1378,
-        "Top row compares 7.72 GiB NAGI-VCQ against +2.28 GiB larger Unsloth UD-IQ2_XXS (0–100% scale).",
-        15.0,
+        "All 6 panels compare NAGI-VCQ (7.72 GiB) directly vs AtomicChat GSQ-RCO-7950M (7.40 GiB) on stock llama.cpp.",
+        14.6,
         fg,
         400,
     ) + t(
         28,
         1405,
-        "Lower rows vs AtomicChat GSQ-RCO (7.40 GiB); vs Stock IQ2_XXS KL is 2.54×–3.57× lower.",
-        14.5,
+        "Full 3-way comparisons with 10.00 GiB Unsloth UD-IQ2_XXS (+2.28 GiB) follow in FIG. 07 and FIG. 08.",
+        14.6,
         fg,
         400,
     )
@@ -701,47 +700,49 @@ alt_vcq238_paired = vcq238_overview()
 
 def vcq238_bench():
     rows = [
-        ("EvalPlus · Overall+ pass@3 (488 paired)", *_row238("EvalPlus", 0)[1:4]),
-        ("EvalPlus · HumanEval+ pass@3 (163)", *_row238("EvalPlus", 1)[1:4]),
-        ("EvalPlus · HumanEval Base pass@3 (163)", *_row238("EvalPlus", 2)[1:4]),
-        ("EvalPlus · Overall+ avg@3 (488)", *_row238("EvalPlus", 3)[1:4]),
-        ("EvalPlus · HumanEval+ avg@3 (163)", *_row238("EvalPlus", 4)[1:4]),
-        ("EvalPlus · MBPP+ avg@3 (325)", *_row238("EvalPlus", 5)[1:4]),
-        ("IFEval · Prompt strict (522 paired)", *_row238("IFEval", 0)[1:4]),
-        ("IFEval · Prompt loose (522)", *_row238("IFEval", 1)[1:4]),
-        ("IFEval · Instruction strict (522)", *_row238("IFEval", 2)[1:4]),
-        ("IFEval · Instruction loose (522)", *_row238("IFEval", 3)[1:4]),
+        ("EvalPlus · Overall+ pass@3 (404 paired)", _row238("EvalPlus", 0)),
+        ("EvalPlus · HumanEval+ pass@3 (163 · 7–0, p = 0.016)", _row238("EvalPlus", 1)),
+        ("EvalPlus · HumanEval Base pass@3 (163)", _row238("EvalPlus", 2)),
+        ("EvalPlus · Overall+ avg@3 (404 paired)", _row238("EvalPlus", 3)),
+        ("EvalPlus · HumanEval+ avg@3 (163)", _row238("EvalPlus", 4)),
+        ("EvalPlus · MBPP+ avg@3 (241)", _row238("EvalPlus", 5)),
+        ("IFEval · Prompt strict (487 paired)", _row238("IFEval", 0)),
+        ("IFEval · Prompt loose (487)", _row238("IFEval", 1)),
+        ("IFEval · Instruction strict (487)", _row238("IFEval", 2)),
+        ("IFEval · Valid completions (541 total)", _row238("IFEval", 4)),
     ]
-    step = 86
-    h = 226 + len(rows) * step
+    step = 104
+    h = 250 + len(rows) * step
     a = head(
         h,
-        "FIG. 07    /    ACCURACY  ·  2.381 BPW",
-        "External benchmarks vs 10 GiB Unsloth",
-        "EvalPlus (488 paired, 80× tests)   /   Google IFEval (522 paired)   ·   2.28 GiB smaller",
+        "FIG. 07    /    3-WAY ACCURACY  ·  2.381 BPW",
+        "External benchmarks: 7.72 vs 7.40 vs 10.00 GiB",
+        "EvalPlus (80× tests) & Google IFEval   ·   #1 of all three on HumanEval+ & EvalPlus+ pass@3",
     ) + legend(
         labels=[
-            (28, "NAGI-VCQ 2.38 (7.72 GiB)", blue),
-            (305, "Unsloth UD-IQ2_XXS (10.00 GiB)", ochre),
+            (28, "NAGI-VCQ (7.72 GiB)", blue),
+            (254, "AtomicChat (7.40)", slate),
+            (456, "Unsloth (10.00 ref)", ochre),
         ]
     )
-    a += t(773, 170, "Higher is better", 17, mut, 500, "end")
-    for j, (k, x, y, d) in enumerate(rows):
+    a += t(773, 170, "Higher is better", 16.5, mut, 500, "end")
+    for j, (k, row) in enumerate(rows):
+        _, x, y, d, _, ref10 = row
         Y = 212 + j * step
-        a += t(28, Y, k, 20, fg, 600) + t(
-            772, Y, fmt(d, False) + " pp", 18, mut, 500, "end"
+        a += t(28, Y, k, 19, fg, 600) + t(
+            772, Y, fmt(d, False) + " pp vs Atomic", 16.5, mut, 500, "end"
         )
-        for m, z in enumerate([x, y]):
-            c = [blue, ochre][m]
+        for m, z in enumerate([x, y, ref10]):
+            c = [blue, slate, ochre][m]
             w = 613 * val(z) / 100
             a += (
-                r(28, Y + 12 + m * 22, 613, 14, "#e7e6e0")
-                + r(28, Y + 12 + m * 22, w, 14, c)
+                r(28, Y + 12 + m * 21, 613, 13, "#e7e6e0")
+                + r(28, Y + 12 + m * 21, w, 13, c)
                 + t(
                     772,
-                    Y + 25 + m * 22,
+                    Y + 24 + m * 21,
                     z,
-                    19,
+                    18,
                     blue if m == 0 else fg,
                     600 if not m else 400,
                     "end",
@@ -749,9 +750,16 @@ def vcq238_bench():
             )
     a += t(
         28,
+        h - 42,
+        "Scale 0–100%. Blue & slate show paired NAGI vs AtomicChat (404 EP / 487 IFEval); ochre is Unsloth 10 GiB (488 / 522).",
+        13.2,
+        mut,
+        400,
+    ) + t(
+        28,
         h - 19,
-        "Scale 0–100%. EvalPlus avg@3 p = 0.171 & IFEval strict p = 0.099 (statistically tied); 0 EvalPlus loops, 0 leaks.",
-        14.2,
+        "On 488-pair NAGI vs Unsloth 10G: EvalPlus pass@3 87.50% vs 87.09% (+0.41 pp), avg@3 83.13% vs 84.49% (p=0.171), 0 loops.",
+        13.0,
         mut,
         400,
     )

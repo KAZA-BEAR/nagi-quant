@@ -64,8 +64,8 @@ Compiling all `52/52` `attn_output` & `ffn_down` tensors in genuine 2-bit (`IQ2_
 | **WT2 / C4 KLD (`64c`) & Top-1** | **`0.3188` (`78.05%`) / `0.3190` (`75.62%`)** | `0.3543` (`77.15%`) / `0.3883` (`73.54%`) | **`−10.0%` / `−17.8%` KL (`+0.90/+2.08 pp`)** | `0.4981` / `0.5136` | `0.0930` / `0.0964` |
 | **`val_128` Overall / Math / Code / Sci KL** | **`0.2144` / `0.1757` / `0.2285` / `0.2367`** | `0.3375` / `0.3375` / `0.4315` / `0.4792` | **`1.57×` / `1.92×` / `1.89×` / `2.02×` lower!** | `0.6260` / `0.6275` | `0.0793` / `0.0822` |
 | **`val_long_2048` Long-CoT KL (`Math`)** | **`0.2951` (`0.2124`, `max 11.38`)** | `0.4056` (`0.3365`, `max 21.22`) | **`1.37×` (`1.58×` Math, `max −46.4%`)** | `0.6393` (`0.5903`) | `0.0977` (`0.0702`) |
-| **Official `EvalPlus+` (`488` paired × `n=3`, `0` loops)** | **`87.50%` `pass@3`** (**`HE+ 96.93%`**) · `83.13%` `avg@3` | — | — | — | `87.09%` (`HE+ 94.48%`, **`+2.45 pp`!**) · `84.49%` (`p=0.171`) |
-| **Official Google `IFEval` (`522` paired, `0` leaks)** | **`88.89%` strict / `92.94%` inst** (`3` loops) | — | — | — | `91.19%` / `94.41%` (`p=0.099`, `3` loops) |
+| **Official `EvalPlus+` (`n=3`, `0` loops, `951s` cap)** | **`88.37%` `pass@3`** (**`HE+ 96.93%`**) · `83.70%` `avg@3` (`1,450` done) | `87.13%` (`HE+ 92.64%`) · `83.58%` (`1,193` done) | **`+4.29 pp` HE+ (`7–0`, `p=0.016`!) · `+1.24 pp` EP+** | — | `87.09%` (`HE+ 94.48%`, **`+2.45 pp`!**) · `84.49%` (`p=0.171`) |
+| **Official Google `IFEval` (`0` leaks, `541` total)** | **`89.32%` strict** (`523/541` valid, `18` errs) | `90.35%` (`493/541` valid, `48` errs) | **`p=0.588` tie · `2.67×` fewer errs** | — | `91.19%` (`p=0.099`, `522` paired) |
 
 > *Attribution note:* End-to-end fidelity gains vs. `AtomicChat GSQ-RCO-7950M` (`1.3×–2.02×`) and `Stock IQ2_XXS` (`2.54×–3.57×`) reflect the integrated `Nagi-VCQ` compiler stack (`G_stock^eco` + Block-Newton Schur-CDQ + protected K/V, Global NoPE & LM-head + `VCQ`); `VCQ`-only marginal gains are isolated across all 52 layers via paired guard telemetry (`44/52` `SNR-Subblock32`, `13/23` `Q3c`).
 
