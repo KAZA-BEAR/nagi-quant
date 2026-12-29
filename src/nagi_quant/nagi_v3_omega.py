@@ -164,6 +164,8 @@ class OmegaConfig:
     enable_p_res: bool = False  # Ecosystem-safe G_stock^eco (P_res = I) by default!
     ack_breaks_mmproj_dflash: bool = False
     p_res_min_rel_mse_drop: float = 0.05
+    sbdwr_q2: bool = False  # Opt-in E25 Q2 SOTA upgrade (SNR-Subblock32 Wreath + Q3c Block-Schur)
+    uniform_token_weights: bool = False  # Opt-in Law #26 cure for 2-bit: disable 16x margin_weights prose starvation
 
     def validate(self) -> None:
         if self.enable_p_res and not self.ack_breaks_mmproj_dflash:
@@ -2190,6 +2192,16 @@ def compile_nagi_v3_omega(
     """Full `Nagi-v3-Omega` single-shot dual-harvest compiler (417/417 Schur-CDQ, 0 donors, 0 OPKL)."""
     cfg = config if config is not None else OmegaConfig()
     cfg.validate()
+    if cfg.sbdwr_q2:
+        from nagi_quant.sbdwr_q2_upgrade import (
+            SBDWR_Q3C_ELIGIBLE_QTYPES,
+            compute_q3c_gate_metrics,
+            derive_centered_sigma_psd,
+            mix_five_domain_h_mu_sigma,
+            quantize_ffn_down_q3c_stock,
+            select_best_wreath_gauge_and_wo,
+            should_try_sbdwr_q3c,
+        )
     t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -2230,7 +2242,9 @@ def compile_nagi_v3_omega(
     cal_doms: List[int] = prep_data["cal_domain_ids"]
     guard_seqs: List[List[int]] = prep_data["guard_seqs"]
     guard_doms: List[int] = prep_data["guard_domain_ids"]
-    omega_cal_tok: Optional[torch.Tensor] = prep_data.get("token_margin_weights")
+    omega_cal_tok: Optional[torch.Tensor] = (
+        None if cfg.uniform_token_weights else prep_data.get("token_margin_weights")
+    )
     assert len(guard_seqs) >= OMEGA_MIN_GUARD_SEQS, f"Expected >= {OMEGA_MIN_GUARD_SEQS} guard seqs, got {len(guard_seqs)}"
 
     max_len = max(max(len(s) for s in cal_seqs), max(len(s) for s in guard_seqs))
@@ -2385,6 +2399,11 @@ def compile_nagi_v3_omega(
                 # Accumulate 5-domain trace-normalized + margin-weighted pre-output Hessian H_o (T19d!)
                 d_o = n_head * head_dim
                 H_o_dom = [torch.zeros((d_o, d_o), device=device, dtype=torch.float32) for _ in range(5)]
+                mu_o_dom = (
+                    [torch.zeros((d_o,), device=device, dtype=torch.float64) for _ in range(5)]
+                    if cfg.sbdwr_q2
+                    else None
+                )
                 w_o_dom = [0.0] * 5
                 for batch_idxs, xb in X_q.iter_same_length_batches(max_tokens=16_384):
                     b_c, t_c, _ = xb.shape
@@ -2408,25 +2427,72 @@ def compile_nagi_v3_omega(
                             om_s = omega_cal_tok[s0_i:s1_i].to(device=device, dtype=torch.float32).clamp_min(0.0)
                             w_o_dom[di] += float(om_s.sum().item())
                             po_w = po_s * om_s.sqrt()[:, None]
+                            if mu_o_dom is not None:
+                                mu_o_dom[di].add_((po_s.to(torch.float64) * om_s.to(torch.float64)[:, None]).sum(dim=0))
                         else:
                             w_o_dom[di] += float(t_c)
                             po_w = po_s
+                            if mu_o_dom is not None:
+                                mu_o_dom[di].add_(po_s.to(torch.float64).sum(dim=0))
                         H_o_dom[di].addmm_(po_w.T, po_w)
                 for di in range(5):
-                    H_o_dom[di].div_(max(w_o_dom[di], 1e-12))
+                    denom_o = max(w_o_dom[di], 1e-12)
+                    H_o_dom[di].div_(denom_o)
                     H_o_dom[di] = 0.5 * (H_o_dom[di] + H_o_dom[di].T)
-                H_o = mix_five_domain_hessians(H_o_dom, weights=cfg.domain_weights, shrinkage_eta=cfg.shrinkage_eta)
-                del H_o_dom
+                    if mu_o_dom is not None:
+                        mu_o_dom[di].div_(denom_o)
 
-                wm_gauge = compute_wreath_monomial_gqa_gauge(
-                    wq_g0, wv_g0, wg_g0, wo_bf, H_o.diagonal().clamp_min(1e-12).sqrt(),
-                    n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
-                    s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max,
-                )
-                wq_wm, wk_wm, wv_wm, wg_wm, wo_wm = apply_wreath_monomial_gqa_gauge(
-                    wq_g0, wk_g0, wv_g0, wg_g0, wo_bf, wm_gauge,
-                    n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
-                )
+                raw_wo_sbdwr: Optional[np.ndarray] = None
+                q_wo_sbdwr: Optional[torch.Tensor] = None
+                attn_sbdwr_diag: Optional[Dict[str, Any]] = None
+                if cfg.sbdwr_q2 and mu_o_dom is not None:
+                    H_o, _, mu_o_mix, Sigma_o_raw = mix_five_domain_h_mu_sigma(
+                        H_o_dom, mu_o_dom, weights=cfg.domain_weights, shrinkage_eta=cfg.shrinkage_eta
+                    )
+                    del H_o_dom, mu_o_dom
+                    pre_o_val_slots: List[Optional[torch.Tensor]] = [None] * Gv_q.n_seqs
+                    for batch_idxs, xb in Gv_q.iter_same_length_batches(max_tokens=16_384):
+                        b_c, t_c, _ = xb.shape
+                        ai = _rms_norm(xb, attn_norm_g, rms_eps)
+                        q = _rms_norm(F.linear(ai, wq_g0).view(b_c, t_c, n_head, head_dim), q_norm_s2, rms_eps).transpose(1, 2)
+                        k = _rms_norm(F.linear(ai, wk_g0).view(b_c, t_c, n_head_kv, head_dim), k_norm_s2, rms_eps).transpose(1, 2)
+                        v = F.linear(ai, wv_g0).view(b_c, t_c, n_head_kv, head_dim).transpose(1, 2)
+                        if is_swa:
+                            q = _apply_rope_norm(q, cos_rope, sin_rope)
+                            k = _apply_rope_norm(k, cos_rope, sin_rope)
+                        ao = _sdpa_glimmer(q, k, v, is_swa=is_swa, n_swa=n_swa, kq_scale=kq_scale)
+                        ao = ao.transpose(1, 2).contiguous().view(b_c, t_c, d_o)
+                        gate = torch.sigmoid(F.linear(ai, wg_g0).float()).to(ao.dtype)
+                        pre_o_v = (ao * gate).to(torch.bfloat16)
+                        for loc_i, seq_i in enumerate(batch_idxs):
+                            pre_o_val_slots[seq_i] = pre_o_v[loc_i]
+                    pre_o_val_seqs = [t for t in pre_o_val_slots if t is not None]
+                    wm_gauge, wq_wm, wk_wm, wv_wm, wg_wm, wo_wm, raw_wo_sbdwr, q_wo_sbdwr, attn_sbdwr_diag = (
+                        select_best_wreath_gauge_and_wo(
+                            wq_g0, wk_g0, wv_g0, wg_g0, wo_bf,
+                            H_o, mu_o_mix, Sigma_o_raw,
+                            pre_o_val_seqs, guard_doms, plan_3p095[attn_names[4]],
+                            post_attn_norm=post_attn_norm_s2, post_norm_eps=post_norm_eps,
+                            n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
+                            s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max,
+                            damp_frac=cfg.damp_frac, shrinkage_eta=0.0,
+                            cdq_passes=cfg.cdq_passes, subblock_ldlq=cfg.subblock_ldlq,
+                            domain_tol=cfg.domain_tol, p999_tol=cfg.p999_tol, l_max_tol=cfg.l_max_tol,
+                        )
+                    )
+                    del pre_o_val_slots, pre_o_val_seqs, mu_o_mix, Sigma_o_raw
+                else:
+                    H_o = mix_five_domain_hessians(H_o_dom, weights=cfg.domain_weights, shrinkage_eta=cfg.shrinkage_eta)
+                    del H_o_dom
+                    wm_gauge = compute_wreath_monomial_gqa_gauge(
+                        wq_g0, wv_g0, wg_g0, wo_bf, H_o.diagonal().clamp_min(1e-12).sqrt(),
+                        n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
+                        s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max,
+                    )
+                    wq_wm, wk_wm, wv_wm, wg_wm, wo_wm = apply_wreath_monomial_gqa_gauge(
+                        wq_g0, wk_g0, wv_g0, wg_g0, wo_bf, wm_gauge,
+                        n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
+                    )
                 H_o_wm = transform_ho_under_wreath_gauge(
                     H_o, wm_gauge, n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim
                 )
@@ -2444,7 +2510,12 @@ def compile_nagi_v3_omega(
                 need_pc32_45 = cfg.dual_harvest and any(plan_4p50[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
                 pc_256 = prepare_ldlq_cholesky(H_attn_g, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
                 pc_32 = prepare_ldlq_cholesky(H_attn_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if need_pc32_3 else None
-                pc_ho = prepare_ldlq_cholesky(H_o_wm, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
+                need_pc_ho = (raw_wo_sbdwr is None) or cfg.dual_harvest
+                pc_ho = (
+                    prepare_ldlq_cholesky(H_o_wm, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
+                    if need_pc_ho
+                    else None
+                )
                 pc_256_bf = prepare_ldlq_cholesky(H_attn_bf_g, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if cfg.dual_harvest else None
                 pc_32_bf = prepare_ldlq_cholesky(H_attn_bf_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if need_pc32_45 else None
                 sol_t_attn = precompute_alpha_pareto_sol(H_attn_g, D_bias_attn_g, shrinkage_eta=0.0, damp_frac=cfg.damp_frac)
@@ -2477,24 +2548,27 @@ def compile_nagi_v3_omega(
                             patched_4p50[nm] = (qid45, rb45)
                         continue
                     assert H_t is not None and H_t_45 is not None
-                    a_res = (
-                        solve_five_domain_alpha_pareto(
-                            W_t, H_t, D_bias_attn_g, gv_bf_dom, gv_q_dom,
-                            shrinkage_eta=0.0, damp_frac=cfg.damp_frac, min_z_se=cfg.alpha_se_mult,
-                            precomp_sol_t=sol_t_attn,
+                    if nm == attn_names[4] and raw_wo_sbdwr is not None and q_wo_sbdwr is not None:
+                        compiled_attn_3p095[nm] = (qid3, raw_wo_sbdwr, q_wo_sbdwr.to(torch.bfloat16))
+                    else:
+                        a_res = (
+                            solve_five_domain_alpha_pareto(
+                                W_t, H_t, D_bias_attn_g, gv_bf_dom, gv_q_dom,
+                                shrinkage_eta=0.0, damp_frac=cfg.damp_frac, min_z_se=cfg.alpha_se_mult,
+                                precomp_sol_t=sol_t_attn,
+                            )
+                            if nm != attn_names[4]
+                            else {"alpha_pareto": 0.0}
                         )
-                        if nm != attn_names[4]
-                        else {"alpha_pareto": 0.0}
-                    )
-                    rb3, wq3 = _quantize_matrix_omega(
-                        W_t, H_t, qid3,
-                        D_bias_shrunk=(D_bias_attn_g if a_res["alpha_pareto"] > 0.0 else None),
-                        alpha_pareto=float(a_res["alpha_pareto"]),
-                        damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
-                        subblock_ldlq=cfg.subblock_ldlq,
-                        precomp=(p32 if qid3 == TYPE_Q8_0 else p256),
-                    )
-                    compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
+                        rb3, wq3 = _quantize_matrix_omega(
+                            W_t, H_t, qid3,
+                            D_bias_shrunk=(D_bias_attn_g if a_res["alpha_pareto"] > 0.0 else None),
+                            alpha_pareto=float(a_res["alpha_pareto"]),
+                            damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
+                            subblock_ldlq=cfg.subblock_ldlq,
+                            precomp=(p32 if qid3 == TYPE_Q8_0 else p256),
+                        )
+                        compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
                     if cfg.dual_harvest:
                         qid45 = plan_4p50[nm]
                         # P0-2 FIX: NEVER inject 3.095 2-bit D_bias/alpha into 4.50 near-lossless stream!
@@ -2618,9 +2692,13 @@ def compile_nagi_v3_omega(
                 # Sequential 1-domain-at-a-time FP32-output (TF32 Tensor Cores on H200) micro-batched H_ffn (guaranteed PSD!)
                 d_ff = int(fd_bf.shape[1])
                 H_ff_mix = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
+                mu_ff_mix: Optional[torch.Tensor] = (
+                    torch.zeros((d_ff,), device=device, dtype=torch.float64) if cfg.sbdwr_q2 else None
+                )
                 for d_idx, pi_d in enumerate(cfg.domain_weights):
                     idx_d = X_q.domain_token_mask(d_idx).nonzero(as_tuple=False).squeeze(-1)
                     Hd_ff = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
+                    mu_d_ff = torch.zeros((d_ff,), device=device, dtype=torch.float64) if cfg.sbdwr_q2 else None
                     w_tot_ff = 0.0
                     n_d = int(idx_d.numel())
                     for s0 in range(0, n_d, 8192):
@@ -2631,17 +2709,39 @@ def compile_nagi_v3_omega(
                             om_c = omega_cal_tok.index_select(0, sub.to(omega_cal_tok.device)).to(device=device, dtype=torch.float32).clamp_min(0.0)
                             w_tot_ff += float(om_c.sum().item())
                             mid_w = mid_c.float() * om_c.sqrt()[:, None]
+                            if mu_d_ff is not None:
+                                mu_d_ff.add_((mid_c.to(torch.float64) * om_c.to(torch.float64)[:, None]).sum(dim=0))
                         else:
                             w_tot_ff += float(sub.numel())
                             mid_w = mid_c.float()
+                            if mu_d_ff is not None:
+                                mu_d_ff.add_(mid_c.to(torch.float64).sum(dim=0))
                         Hd_ff.addmm_(mid_w.T, mid_w)
                         del hq_c, mid_c, mid_w
-                    Hd_ff.div_(max(w_tot_ff, 1e-12))
+                    denom_ff = max(w_tot_ff, 1e-12)
+                    Hd_ff.div_(denom_ff)
                     Hd_ff = 0.5 * (Hd_ff + Hd_ff.T)
                     tr_d = max(float(Hd_ff.diagonal().sum().item()), 1e-12)
                     H_ff_mix.add_(Hd_ff, alpha=float(pi_d) / tr_d)
+                    if mu_d_ff is not None and mu_ff_mix is not None:
+                        mu_d_ff.div_(denom_ff)
+                        mu_ff_mix.add_(mu_d_ff, alpha=float(pi_d) / math.sqrt(tr_d))
+                        del mu_d_ff
                     del Hd_ff
-                H_ff_mix = apply_lw_shrinkage(0.5 * (H_ff_mix + H_ff_mix.T), cfg.shrinkage_eta)
+                fd_qid3 = plan_3p095[fd_nm]
+                need_ff_q3c_check = (
+                    cfg.sbdwr_q2
+                    and (fd_qid3 in SBDWR_Q3C_ELIGIBLE_QTYPES)
+                    and (d_ff > 256)
+                    and (d_ff % 256 == 0)
+                )
+                H_ff_raw: Optional[torch.Tensor] = (
+                    0.5 * (H_ff_mix + H_ff_mix.T) if need_ff_q3c_check else None
+                )
+                H_ff_mix = apply_lw_shrinkage(
+                    H_ff_raw if H_ff_raw is not None else 0.5 * (H_ff_mix + H_ff_mix.T),
+                    cfg.shrinkage_eta,
+                )
 
                 s_sw, perm_sw = compute_swiglu_monomial_gauge(
                     fd_bf, H_ff_mix.diagonal().clamp_min(1e-12).sqrt(),
@@ -2732,7 +2832,74 @@ def compile_nagi_v3_omega(
                 y_ff_cand = _run_ffn_block_seqs(Gv_q, ffn_norm_g, post_ffn_norm_s2, q_fg3_bf, q_fu3_bf, q_fd3_bf)
                 ff_base_m = eval_five_domain_guard(y_ff_base, y_ff_bf, guard_doms)
                 ff_cand_m = eval_five_domain_guard(y_ff_cand, y_ff_bf, guard_doms)
-                del y_ff_bf, y_ff_base, y_ff_cand
+                del y_ff_base, y_ff_cand
+
+                ffn_q3c_diag: Optional[Dict[str, Any]] = None
+                if need_ff_q3c_check and H_ff_raw is not None and mu_ff_mix is not None:
+                    inv_sp_q3c = 1.0 / s_sw.index_select(0, perm_sw).float()
+                    mu_ff_sw = mu_ff_mix.float().index_select(0, perm_sw) * inv_sp_q3c
+                    H_ff_raw_sw = H_ff_raw.float().index_select(0, perm_sw).index_select(1, perm_sw)
+                    H_ff_raw_sw.mul_(inv_sp_q3c[:, None]).mul_(inv_sp_q3c[None, :])
+                    H_ff_raw_sw = 0.5 * (H_ff_raw_sw + H_ff_raw_sw.T)
+                    del H_ff_raw
+                    H_ff_raw = None
+                    Sigma_ff_sw = derive_centered_sigma_psd(H_ff_raw_sw, mu_ff_sw)
+                    q3c_dc_frac, q3c_corr_frac = compute_q3c_gate_metrics(mu_ff_sw, Sigma_ff_sw)
+                    if should_try_sbdwr_q3c(fd_qid3, q3c_dc_frac, q3c_corr_frac):
+                        perm_q3c, rb_fd_q3c, q_fd_q3c_perm = quantize_ffn_down_q3c_stock(
+                            fd_sw, H_ff_raw_sw, mu_ff_sw, Sigma_ff_sw, fd_qid3,
+                            shrinkage_eta=cfg.shrinkage_eta, damp_frac=cfg.damp_frac,
+                            cdq_passes=cfg.cdq_passes, subblock_ldlq=cfg.subblock_ldlq,
+                        )
+                        perm_q3c_np = perm_q3c.detach().cpu().numpy()
+                        bsz_fg, bb_fg = BLOCK_SPECS_ALL[plan_3p095[fg_nm]]
+                        bsz_fu, bb_fu = BLOCK_SPECS_ALL[plan_3p095[fu_nm]]
+                        rb_fg_q3c = np.ascontiguousarray(
+                            rb_fg3.reshape(d_ff, (int(fg_sw.shape[1]) // bsz_fg) * bb_fg)[perm_q3c_np]
+                        ).reshape(-1)
+                        rb_fu_q3c = np.ascontiguousarray(
+                            rb_fu3.reshape(d_ff, (int(fu_sw.shape[1]) // bsz_fu) * bb_fu)[perm_q3c_np]
+                        ).reshape(-1)
+                        q_fg_q3c_bf = q_fg3_bf.index_select(0, perm_q3c)
+                        q_fu_q3c_bf = q_fu3_bf.index_select(0, perm_q3c)
+                        q_fd_q3c_bf = q_fd_q3c_perm.to(torch.bfloat16)
+                        y_ff_q3c = _run_ffn_block_seqs(
+                            Gv_q, ffn_norm_g, post_ffn_norm_s2, q_fg_q3c_bf, q_fu_q3c_bf, q_fd_q3c_bf
+                        )
+                        ff_q3c_m = eval_five_domain_guard(y_ff_q3c, y_ff_bf, guard_doms)
+                        del y_ff_q3c
+                        q3c_wins, q3c_why = should_accept_omega(
+                            ff_q3c_m, ff_cand_m,
+                            domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol,
+                        )
+                        ffn_q3c_diag = {
+                            "triggered": True,
+                            "accepted_vs_q1": bool(q3c_wins),
+                            "reason": str(q3c_why),
+                            "dc_trace_frac": round(q3c_dc_frac, 6),
+                            "corr_gt_0p25_frac": round(q3c_corr_frac, 6),
+                            "q3c_vs_q1_ov_ratio": round(
+                                float(ff_q3c_m["overall_mse"]) / max(float(ff_cand_m["overall_mse"]), 1e-18), 6
+                            ),
+                        }
+                        if q3c_wins:
+                            rb_fg3, rb_fu3, rb_fd3 = rb_fg_q3c, rb_fu_q3c, rb_fd_q3c
+                            q_fg3_bf, q_fu3_bf, q_fd3_bf = q_fg_q3c_bf, q_fu_q3c_bf, q_fd_q3c_bf
+                            ff_cand_m = ff_q3c_m
+                    else:
+                        ffn_q3c_diag = {
+                            "triggered": False,
+                            "accepted_vs_q1": False,
+                            "reason": "boundary_law_30_skip",
+                            "dc_trace_frac": round(q3c_dc_frac, 6),
+                            "corr_gt_0p25_frac": round(q3c_corr_frac, 6),
+                        }
+                    del H_ff_raw_sw, Sigma_ff_sw, mu_ff_sw
+                if H_ff_raw is not None:
+                    del H_ff_raw
+                if mu_ff_mix is not None:
+                    del mu_ff_mix
+                del y_ff_bf
                 ff_acc, ff_why = should_accept_omega(
                     ff_cand_m, ff_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
                 )
@@ -2765,7 +2932,7 @@ def compile_nagi_v3_omega(
                 ff_ov_r = ff_cand_m["overall_mse"] / max(ff_base_m["overall_mse"], 1e-12)
                 ff_dmax_r = max(c / max(b, 1e-12) for c, b in zip(ff_cand_m["domain_mse"], ff_base_m["domain_mse"]))
                 ff_p999_r = ff_cand_m["p999"] / max(ff_base_m["p999"], 1e-12)
-                layer_logs.append({
+                layer_entry: Dict[str, Any] = {
                     "il": il,
                     "attn_accept": att_acc,
                     "attn_reason": att_why,
@@ -2777,7 +2944,20 @@ def compile_nagi_v3_omega(
                     "ffn_ov_ratio": round(ff_ov_r, 5),
                     "ffn_dmax_ratio": round(ff_dmax_r, 5),
                     "ffn_p999_ratio": round(ff_p999_r, 5),
-                })
+                }
+                if cfg.sbdwr_q2:
+                    layer_entry["sbdwr_attn_gauge"] = (
+                        {
+                            "selected": attn_sbdwr_diag["selected"],
+                            "accepted_snr": attn_sbdwr_diag["accepted_snr"],
+                            "reason": attn_sbdwr_diag["reason"],
+                            "overall_mse_ratio": attn_sbdwr_diag["overall_mse_ratio"],
+                        }
+                        if attn_sbdwr_diag is not None
+                        else None
+                    )
+                    layer_entry["sbdwr_ffn_q3c"] = ffn_q3c_diag
+                layer_logs.append(layer_entry)
                 elapsed_l = time.time() - t0
                 eta_l = (elapsed_l / float(il + 1)) * float(n_layer - il - 1)
                 print(
@@ -4007,6 +4187,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_dry.add_argument("--enable-p-res", action="store_true")
     p_dry.add_argument("--ack-breaks-mmproj-dflash", action="store_true")
     p_dry.add_argument("--no-dual-harvest", action="store_true")
+    p_dry.add_argument("--sbdwr-q2", action="store_true")
+    p_dry.add_argument("--uniform-token-weights", action="store_true")
 
     p_prep = sub.add_parser("prep-v4", help="Build zero-leak 5-domain prep_v4.pt + optional BF16 margin weights")
     p_prep.add_argument("--domain-pools-dir", required=True)
@@ -4045,6 +4227,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_cmp.add_argument("--no-dual-harvest", action="store_true")
     p_cmp.add_argument("--enable-p-res", action="store_true")
     p_cmp.add_argument("--ack-breaks-mmproj-dflash", action="store_true")
+    p_cmp.add_argument("--sbdwr-q2", action="store_true")
+    p_cmp.add_argument("--uniform-token-weights", action="store_true")
 
     args = p.parse_args(argv)
     if args.cmd == "dry-run":
@@ -4052,6 +4236,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             dual_harvest=not bool(args.no_dual_harvest),
             enable_p_res=bool(args.enable_p_res),
             ack_breaks_mmproj_dflash=bool(args.ack_breaks_mmproj_dflash),
+            sbdwr_q2=bool(args.sbdwr_q2),
+            uniform_token_weights=bool(args.uniform_token_weights),
         )
         print(json.dumps(run_dry_run_audit(cfg), indent=2), flush=True)
     elif args.cmd == "prep-v4":
@@ -4095,6 +4281,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             dual_harvest=not bool(args.no_dual_harvest),
             enable_p_res=bool(args.enable_p_res),
             ack_breaks_mmproj_dflash=bool(args.ack_breaks_mmproj_dflash),
+            sbdwr_q2=bool(args.sbdwr_q2),
+            uniform_token_weights=bool(args.uniform_token_weights),
         )
         res = compile_nagi_v3_omega(
             bf16_gguf=Path(args.bf16_gguf),

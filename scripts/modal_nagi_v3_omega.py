@@ -35,6 +35,7 @@ BUNDLE_ITEMS = [
     "src/nagi_quant/gguf_codecs.py",
     "src/nagi_quant/apex_ldlq.py",
     "src/nagi_quant/nagi_v3_omega.py",
+    "src/nagi_quant/sbdwr_q2_upgrade.py",
     "src/nagi_quant/crown5_eval.py",
 ]
 
@@ -76,6 +77,8 @@ def _dry_run_report(
     ack_breaks_mmproj_dflash: bool = False,
     cdq_passes: int = 2,
     lmhead_row_chunk: int = 202_048,
+    sbdwr_q2: bool = False,
+    uniform_token_weights: bool = False,
 ) -> Dict[str, Any]:
     _validate_omega_flags_inline(
         cdq_passes=cdq_passes,
@@ -94,6 +97,8 @@ def _dry_run_report(
         dual_harvest=dual_harvest,
         enable_p_res=enable_p_res,
         ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+        sbdwr_q2=sbdwr_q2,
+        uniform_token_weights=uniform_token_weights,
     )
     audit = run_dry_run_audit(cfg)
     missing_items = [rel for rel in BUNDLE_ITEMS if not (REPO_ROOT / rel).exists()]
@@ -294,6 +299,8 @@ try:
         dual_harvest: bool = True,
         enable_p_res: bool = False,
         ack_breaks_mmproj_dflash: bool = False,
+        sbdwr_q2: bool = False,
+        uniform_token_weights: bool = False,
     ) -> Dict[str, Any]:
         # Validate flags inline BEFORE unpacking bundle_b64 (zero premature `nagi_quant` import!).
         _validate_omega_flags_inline(
@@ -316,8 +323,61 @@ try:
             flags.append("--enable-p-res")
         if ack_breaks_mmproj_dflash:
             flags.append("--ack-breaks-mmproj-dflash")
+        if sbdwr_q2:
+            flags.append("--sbdwr-q2")
+        if uniform_token_weights:
+            flags.append("--uniform-token-weights")
         cmd = "python3 -m nagi_quant.nagi_v3_omega compile " + " ".join(flags)
         return _exec_bounded(job, bundle_b64, cmd, work_s=5100, hw_label="H200-8c-96G-omega-compile")
+
+    @app.function(
+        image=spin_image,
+        gpu="H200",
+        cpu=8.0,
+        memory=98304,
+        volumes={"/results": vol},
+        timeout=2400,
+        startup_timeout=180,
+        retries=0,
+        max_containers=1,
+        min_containers=0,
+        buffer_containers=0,
+        scaledown_window=2,
+        single_use_containers=True,
+    )
+    def omega_compile_q2_h200(
+        job: str,
+        bundle_b64: str,
+        bf16_gguf: str,
+        base_gguf: str,
+        prep_v4_pt: str,
+        cdq_passes: int = 2,
+        lmhead_row_chunk: int = 202_048,
+        sbdwr_q2: bool = True,
+        uniform_token_weights: bool = True,
+    ) -> Dict[str, Any]:
+        """Tight server-bounded (timeout=2400s, work_s=2100s) single-harvest Q2-only H200 compiler for E25."""
+        _validate_omega_flags_inline(
+            cdq_passes=cdq_passes,
+            lmhead_row_chunk=lmhead_row_chunk,
+            enable_p_res=False,
+            ack_breaks_mmproj_dflash=False,
+        )
+        flags = [
+            f"--bf16-gguf {bf16_gguf!r}",
+            f"--base-gguf {base_gguf!r}",
+            f"--prep-v4-pt {prep_v4_pt!r}",
+            "--out $OUT",
+            f"--cdq-passes {int(cdq_passes)}",
+            f"--lmhead-row-chunk {int(lmhead_row_chunk)}",
+            "--no-dual-harvest",
+        ]
+        if sbdwr_q2:
+            flags.append("--sbdwr-q2")
+        if uniform_token_weights:
+            flags.append("--uniform-token-weights")
+        cmd = "python3 -m nagi_quant.nagi_v3_omega compile " + " ".join(flags)
+        return _exec_bounded(job, bundle_b64, cmd, work_s=2100, hw_label="H200-8c-96G-e25-compile-q2")
 
     @app.function(
         image=spin_image,
@@ -405,6 +465,8 @@ try:
         dual_harvest: bool = True,
         enable_p_res: bool = False,
         ack_breaks_mmproj_dflash: bool = False,
+        sbdwr_q2: bool = False,
+        uniform_token_weights: bool = False,
         omega_3p095_gguf: str = "",
         omega_4p50_gguf: str = "",
         unsloth_q4_gguf: str = "",
@@ -423,6 +485,8 @@ try:
                 ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
                 cdq_passes=cdq_passes,
                 lmhead_row_chunk=lmhead_row_chunk,
+                sbdwr_q2=sbdwr_q2,
+                uniform_token_weights=uniform_token_weights,
             )
             print(json.dumps(audit, indent=2), flush=True)
             return
@@ -479,9 +543,23 @@ try:
                 dual_harvest=dual_harvest,
                 enable_p_res=enable_p_res,
                 ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+                sbdwr_q2=sbdwr_q2,
+                uniform_token_weights=uniform_token_weights,
+            )
+        elif mode == "compile-q2":
+            res = omega_compile_q2_h200.remote(
+                job=job,
+                bundle_b64=b64,
+                bf16_gguf=bf16_gguf,
+                base_gguf=base_gguf,
+                prep_v4_pt=prep_v4_pt,
+                cdq_passes=cdq_passes,
+                lmhead_row_chunk=lmhead_row_chunk,
+                sbdwr_q2=sbdwr_q2,
+                uniform_token_weights=uniform_token_weights,
             )
         else:
-            raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|tier012-gate)")
+            raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|compile-q2|tier012-gate)")
         print(json.dumps(res, indent=2), flush=True)
 
 except ImportError:
@@ -495,6 +573,8 @@ def cli_main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--no-dual-harvest", action="store_true")
     p.add_argument("--enable-p-res", action="store_true")
     p.add_argument("--ack-breaks-mmproj-dflash", action="store_true")
+    p.add_argument("--sbdwr-q2", action="store_true")
+    p.add_argument("--uniform-token-weights", action="store_true")
     p.add_argument("--cdq-passes", type=int, default=2)
     p.add_argument("--lmhead-row-chunk", type=int, default=202_048)
     args = p.parse_args(argv)
@@ -509,6 +589,8 @@ def cli_main(argv: Optional[Sequence[str]] = None) -> None:
         ack_breaks_mmproj_dflash=bool(args.ack_breaks_mmproj_dflash),
         cdq_passes=int(args.cdq_passes),
         lmhead_row_chunk=int(args.lmhead_row_chunk),
+        sbdwr_q2=bool(args.sbdwr_q2),
+        uniform_token_weights=bool(args.uniform_token_weights),
     )
     print(json.dumps(report, indent=2), flush=True)
 

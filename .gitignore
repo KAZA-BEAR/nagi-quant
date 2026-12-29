@@ -12,3 +12,4 @@ __pycache__/
 *.toc
 .DS_Store
 uv.lock
+runs/

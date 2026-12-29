@@ -1,0 +1,22 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar21.theorem21a_variance_absorption_and_loewner_dominance' does not depend on any axioms
+'Pillar21.theorem21b_conditional_schur_variance_and_biasfree_sink_projection' does not depend on any axioms
+'Pillar21.theorem21c_mean_vs_median_horizon_compounding_and_sparse_catastrophe' does not depend on any axioms
+'Pillar21.theorem21d_minimax_domain_variance_and_kurtosis_tail_guard' does not depend on any axioms
+'Pillar21.theorem21e_sbdwr_bit_reallocation_and_centered_allocation_dominance' does not depend on any axioms
+'Pillar21.theorem21f_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21a_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21b_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21c_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21e_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar21.witness21a_dead_variance_and_loewner' does not depend on any axioms
+'Pillar21.witness21b_schur_collinear_and_sink_cv' does not depend on any axioms
+'Pillar21.witness21c_horizon_crossover_and_sparse_specialist' does not depend on any axioms
+'Pillar21.witness21d_minimax_domain_and_kurtosis_blowup' does not depend on any axioms
+'Pillar21.witness21e_bit_reallocation_and_allocation_inversion' does not depend on any axioms
+=== EXIT CODE: 0 ===

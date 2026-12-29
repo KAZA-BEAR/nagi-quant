@@ -28,6 +28,8 @@ PILLARS=(
   "Pillar18_PredictiveBridge_SurrogateIdentifiability.lean:Pillar18_receipt.txt"
   "Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean:Pillar19_receipt.txt"
   "Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean:Pillar20_receipt.txt"
+  "Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean:Pillar21_receipt.txt"
+  "Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean:Pillar22_receipt.txt"
 )
 
 mkdir -p "$ROOT/formal/receipts"
@@ -62,4 +64,4 @@ for entry in "${PILLARS[@]}"; do
   echo "PASS: formal/$src -> formal/receipts/$rcpt"
 done
 
-echo "ALL 20 PILLARS VERIFIED CLEANLY (0 sorry, 0 custom axioms)."
+echo "ALL 22 PILLARS VERIFIED CLEANLY (0 sorry, 0 custom axioms)."

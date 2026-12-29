@@ -6,7 +6,7 @@
 
 ## Architecture of the Body of Knowledge
 
-Our theory unifies **twenty mathematical pillars (`253` axiom-audited Lean 4 headline theorems / `2,500+` declarations, `0 sorry`)** that govern weight-only LLM quantization (`1.5 – 4.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, exact bilinear & wreath-monomial gauges + zero-donor dominance, formal surrogate-identifiability limits, and the exact ecosystem-safe (`G_stock^eco`) near-lossless stock-GGUF limit (`Pillars XIX–XX`, validated in `E23`):
+Our theory unifies **twenty-two mathematical pillars (`282` axiom-audited Lean 4 headline theorems / `2,700+` declarations, `0 sorry`)** that govern weight-only LLM quantization and variance-decomposed dead-weight reduction (`1.5 – 4.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, exact bilinear & wreath-monomial gauges + zero-donor dominance, formal surrogate-identifiability limits, the exact ecosystem-safe (`G_stock^eco`) near-lossless stock-GGUF limit (`Pillars XIX–XX`, `E23`), and Statistical-Based Dead Weight Reduction (`Nagi-SBDWR`, `Pillars XXI–XXII`, validated across 6 architectures / `2.33M` channels in `E24`):
 
 ```
   Pillar I:    Rate-Distortion & LUT Geometry           (30 Lean 4 theorems)
@@ -61,6 +61,20 @@ Our theory unifies **twenty mathematical pillars (`253` axiom-audited Lean 4 hea
       ↓  Margin-weighted KL blindness (T18a), Goodhart inversion cone (T18b),
          two-regime BF16-ceiling phase boundary (T18c), Youden-J 4-tier cascade (T18d),
          Nagi-PI identifiability envelope (T18e), QField & empirical witnesses (T18f–g)
+  Pillar XIX:  Wreath-Monomial, Margin-H & Minimax RD   (17 Lean 4 theorems)
+      ↓  GQA wreath-monomial gauge (T19a), Top-2 margin Hessian (T19b), EIV-free QEP
+         (T19c), 5-domain minimax gating (T19d), dyadic near-lossless RD ladder (T19e)
+  Pillar XX:   True Stock-GGUF Limit & Softcap Fisher   (17 Lean 4 theorems)
+      ↓  Ecosystem-safe G_stock^eco (T20a), FP64 Hessian-Ray Lyapunov CDQ (T20b),
+         6-component ceiling (T20c), QAT barrier (T20d), 6-cluster Softcap-Fisher (T20e)
+  Pillar XXI:  SBDWR Variance Decomp & Tail Safety      (16 Lean 4 theorems)
+      ↓  Bias-variance / centered-Sigma Loewner dominance (T21a), sparse Schur & zero-bias
+         multi-sink (T21b), mean-vs-median O(L^2) horizon law (T21c), minimax + m4/m2 (T21d),
+         centered bit-reallocation (T21e), QField & empirical witnesses (T21f–g)
+  Pillar XXII: SBDWR Sherman-Morrison & In-Place Quant  (13 Lean 4 theorems)
+      ↓  Sherman-Morrison MMSE shrinkage gamma*=alpha/(1+alpha) (T22a), Block-Schur
+         sink-last DC+cov completion (T22b), Stock Requant Activation Gate (T22c, Law #30),
+         Anti-PermPack superblock range blowup (T22d, Law #29), QField & witnesses (T22e–f)
 ```
 
 ---
@@ -316,7 +330,7 @@ Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near
 
 ---
 
-## Theorem Registry Summary (`18 / 18` Pillars, Pure Lean 4.37.1, `0 sorry`)
+## Theorem Registry Summary (`22 / 22` Pillars, Pure Lean 4.37.1, `0 sorry`)
 
 | Pillar | Lean 4 Module | Theorems | `sorry` | Custom Axioms | Primary Domain |
 |---|---|---:|---:|---:|---|
@@ -340,7 +354,9 @@ Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near
 | **XVIII** | `formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean` | 17 | 0 | 0 | Margin-weighted KL blindness (`T18a`), Goodhart inversion cone (`T18b`), two-regime BF16-ceiling phase boundary (`T18c`), Youden-$J$ 4-tier cascade (`T18d`), `Nagi-PI` identifiability envelope (`T18e`), `QField` & empirical witnesses (`T18f–g`) |
 | **XIX** | `formal/Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean` | 17 | 0 | 0 | Full GQA Wreath-Monomial invariance (`T19a`), Top-2 margin-weighted Hessian (`T19b`), EIV-free cross-covariance QEP (`T19c`), 5-domain minimax Pareto gating (`T19d`), dyadic near-lossless RD ladder (`T19e`), `QField` & empirical witnesses (`T19f–g`) |
 | **XX** | `formal/Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean` | 17 | 0 | 0 | Ecosystem-safe $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ (`mmproj`/`DFlash-2`-safe, `T20a`), FP64 Hessian-Ray & Lyapunov Nash CDQ termination (`T20b`), 6-component stock-GGUF ceiling (`T20c`), QAT vs PTQ sample-complexity barrier (`T20d`), softcap Jacobian $(1-(z/20)^2)^2$ 6-cluster LM-head Fisher & matched Ledoit-Wolf shrinkage (`T20e`), `QField` & `Muse-Glimmer-30B` witnesses (`T20f–g`, `0 Classical.choice`) |
-| **Total** | **20 self-contained Lean 4.37.1 files** | **253** | **0** | **0** | **Complete end-to-end quantization science (`2,500+` declarations)** |
+| **XXI** | `formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean` | 16 | 0 | 0 | Variance absorption & centered-$\Sigma$ Loewner dominance (`T21a`), conditional Schur & bias-free multi-sink projection (`T21b`), mean-vs-median $O(L^2\delta^2)$ horizon compounding (`T21c`, Law #28), minimax multi-domain + $m_4/m_2$ kurtosis tail guard (`T21d`), SBDWR bit-reallocation (`T21e`), `QField` & concrete witnesses (`T21f–g`, `0 Classical.choice`) |
+| **XXII** | `formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean` | 13 | 0 | 0 | Sherman–Morrison MMSE sink shrinkage $\gamma^* = \alpha/(1+\alpha)$ curing low-SNR blowup (`T22a`), Block-Schur sink-last exact DC + cross-cov completion (`T22b`), Stock Re-Quantization Activation Boundary Law (`T22c`, Law #30), Anti-PermPack superblock range blowup (`T22d`, Law #29), `QField` & `Muse-Glimmer-30B` witnesses (`T22e–f`, `0 Classical.choice`) |
+| **Total** | **22 self-contained Lean 4.37.1 files** | **282** | **0** | **0** | **Complete end-to-end quantization & SBDWR science (`2,766` declarations)** |
 
 ---
 
@@ -352,3 +368,17 @@ Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near
 Experiment **`E23`** validated BOTH predictions of Pillars XIX–XX simultaneously on `Muse-Glimmer-1.5-30B`:
 1. **Near-Lossless Dyadic RD Jump (`Pillar XIX :: T19e`, `Pillar XX :: T20a–T20c`, `4.492 bpw`):** Inside `14.5655 GiB` (`44.52 MiB` smaller than uniform-`Q4_K` `Unsloth UD-Q4_K_XL`), `Nagi-v3-Omega` (`104 Q8_0` K/V + `21 Q6_K` + `9 Q5_K` + `156 Q4_K` + `127 IQ4_XS` + `G_stock^eco` gauges + 6-cluster Softcap-Fisher Schur-CDQ, `0` OPKL) achieved **`WikiText-2 PPL = 6.7686`** (`+0.89%` over BF16 `6.7090`, **`3.18×` closer** than Unsloth `6.8984`), cut BF16 KL by **`2.76×–5.67×`** across every corpus (`val_128 -70.7%`, **`Harmony Math -82.4%`**, `β_top10 = 0.995–1.002`), swept **`3/3`** external Crown benchmarks (**LiveCodeBench `+4.48 pp`**, Hard **`+11.11 pp`**, **IFEval `+0.74 pp`**, **EvalPlus `avg@3 +0.37 pp`**), and recorded **`0 vs 3` loops** across `2,635` generations (**Boundary Law #25**).
 2. **Stock-GGUF 2-Bit Pareto Floor (`Pillar XX :: T20c, T20e`, `3.095 bpw` Ablation):** Compiling the same Softcap-Fisher objective on the fixed `E22-S2` `10.0346 GiB` byte layout set a new 2-bit WT2 PPL record (`7.1359`) and beat Unsloth on IFEval (`91.48%`, `+0.37 pp`), but triggered `domain_0` (FineWeb) guard rejections across all `6/6` early attention layers (`L0..L5`), raised prose KLD (`+8.8%` WT2), and dropped EvalPlus `avg@3` (`85.41% → 83.61%`) and LiveCodeBench (`-3.10 pp`) — confirming `E22-S2` already sits at the stock-GGUF 2-bit Pareto frontier (**Boundary Law #26**). `omega_3p095` was honestly withheld while `Nagi-v3-Omega 4.49` and `Nagi-v2-SOTA 3.095` ship as our dual-tier flagships.
+
+---
+
+## Pillars XXI–XXII & `E24` Empirical Closure (`Nagi-SBDWR`, 6 Architectures / `2.33M` Channels)
+
+- **Lean 4 Sources & Axiom Audits (`0 sorry`, `0` custom axioms, `0 Classical.choice`):**
+  - [`formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean`](../formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean) (`16` public theorems, `183` declarations; [receipt](../formal/receipts/Pillar21_receipt.txt)).
+  - [`formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean`](../formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean) (`13` public theorems, `136` declarations; [receipt](../formal/receipts/Pillar22_receipt.txt)).
+- **Complete Theory & 6-Architecture Forensics:** [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md) · **Master Receipts:** [`experiments/receipts/sbdwr_e24/master_synthesis.json`](../experiments/receipts/sbdwr_e24/master_synthesis.json), [`runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json`](../runs/receipts/sbdwr_e24_glimmer30b_v2/analysis_glimmer30b.json).
+
+Experiment **`E24`** audited **`1,905,664` FFN neurons + `428,032` `attn_out` channels (`2,333,696` total)** across 6 distinct architectures (`Muse-Glimmer-1.5-30B`, `Qwen3-1.7B`, `OLMo-2-0425-1B`, `Qwen2.5-1.5B`, `SmolLM2-1.7B`, and ReLU control `OPT-1.3B`), validating both positive breakthroughs and five sharp boundary laws (**Boundary Laws #27–#31**):
+1. **SwiGLU vs. ReLU Causal Contrast & Universal Virtual Constant `1.000` (`T21b`, `T22a`, Law #27):** All 5 SwiGLU/SiLU architectures exhibit **`0.000%` solid-zero** and **`0.000%` exact-zero-tok>90%** neurons vs **`6.09%` / `90.1%`** in ReLU `OPT-1.3B`, yet every architecture hosts a universal internal virtual constant generalizing to **`1.000`** (`val_mean ∈ [0.9912, 1.0002]`, `val_alpha_256 = 21..12,871`), enabling `0`-bias Sherman–Morrison multi-sink absorption (`T22a`).
+2. **Pooled Structured Pruning & Real-GGML Quantization Wins (`T21a–T21b`, `T22a–T22c`):** `SBDWR-Core` (`0` extra bias tensors) beats non-stock `FLAP-ExactBias` **`9/10` (`-3.04%`, up to `-14.6%`)** and `Wanda` **`10/10` (`-11.64%`, up to `-40.8%`)** (plus **`11.1×`** at `Muse-Glimmer-30B L00`). On real GGML codecs, `Q3a_Oracle` sweeps **`36/36` (`p < 10⁻⁶`)** and 100% stock Block-Schur `Q3c` wins **`16/18` (`-14.35%`, up to `-61.2%` on `IQ2_XXS attn_out`, `t = +2.96`)** by evicting scattered high-DC sink channels out of body superblocks (`Q3d 4/14`, `Q3e 4/10` causal mechanism isolation) — directly unlocking our `E25` product hypothesis (*Within-Head 32-Col Sub-Block Sink Isolation under `(S_{128})^H ∈ G_stock^eco`* + *monotone-gated `ffn_down` `Q3c`*).
+3. **Boundary Laws #28–#31 Formally Closed:** Naive median loses **`0/18`** (`+1.14%`, `t = -2.81`, `T21c`), Anti-PermPack $\sigma_j \|W_{:,j}\|$ sorting loses **`0/18`** on `IQ2_XXS` (`+15.46%`, `t = -4.40`, `T22d`), stock `Q3c` requires the DC/corr activation gate (`T22c`), and fixed $\beta = 0.05$ `m4/m2` saturates when `40–72%` of neurons have $\kappa > 100$.

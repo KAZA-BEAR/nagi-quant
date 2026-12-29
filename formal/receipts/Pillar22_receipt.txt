@@ -1,0 +1,19 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar22.theorem22a_sherman_morrison_mmse_sink_shrinkage' does not depend on any axioms
+'Pillar22.theorem22b_block_schur_sink_last_exact_completion' does not depend on any axioms
+'Pillar22.theorem22c_stock_requant_activation_boundary_law' does not depend on any axioms
+'Pillar22.theorem22d_anti_permpack_superblock_range_law' does not depend on any axioms
+'Pillar22.theorem22e_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar22.witness22a_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar22.witness22b_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar22.witness22c_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar22.witness22d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar22.witness22a_sherman_morrison_mmse' does not depend on any axioms
+'Pillar22.witness22b_block_schur_dc_cov' does not depend on any axioms
+'Pillar22.witness22c_stock_requant_boundary' does not depend on any axioms
+'Pillar22.witness22d_anti_permpack_range_blowup' does not depend on any axioms
+=== EXIT CODE: 0 ===
