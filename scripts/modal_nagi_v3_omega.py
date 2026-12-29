@@ -21,7 +21,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,8 +57,14 @@ def _validate_omega_flags_inline(
     lmhead_row_chunk: int = 202_048,
     enable_p_res: bool = False,
     ack_breaks_mmproj_dflash: bool = False,
+    target_tier: str = "3p095",
+    dual_harvest: bool = True,
 ) -> None:
     """Zero-import server-side flag guard (safe BEFORE `bundle_b64` unpacks `nagi_quant`!)."""
+    if target_tier not in ("3p095", "2p38"):
+        raise ValueError(f"target_tier must be '3p095' or '2p38', got {target_tier!r}")
+    if target_tier == "2p38" and dual_harvest:
+        raise ValueError("target_tier='2p38' requires dual_harvest=False (--no-dual-harvest)")
     if enable_p_res and not ack_breaks_mmproj_dflash:
         raise ValueError(
             "--enable-p-res breaks stock --mmproj vision, DFlash-2 drafting, LoRAs, and --embedding! "
@@ -70,6 +76,17 @@ def _validate_omega_flags_inline(
         raise ValueError(f"lmhead_row_chunk must be > 0, got {lmhead_row_chunk}")
 
 
+def _resolve_modal_q2_flags(
+    mode: str,
+    sbdwr_q2: Optional[bool],
+    uniform_token_weights: Optional[bool],
+) -> Tuple[bool, bool]:
+    """Resolve `modal_main` tri-state Q2 flags: `compile-q2` defaults True unless explicitly overridden."""
+    eff_sbdwr = (mode == "compile-q2") if sbdwr_q2 is None else bool(sbdwr_q2)
+    eff_uniform = (mode == "compile-q2") if uniform_token_weights is None else bool(uniform_token_weights)
+    return eff_sbdwr, eff_uniform
+
+
 def _dry_run_report(
     *,
     dual_harvest: bool = True,
@@ -79,12 +96,15 @@ def _dry_run_report(
     lmhead_row_chunk: int = 202_048,
     sbdwr_q2: bool = False,
     uniform_token_weights: bool = False,
+    target_tier: str = "3p095",
 ) -> Dict[str, Any]:
     _validate_omega_flags_inline(
         cdq_passes=cdq_passes,
         lmhead_row_chunk=lmhead_row_chunk,
         enable_p_res=enable_p_res,
         ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+        target_tier=target_tier,
+        dual_harvest=dual_harvest,
     )
     src_dir = REPO_ROOT / "src"
     if str(src_dir) not in sys.path:
@@ -99,6 +119,7 @@ def _dry_run_report(
         ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
         sbdwr_q2=sbdwr_q2,
         uniform_token_weights=uniform_token_weights,
+        target_tier=target_tier,
     )
     audit = run_dry_run_audit(cfg)
     missing_items = [rel for rel in BUNDLE_ITEMS if not (REPO_ROOT / rel).exists()]
@@ -106,10 +127,11 @@ def _dry_run_report(
     audit["modal_app"] = APP_NAME
     audit["modal_volume"] = VOLUME_NAME
     audit["bundle_files"] = list(BUNDLE_ITEMS)
+    is_compile_q2 = (not dual_harvest) or (target_tier == "2p38")
     audit["server_bounds"] = {
         "gpu": "H200",
-        "timeout_s": 5400,
-        "work_s": 5100,
+        "timeout_s": 4500 if is_compile_q2 else 5400,
+        "work_s": 4200 if is_compile_q2 else 5100,
         "retries": 0,
         "max_containers": 1,
         "single_use_containers": True,
@@ -301,6 +323,7 @@ try:
         ack_breaks_mmproj_dflash: bool = False,
         sbdwr_q2: bool = False,
         uniform_token_weights: bool = False,
+        target_tier: str = "3p095",
     ) -> Dict[str, Any]:
         # Validate flags inline BEFORE unpacking bundle_b64 (zero premature `nagi_quant` import!).
         _validate_omega_flags_inline(
@@ -308,6 +331,8 @@ try:
             lmhead_row_chunk=lmhead_row_chunk,
             enable_p_res=enable_p_res,
             ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+            target_tier=target_tier,
+            dual_harvest=dual_harvest,
         )
         flags = [
             f"--bf16-gguf {bf16_gguf!r}",
@@ -316,6 +341,7 @@ try:
             "--out $OUT",
             f"--cdq-passes {int(cdq_passes)}",
             f"--lmhead-row-chunk {int(lmhead_row_chunk)}",
+            f"--target-tier {target_tier!r}",
         ]
         if not dual_harvest:
             flags.append("--no-dual-harvest")
@@ -336,7 +362,7 @@ try:
         cpu=8.0,
         memory=98304,
         volumes={"/results": vol},
-        timeout=2400,
+        timeout=4500,
         startup_timeout=180,
         retries=0,
         max_containers=1,
@@ -355,13 +381,16 @@ try:
         lmhead_row_chunk: int = 202_048,
         sbdwr_q2: bool = True,
         uniform_token_weights: bool = True,
+        target_tier: str = "3p095",
     ) -> Dict[str, Any]:
-        """Tight server-bounded (timeout=2400s, work_s=2100s) single-harvest Q2-only H200 compiler for E25."""
+        """Server-bounded (timeout=4500s, work_s=4200s) single-harvest Q2-only H200 compiler for E25 (`3p095` & `2p38`)."""
         _validate_omega_flags_inline(
             cdq_passes=cdq_passes,
             lmhead_row_chunk=lmhead_row_chunk,
             enable_p_res=False,
             ack_breaks_mmproj_dflash=False,
+            target_tier=target_tier,
+            dual_harvest=False,
         )
         flags = [
             f"--bf16-gguf {bf16_gguf!r}",
@@ -370,6 +399,7 @@ try:
             "--out $OUT",
             f"--cdq-passes {int(cdq_passes)}",
             f"--lmhead-row-chunk {int(lmhead_row_chunk)}",
+            f"--target-tier {target_tier!r}",
             "--no-dual-harvest",
         ]
         if sbdwr_q2:
@@ -377,7 +407,7 @@ try:
         if uniform_token_weights:
             flags.append("--uniform-token-weights")
         cmd = "python3 -m nagi_quant.nagi_v3_omega compile " + " ".join(flags)
-        return _exec_bounded(job, bundle_b64, cmd, work_s=2100, hw_label="H200-8c-96G-e25-compile-q2")
+        return _exec_bounded(job, bundle_b64, cmd, work_s=4200, hw_label="H200-8c-96G-e25-compile-q2")
 
     @app.function(
         image=spin_image,
@@ -412,10 +442,10 @@ try:
     @app.function(
         image=spin_image,
         gpu="H200",
-        cpu=4.0,
-        memory=32768,
+        cpu=16.0,
+        memory=65536,
         volumes={"/results": vol},
-        timeout=1320,
+        timeout=2100,
         startup_timeout=180,
         retries=0,
         max_containers=1,
@@ -431,20 +461,33 @@ try:
         omega_3p095_gguf: str,
         omega_4p50_gguf: str = "",
         unsloth_q4_gguf: str = "",
+        unsloth_iq2_gguf: str = "",
+        ctrl_gguf: str = "",
+        ctrl_tag: str = "ctrl_2p38",
+        primary_tag: str = "omega_3p095",
+        stock_iq2_imatrix: str = "",
         kld_chunks: int = 64,
     ) -> Dict[str, Any]:
         flags = [
             f"--bf16-gguf {bf16_gguf!r}",
             f"--omega-3p095-gguf {omega_3p095_gguf!r}",
+            f"--primary-tag {primary_tag!r}",
             "--out $OUT",
             f"--kld-chunks {int(kld_chunks)}",
         ]
+        if ctrl_gguf:
+            flags.append(f"--ctrl-gguf {ctrl_gguf!r}")
+            flags.append(f"--ctrl-tag {ctrl_tag!r}")
         if omega_4p50_gguf:
             flags.append(f"--omega-4p50-gguf {omega_4p50_gguf!r}")
         if unsloth_q4_gguf:
             flags.append(f"--unsloth-q4-gguf {unsloth_q4_gguf!r}")
-        cmd = "python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
-        return _exec_bounded(job, bundle_b64, cmd, work_s=1200, hw_label="H200-4c-32G-omega-tier012-gate")
+        if unsloth_iq2_gguf:
+            flags.append(f"--unsloth-iq2-gguf {unsloth_iq2_gguf!r}")
+        if stock_iq2_imatrix:
+            flags.append(f"--stock-iq2-imatrix {stock_iq2_imatrix!r}")
+        cmd = "LLAMA_QUANT_THREADS=16 python3 -m nagi_quant.nagi_v3_omega tier012-gate " + " ".join(flags)
+        return _exec_bounded(job, bundle_b64, cmd, work_s=1800, hw_label="H200-16c-64G-omega-tier012-gate")
 
     @app.local_entrypoint()
     def modal_main(
@@ -453,7 +496,7 @@ try:
         dry_run: bool = False,
         bf16_gguf: str = "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-BF16.gguf",
         base_gguf: str = "/results/cache/glimmer_ggufs/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
-        prep_v4_pt: str = "/results/omega_prep_v4/prep_v4.pt",
+        prep_v4_pt: str = "/results/omega_prep_v4_v4/prep_v4.pt",
         domain_pools_dir: str = "/results/omega_domain_pools",
         eval_dir: str = "/results/crown5_prep_v1",
         tokenizer_path: str = "",
@@ -465,28 +508,39 @@ try:
         dual_harvest: bool = True,
         enable_p_res: bool = False,
         ack_breaks_mmproj_dflash: bool = False,
-        sbdwr_q2: bool = False,
-        uniform_token_weights: bool = False,
+        sbdwr_q2: Optional[bool] = None,
+        uniform_token_weights: Optional[bool] = None,
+        target_tier: str = "3p095",
         omega_3p095_gguf: str = "",
+        primary_tag: str = "omega_3p095",
+        ctrl_gguf: str = "",
+        ctrl_tag: str = "ctrl_2p38",
         omega_4p50_gguf: str = "",
         unsloth_q4_gguf: str = "",
+        unsloth_iq2_gguf: str = "",
+        stock_iq2_imatrix: str = "",
         kld_chunks: int = 64,
     ) -> None:
+        eff_sbdwr, eff_uniform = _resolve_modal_q2_flags(mode, sbdwr_q2, uniform_token_weights)
+        eff_dual_harvest = False if mode == "compile-q2" else bool(dual_harvest)
         _validate_omega_flags_inline(
             cdq_passes=cdq_passes,
             lmhead_row_chunk=lmhead_row_chunk,
             enable_p_res=enable_p_res,
             ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
+            target_tier=target_tier,
+            dual_harvest=eff_dual_harvest,
         )
         if dry_run or mode == "dry-run":
             audit = _dry_run_report(
-                dual_harvest=dual_harvest,
+                dual_harvest=eff_dual_harvest,
                 enable_p_res=enable_p_res,
                 ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
                 cdq_passes=cdq_passes,
                 lmhead_row_chunk=lmhead_row_chunk,
-                sbdwr_q2=sbdwr_q2,
-                uniform_token_weights=uniform_token_weights,
+                sbdwr_q2=eff_sbdwr,
+                uniform_token_weights=eff_uniform,
+                target_tier=target_tier,
             )
             print(json.dumps(audit, indent=2), flush=True)
             return
@@ -506,8 +560,13 @@ try:
                 bundle_b64=b64,
                 bf16_gguf=bf16_gguf,
                 omega_3p095_gguf=omega_3p095_gguf,
+                primary_tag=primary_tag,
+                ctrl_gguf=ctrl_gguf,
+                ctrl_tag=ctrl_tag,
                 omega_4p50_gguf=omega_4p50_gguf,
                 unsloth_q4_gguf=unsloth_q4_gguf,
+                unsloth_iq2_gguf=unsloth_iq2_gguf,
+                stock_iq2_imatrix=stock_iq2_imatrix,
                 kld_chunks=kld_chunks,
             )
         elif mode == "prep-v4":
@@ -540,11 +599,12 @@ try:
                 prep_v4_pt=prep_v4_pt,
                 cdq_passes=cdq_passes,
                 lmhead_row_chunk=lmhead_row_chunk,
-                dual_harvest=dual_harvest,
+                dual_harvest=eff_dual_harvest,
                 enable_p_res=enable_p_res,
                 ack_breaks_mmproj_dflash=ack_breaks_mmproj_dflash,
-                sbdwr_q2=sbdwr_q2,
-                uniform_token_weights=uniform_token_weights,
+                sbdwr_q2=eff_sbdwr,
+                uniform_token_weights=eff_uniform,
+                target_tier=target_tier,
             )
         elif mode == "compile-q2":
             res = omega_compile_q2_h200.remote(
@@ -555,8 +615,9 @@ try:
                 prep_v4_pt=prep_v4_pt,
                 cdq_passes=cdq_passes,
                 lmhead_row_chunk=lmhead_row_chunk,
-                sbdwr_q2=sbdwr_q2,
-                uniform_token_weights=uniform_token_weights,
+                sbdwr_q2=eff_sbdwr,
+                uniform_token_weights=eff_uniform,
+                target_tier=target_tier,
             )
         else:
             raise ValueError(f"Unknown mode: {mode!r} (expected dry-run|prep-v4-vol|prep-v4|prep-v4-cpu|compile|compile-q2|tier012-gate)")
@@ -575,6 +636,7 @@ def cli_main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--ack-breaks-mmproj-dflash", action="store_true")
     p.add_argument("--sbdwr-q2", action="store_true")
     p.add_argument("--uniform-token-weights", action="store_true")
+    p.add_argument("--target-tier", choices=("3p095", "2p38"), default="3p095")
     p.add_argument("--cdq-passes", type=int, default=2)
     p.add_argument("--lmhead-row-chunk", type=int, default=202_048)
     args = p.parse_args(argv)
@@ -591,6 +653,7 @@ def cli_main(argv: Optional[Sequence[str]] = None) -> None:
         lmhead_row_chunk=int(args.lmhead_row_chunk),
         sbdwr_q2=bool(args.sbdwr_q2),
         uniform_token_weights=bool(args.uniform_token_weights),
+        target_tier=str(args.target_tier),
     )
     print(json.dumps(report, indent=2), flush=True)
 

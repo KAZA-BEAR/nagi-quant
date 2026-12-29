@@ -112,7 +112,7 @@ def derive_centered_sigma_psd(
         S_psd = 0.5 * (S_psd + S_psd.T)
         return S_psd.float()
 
-    # Large-d path (e.g. d_ff = 19968): test PSD in FP32 to cap extra VRAM < 3.2 GB
+    # Large-d path (e.g. d_ff = 19968): exact escalating cholesky_ex jitter in FP32 (caps extra VRAM < 3.2 GB)
     S32 = S.float()
     del S
     S_test32 = S32.clone()
@@ -122,31 +122,21 @@ def derive_centered_sigma_psd(
     if int(info32.item()) == 0:
         return S32
 
-    # Estimate minimum eigenvalue via shifted power iteration on (lam_max * I - S32)
-    v = torch.ones((d, 1), device=dev, dtype=torch.float32) / math.sqrt(float(d))
-    lam_max = float(mean_d)
-    for _ in range(12):
-        w = S32 @ v
-        nrm = float(w.norm().item())
-        if nrm <= 1e-18:
-            break
-        v = w / nrm
-        lam_max = float((v.T @ (S32 @ v)).item())
-    lam_max = max(lam_max, float(mean_d), 1e-12)
-    g_cpu = torch.Generator(device="cpu").manual_seed(202630)
-    u = torch.randn((d, 1), generator=g_cpu, dtype=torch.float32).to(dev)
-    u = u / u.norm().clamp_min(1e-12)
-    lam_min = 0.0
-    for _ in range(20):
-        w = lam_max * u - (S32 @ u)
-        nrm = float(w.norm().item())
-        if nrm <= 1e-18:
-            break
-        u = w / nrm
-        lam_min = float((u.T @ (S32 @ u)).item())
-    if lam_min < 0.0:
-        S32.diagonal().add_(float(-lam_min * 1.05 + max(1e-6 * mean_d, 1e-10)))
-    return 0.5 * (S32 + S32.T)
+    for rel_j in (1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0):
+        j_val = float(max(rel_j * mean_d, 1e-10))
+        S_test32 = S32.clone()
+        S_test32.diagonal().add_(j_val)
+        _, info_j = torch.linalg.cholesky_ex(S_test32)
+        del S_test32
+        if int(info_j.item()) == 0:
+            S32.diagonal().add_(j_val)
+            return S32
+
+    # Last-resort Gershgorin diagonal dominance guarantee (strictly PSD even on extreme indefinite inputs)
+    row_off = S32.abs().sum(dim=1) - S32.diagonal().abs()
+    need = (row_off - S32.diagonal()).clamp_min(0.0)
+    S32.diagonal().add_(need + float(max(1e-6 * mean_d, 1e-10)))
+    return S32
 
 
 @torch.no_grad()
@@ -164,6 +154,11 @@ def mix_five_domain_h_mu_sigma(
     """
     if len(domain_hessians) != len(domain_means) or len(domain_hessians) != len(weights) or not domain_hessians:
         raise ValueError("domain_hessians, domain_means, and weights must be non-empty and equal length")
+    if not all(math.isfinite(float(w)) and float(w) >= 0.0 for w in weights):
+        raise ValueError(f"weights must be finite and non-negative, got {list(weights)}")
+    w_sum = sum(float(w) for w in weights)
+    if abs(w_sum - 1.0) > 1e-6:
+        raise ValueError(f"weights must sum to 1.0 (tol 1e-6), got sum={w_sum}")
     dev = domain_hessians[0].device
     d = int(domain_hessians[0].shape[0])
     H_raw64 = torch.zeros((d, d), device=dev, dtype=torch.float64)
@@ -307,10 +302,18 @@ def compute_snr_wreath_monomial_gqa_gauge(
     else:
         xo = (mu_3d.square() + var_3d).clamp_min(1e-12).sqrt()
 
+    # Per-KV-group variance floor prevents a single roundoff-zero Q-head from dominating .mean(dim=1)
+    var_snr_3d = var_3d.clone()
+    for kv_i in range(n_head_kv):
+        v_kv = var_3d[kv_i]
+        pos_v = v_kv[v_kv > 0.0]
+        med_pos_var = float(pos_v.median().item()) if int(pos_v.numel()) > 0 else 0.0
+        var_snr_3d[kv_i] = torch.clamp_min(v_kv, max(1e-4 * med_pos_var, 1e-10))
+
     # Scale-invariant eps so trace-normalized Hessians (tr=1) and unnormalized Hessians produce identical SNR order
     mean_h = max(float((mu_3d.square() + var_3d).mean().item()), 1e-30)
     eps_eff = float(eps) * mean_h
-    snr_kv = (mu_3d.square() / (var_3d + eps_eff)).mean(dim=1)  # (n_head_kv, head_dim)
+    snr_kv = (mu_3d.square() / (var_snr_3d + eps_eff)).mean(dim=1)  # (n_head_kv, head_dim)
 
     a_kv = xo.square().mean(dim=1).sqrt()  # (n_head_kv, head_dim)
     wo_4d = wo.float().reshape(wo.shape[0], n_head_kv, g, head_dim)
@@ -590,6 +593,7 @@ def quantize_ffn_down_q3c_stock(
     sig_rr = sig_f.index_select(0, rest_idx).index_select(1, rest_idx)
     H_ss = H_f.index_select(0, sink_idx).index_select(1, sink_idx)
     H_rs = H_f.index_select(0, rest_idx).index_select(1, sink_idx)
+    del sig_f, H_f
 
     # Step 1: Quantize remaining d_ff - 256 cols under Centered Sigma_RR (LW-shrunk FP64 Cholesky LDLQ + CDQ)
     pc_sig_rr = prepare_ldlq_cholesky(

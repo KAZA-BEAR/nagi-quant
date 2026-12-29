@@ -105,6 +105,9 @@ OMEGA_LOGIT_SCALE: float = 0.19611613513818404
 UNSLOTH_UD_IQ2_XXS_BYTES: int = 10_740_580_128
 OMEGA_3P095_TARGET_BYTES: int = 10_774_552_352
 OMEGA_3P095_FILE_TYPE: int = 19
+OMEGA_2P38_TARGET_BYTES: int = 8_288_722_720
+OMEGA_2P38_MAX_BYTES: int = 8_589_934_592  # 8.00 GiB
+OMEGA_2P38_FILE_TYPE: int = 19
 OMEGA_4P50_MAX_BYTES: int = 15_690_000_000  # 15.69 GB ceiling (matches/under Unsloth UD-Q4_K_XL 15.64 GB)
 GGUF_HEADER_OVERHEAD_BYTES: int = 13_138_208
 
@@ -166,8 +169,13 @@ class OmegaConfig:
     p_res_min_rel_mse_drop: float = 0.05
     sbdwr_q2: bool = False  # Opt-in E25 Q2 SOTA upgrade (SNR-Subblock32 Wreath + Q3c Block-Schur)
     uniform_token_weights: bool = False  # Opt-in Law #26 cure for 2-bit: disable 16x margin_weights prose starvation
+    target_tier: str = "3p095"  # Target byte-budget tier: "3p095" (10.03 GiB) or "2p38" (7.72 GiB)
 
     def validate(self) -> None:
+        if self.target_tier not in ("3p095", "2p38"):
+            raise ValueError(f"target_tier must be '3p095' or '2p38', got {self.target_tier!r}")
+        if self.target_tier == "2p38" and self.dual_harvest:
+            raise ValueError("target_tier='2p38' requires dual_harvest=False (--no-dual-harvest)")
         if self.enable_p_res and not self.ack_breaks_mmproj_dflash:
             raise ValueError(
                 "--enable-p-res breaks stock --mmproj vision, DFlash-2 drafting, LoRAs, and --embedding! "
@@ -1737,6 +1745,95 @@ def plan_nagi_v3_omega_3p095_qtypes(
     return plan, info
 
 
+def plan_nagi_sbdwr_2p38_qtypes(
+    s2_tidx: Optional[Mapping[str, Any]] = None,
+    *,
+    n_layer: int = 52,
+    base_gguf_bytes: int = UNSLOTH_UD_IQ2_XXS_BYTES,
+    max_total_bytes: int = OMEGA_2P38_MAX_BYTES,
+) -> Tuple[Dict[str, int], Dict[str, Any]]:
+    """Exact `Nagi-SBDWR-2.38bpw` (`8,288,722,720 B` = `7.7195 GiB`, `2.3806 bpw`, `file_type = 19`).
+
+    Intentionally shrinks `attn_output`, `attn_gate`, `ffn_gate`, `ffn_up`, and `ffn_down` into 2-bit
+    codecs relative to the 10.00 GiB `base_gguf` while keeping `104/104` K/V (`Q8_0`/`Q4_K`),
+    `13/13` NoPE `attn_q` (`Q4_K`), `output.weight` (`IQ3_S`), `token_embd.weight` (`Q3_K`), and all
+    F32 norm tensors protected.
+    """
+    tidx = s2_tidx if s2_tidx is not None else build_reference_731_manifest(n_layer)
+    lin_names = [nm for nm in _all_417_linear_names(n_layer) if nm in tidx]
+    orig_q = {nm: int(tidx[nm].qtype_id) for nm in lin_names}
+    orig_nel = {nm: int(tidx[nm].n_elements) for nm in lin_names}
+
+    def _nbytes(nm: str, qid: int) -> int:
+        bsz, bbytes = BLOCK_SPECS_ALL[qid]
+        return (orig_nel[nm] // bsz) * bbytes
+
+    plan: Dict[str, int] = {}
+    for il in range(n_layer):
+        p = f"blk.{il}"
+        is_nope = (il % 4 == 3)
+        is_early = (il < 4)
+        is_late_dc = (il >= 38)
+        kv_qid = TYPE_Q8_0 if il in (3, 7) else TYPE_Q4_K
+        q_qid = TYPE_Q4_K if is_nope else (TYPE_IQ3_XXS if is_early else TYPE_IQ2_S)
+        gate_qid = TYPE_IQ2_XS if (is_nope or is_early) else TYPE_IQ2_XXS
+        o_qid = TYPE_IQ2_S if (is_nope or is_early) else TYPE_IQ2_XXS
+        fgu_qid = TYPE_IQ2_S if is_early else (TYPE_IQ2_XS if is_nope else TYPE_IQ2_XXS)
+        fd_qid = TYPE_IQ2_S if (is_early or is_late_dc) else (TYPE_IQ2_XS if is_nope else TYPE_IQ2_XXS)
+        for suf, qid in (
+            ("attn_k", kv_qid),
+            ("attn_v", kv_qid),
+            ("attn_q", q_qid),
+            ("attn_gate", gate_qid),
+            ("attn_output", o_qid),
+            ("ffn_gate", fgu_qid),
+            ("ffn_up", fgu_qid),
+            ("ffn_down", fd_qid),
+        ):
+            nm = f"{p}.{suf}.weight"
+            if nm in tidx:
+                plan[nm] = qid
+    if "output.weight" in tidx:
+        plan["output.weight"] = TYPE_IQ3_S
+
+    for nm in lin_names:
+        qid = plan[nm]
+        assert qid in SUPPORTED_LDLQ_QTYPES, f"{nm}: qtype {TYPE_NAMES[qid]} missing from SUPPORTED_LDLQ_QTYPES!"
+        if qid != TYPE_Q8_0:
+            assert qid in CDQUANT_SUPPORTED_QTYPES, f"{nm}: qtype {TYPE_NAMES[qid]} missing from CDQUANT_SUPPORTED_QTYPES!"
+
+    net_delta = sum(_nbytes(nm, plan[nm]) - _nbytes(nm, orig_q[nm]) for nm in lin_names)
+    projected_total_bytes = int(base_gguf_bytes) + net_delta
+    assert projected_total_bytes <= max_total_bytes, (
+        f"2.38 bpw projected {projected_total_bytes:,} B > max_total_bytes={max_total_bytes:,} B"
+    )
+    total_params = (
+        sum(int(v.n_elements) for v in tidx.values())
+        if s2_tidx is not None
+        else int(GLIMMER_ARCH["total_params"])
+    )
+    eff_bpw = projected_total_bytes * 8.0 / float(max(total_params, 1))
+    qtype_counts: Dict[str, int] = {}
+    for qid in plan.values():
+        qn = TYPE_NAMES[qid]
+        qtype_counts[qn] = qtype_counts.get(qn, 0) + 1
+    info = {
+        "tier": "nagi_sbdwr_2p38bpw",
+        "file_type": OMEGA_2P38_FILE_TYPE,
+        "n_tensors_total": len(tidx),
+        "n_linear_compiled": len(lin_names),
+        "opkl_steps": 0,
+        "net_delta_bytes": net_delta,
+        "projected_total_bytes": projected_total_bytes,
+        "projected_gb": round(projected_total_bytes / 1e9, 4),
+        "projected_gib": round(projected_total_bytes / (1024**3), 4),
+        "effective_bpw": round(eff_bpw, 4),
+        "qtype_counts": qtype_counts,
+        "silent_fallback_pct": 0.0,
+    }
+    return plan, info
+
+
 def plan_nagi_v3_omega_4p50_qtypes(
     s2_tidx: Optional[Mapping[str, Any]] = None,
     *,
@@ -1848,10 +1945,11 @@ def verify_omega_release_gate(
 
 
 def run_dry_run_audit(config: Optional[OmegaConfig] = None) -> Dict[str, Any]:
-    """Zero-GPU-spend dry-run validator checking config, both byte budgets, VRAM bounds, and USD estimate."""
+    """Zero-GPU-spend dry-run validator checking config, byte budgets, VRAM bounds, and USD estimate."""
     cfg = config if config is not None else OmegaConfig()
     cfg.validate()
     _, info_3p095 = plan_nagi_v3_omega_3p095_qtypes()
+    _, info_2p38 = plan_nagi_sbdwr_2p38_qtypes()
     _, info_4p50 = plan_nagi_v3_omega_4p50_qtypes()
     vram = project_h200_vram_budget(
         n_seqs=cfg.n_cal_seqs,
@@ -1860,13 +1958,17 @@ def run_dry_run_audit(config: Optional[OmegaConfig] = None) -> Dict[str, Any]:
         lmhead_row_chunk=cfg.lmhead_row_chunk,
     )
     assert vram["fits_h200_with_headroom"], f"VRAM exceeds safe H200 budget: {vram}"
+    info_primary = info_2p38 if cfg.target_tier == "2p38" else info_3p095
     return {
         "status": "ok",
+        "target_tier": cfg.target_tier,
         "ecosystem_safe_g_stock_eco": not cfg.enable_p_res,
         "p_res_enabled": cfg.enable_p_res,
         "config": asdict(cfg),
+        "plan_primary": info_primary,
         "plan_3p095": info_3p095,
-        "plan_4p50": info_4p50,
+        "plan_2p38": info_2p38,
+        "plan_4p50": info_4p50 if cfg.dual_harvest else None,
         "vram_budget": vram,
         "estimated_compile_wall_min": 58.0 if cfg.dual_harvest else 48.0,
         "estimated_compile_usd_h200": 5.52 if cfg.dual_harvest else 4.57,
@@ -2227,9 +2329,14 @@ def compile_nagi_v3_omega(
     rope_theta = float(kv.get(f"{arch}.rope.freq_base_swa", kv.get(f"{arch}.rope.freq_base", 500000.0)))
     kq_scale = 1.0 / math.sqrt(float(head_dim))
 
-    plan_3p095, info_3p095 = plan_nagi_v3_omega_3p095_qtypes(
-        s2_tidx, n_layer=n_layer, base_gguf_bytes=int(base_gguf.stat().st_size)
-    )
+    if cfg.target_tier == "2p38":
+        plan_primary, info_primary = plan_nagi_sbdwr_2p38_qtypes(
+            s2_tidx, n_layer=n_layer, base_gguf_bytes=int(base_gguf.stat().st_size)
+        )
+    else:
+        plan_primary, info_primary = plan_nagi_v3_omega_3p095_qtypes(
+            s2_tidx, n_layer=n_layer, base_gguf_bytes=int(base_gguf.stat().st_size)
+        )
     plan_4p50, info_4p50 = (
         plan_nagi_v3_omega_4p50_qtypes(s2_tidx, n_layer=n_layer)
         if cfg.dual_harvest
@@ -2256,11 +2363,15 @@ def compile_nagi_v3_omega(
 
     f_bf16 = open(bf16_gguf, "rb")
     f_s2 = open(base_gguf, "rb")
-    patched_3p095: Dict[str, Tuple[int, Any]] = {}
+    patched_primary: Dict[str, Tuple[int, Any]] = {}
     patched_4p50: Dict[str, Tuple[int, Any]] = {}
     layer_logs: List[Dict[str, Any]] = []
     n_accepted_matrices = 0
     n_total_matrices = 0
+    sbdwr_attn_snr_selected = 0
+    sbdwr_attn_total = 0
+    sbdwr_ffn_q3c_triggered = 0
+    sbdwr_ffn_q3c_accepted = 0
 
     try:
         with torch.no_grad():
@@ -2433,7 +2544,7 @@ def compile_nagi_v3_omega(
                             w_o_dom[di] += float(t_c)
                             po_w = po_s
                             if mu_o_dom is not None:
-                                mu_o_dom[di].add_(po_s.to(torch.float64).sum(dim=0))
+                                mu_o_dom[di].add_(po_s.sum(dim=0, dtype=torch.float64))
                         H_o_dom[di].addmm_(po_w.T, po_w)
                 for di in range(5):
                     denom_o = max(w_o_dom[di], 1e-12)
@@ -2471,7 +2582,7 @@ def compile_nagi_v3_omega(
                         select_best_wreath_gauge_and_wo(
                             wq_g0, wk_g0, wv_g0, wg_g0, wo_bf,
                             H_o, mu_o_mix, Sigma_o_raw,
-                            pre_o_val_seqs, guard_doms, plan_3p095[attn_names[4]],
+                            pre_o_val_seqs, guard_doms, plan_primary[attn_names[4]],
                             post_attn_norm=post_attn_norm_s2, post_norm_eps=post_norm_eps,
                             n_head=n_head, n_head_kv=n_head_kv, head_dim=head_dim,
                             s_min=cfg.gauge_s_min, s_max=cfg.gauge_s_max,
@@ -2480,6 +2591,9 @@ def compile_nagi_v3_omega(
                             domain_tol=cfg.domain_tol, p999_tol=cfg.p999_tol, l_max_tol=cfg.l_max_tol,
                         )
                     )
+                    sbdwr_attn_total += 1
+                    if attn_sbdwr_diag.get("accepted_snr"):
+                        sbdwr_attn_snr_selected += 1
                     del pre_o_val_slots, pre_o_val_seqs, mu_o_mix, Sigma_o_raw
                 else:
                     H_o = mix_five_domain_hessians(H_o_dom, weights=cfg.domain_weights, shrinkage_eta=cfg.shrinkage_eta)
@@ -2506,7 +2620,7 @@ def compile_nagi_v3_omega(
                     gv_bf_dom[di].append(_rms_norm(Gv_bf.slice_seq(si), attn_norm_g, rms_eps))
                     gv_q_dom[di].append(_rms_norm(Gv_q.slice_seq(si), attn_norm_g, rms_eps))
 
-                need_pc32_3 = any(plan_3p095[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
+                need_pc32_3 = any(plan_primary[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
                 need_pc32_45 = cfg.dual_harvest and any(plan_4p50[nm] == TYPE_Q8_0 for nm in (attn_names[0], attn_names[1], attn_names[3]))
                 pc_256 = prepare_ldlq_cholesky(H_attn_g, bsz=256, damp_frac=cfg.damp_frac, shrinkage_eta=0.0)
                 pc_32 = prepare_ldlq_cholesky(H_attn_g, bsz=32, damp_frac=cfg.damp_frac, shrinkage_eta=0.0) if need_pc32_3 else None
@@ -2528,17 +2642,17 @@ def compile_nagi_v3_omega(
                     (attn_names[3], wg_wm, H_attn_g, H_attn_bf_g, pc_256, pc_32, pc_256_bf, pc_32_bf),
                     (attn_names[4], wo_wm, H_o_wm, H_o_wm, pc_ho, None, pc_ho, None),
                 ]
-                compiled_attn_3p095: Dict[str, Tuple[int, np.ndarray, torch.Tensor]] = {}
+                compiled_attn_primary: Dict[str, Tuple[int, np.ndarray, torch.Tensor]] = {}
                 for nm, W_t, H_t, H_t_45, p256, p32, p256_45, p32_45 in attn_targets:
                     n_total_matrices += 1
-                    qid3 = plan_3p095[nm]
+                    qid3 = plan_primary[nm]
                     if nm == attn_names[2]:
                         # Per-KV-head gate-weighted BoA quantization (reordered by pi_kv!)
                         rb3, wq3 = _quantize_kv_boa_omega(
                             W_t, H_v_boa_wm, qid3, n_head_kv=n_head_kv, head_dim=head_dim,
                             damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes, subblock_ldlq=cfg.subblock_ldlq,
                         )
-                        compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
+                        compiled_attn_primary[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
                         if cfg.dual_harvest:
                             qid45 = plan_4p50[nm]
                             rb45, _ = _quantize_kv_boa_omega(
@@ -2549,7 +2663,7 @@ def compile_nagi_v3_omega(
                         continue
                     assert H_t is not None and H_t_45 is not None
                     if nm == attn_names[4] and raw_wo_sbdwr is not None and q_wo_sbdwr is not None:
-                        compiled_attn_3p095[nm] = (qid3, raw_wo_sbdwr, q_wo_sbdwr.to(torch.bfloat16))
+                        compiled_attn_primary[nm] = (qid3, raw_wo_sbdwr, q_wo_sbdwr.to(torch.bfloat16))
                     else:
                         a_res = (
                             solve_five_domain_alpha_pareto(
@@ -2568,7 +2682,7 @@ def compile_nagi_v3_omega(
                             subblock_ldlq=cfg.subblock_ldlq,
                             precomp=(p32 if qid3 == TYPE_Q8_0 else p256),
                         )
-                        compiled_attn_3p095[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
+                        compiled_attn_primary[nm] = (qid3, rb3, wq3.to(torch.bfloat16))
                     if cfg.dual_harvest:
                         qid45 = plan_4p50[nm]
                         # P0-2 FIX: NEVER inject 3.095 2-bit D_bias/alpha into 4.50 near-lossless stream!
@@ -2606,24 +2720,27 @@ def compile_nagi_v3_omega(
                 y_att_base = _run_attn_block_seqs(Gv_q, attn_norm_s2, q_norm_s2, k_norm_s2, post_attn_norm_s2, wq_win, wk_win, wv_win, wg_win, wo_win)
                 y_att_cand = _run_attn_block_seqs(
                     Gv_q, attn_norm_g, q_norm_s2, k_norm_s2, post_attn_norm_s2,
-                    compiled_attn_3p095[attn_names[0]][2], compiled_attn_3p095[attn_names[1]][2],
-                    compiled_attn_3p095[attn_names[2]][2], compiled_attn_3p095[attn_names[3]][2],
-                    compiled_attn_3p095[attn_names[4]][2],
+                    compiled_attn_primary[attn_names[0]][2], compiled_attn_primary[attn_names[1]][2],
+                    compiled_attn_primary[attn_names[2]][2], compiled_attn_primary[attn_names[3]][2],
+                    compiled_attn_primary[attn_names[4]][2],
                 )
                 att_base_m = eval_five_domain_guard(y_att_base, y_att_bf, guard_doms)
                 att_cand_m = eval_five_domain_guard(y_att_cand, y_att_bf, guard_doms)
                 del y_att_bf, y_att_base, y_att_cand
-                att_acc, att_why = should_accept_omega(
-                    att_cand_m, att_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
-                )
+                if cfg.target_tier == "2p38":
+                    att_acc, att_why = True, "target_2p38_unconditional"
+                else:
+                    att_acc, att_why = should_accept_omega(
+                        att_cand_m, att_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+                    )
                 if att_acc:
                     n_accepted_matrices += 5
                     attn_norm_win = attn_norm_g
-                    patched_3p095[f"{p}.attn_norm.weight"] = (TYPE_F32, attn_norm_g.cpu().numpy().astype(np.float32))
+                    patched_primary[f"{p}.attn_norm.weight"] = (TYPE_F32, attn_norm_g.cpu().numpy().astype(np.float32))
                     for nm in attn_names:
-                        qid3, rb3, _ = compiled_attn_3p095[nm]
-                        patched_3p095[nm] = (qid3, rb3)
-                    wq_win, wk_win, wv_win, wg_win, wo_win = [compiled_attn_3p095[nm][2] for nm in attn_names]
+                        qid3, rb3, _ = compiled_attn_primary[nm]
+                        patched_primary[nm] = (qid3, rb3)
+                    wq_win, wk_win, wv_win, wg_win, wo_win = [compiled_attn_primary[nm][2] for nm in attn_names]
                 else:
                     attn_norm_win = attn_norm_s2
                 if cfg.dual_harvest:
@@ -2691,14 +2808,21 @@ def compile_nagi_v3_omega(
 
                 # Sequential 1-domain-at-a-time FP32-output (TF32 Tensor Cores on H200) micro-batched H_ffn (guaranteed PSD!)
                 d_ff = int(fd_bf.shape[1])
+                fd_qid3 = plan_primary[fd_nm]
+                need_ff_q3c_check = bool(
+                    cfg.sbdwr_q2
+                    and (fd_qid3 in SBDWR_Q3C_ELIGIBLE_QTYPES)
+                    and (d_ff > 256)
+                    and (d_ff % 256 == 0)
+                )
                 H_ff_mix = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
                 mu_ff_mix: Optional[torch.Tensor] = (
-                    torch.zeros((d_ff,), device=device, dtype=torch.float64) if cfg.sbdwr_q2 else None
+                    torch.zeros((d_ff,), device=device, dtype=torch.float64) if need_ff_q3c_check else None
                 )
                 for d_idx, pi_d in enumerate(cfg.domain_weights):
                     idx_d = X_q.domain_token_mask(d_idx).nonzero(as_tuple=False).squeeze(-1)
                     Hd_ff = torch.zeros((d_ff, d_ff), device=device, dtype=torch.float32)
-                    mu_d_ff = torch.zeros((d_ff,), device=device, dtype=torch.float64) if cfg.sbdwr_q2 else None
+                    mu_d_ff = torch.zeros((d_ff,), device=device, dtype=torch.float64) if need_ff_q3c_check else None
                     w_tot_ff = 0.0
                     n_d = int(idx_d.numel())
                     for s0 in range(0, n_d, 8192):
@@ -2710,12 +2834,12 @@ def compile_nagi_v3_omega(
                             w_tot_ff += float(om_c.sum().item())
                             mid_w = mid_c.float() * om_c.sqrt()[:, None]
                             if mu_d_ff is not None:
-                                mu_d_ff.add_((mid_c.to(torch.float64) * om_c.to(torch.float64)[:, None]).sum(dim=0))
+                                mu_d_ff.add_((mid_c.float() * om_c[:, None]).sum(dim=0, dtype=torch.float64))
                         else:
                             w_tot_ff += float(sub.numel())
                             mid_w = mid_c.float()
                             if mu_d_ff is not None:
-                                mu_d_ff.add_(mid_c.to(torch.float64).sum(dim=0))
+                                mu_d_ff.add_(mid_c.sum(dim=0, dtype=torch.float64))
                         Hd_ff.addmm_(mid_w.T, mid_w)
                         del hq_c, mid_c, mid_w
                     denom_ff = max(w_tot_ff, 1e-12)
@@ -2728,13 +2852,6 @@ def compile_nagi_v3_omega(
                         mu_ff_mix.add_(mu_d_ff, alpha=float(pi_d) / math.sqrt(tr_d))
                         del mu_d_ff
                     del Hd_ff
-                fd_qid3 = plan_3p095[fd_nm]
-                need_ff_q3c_check = (
-                    cfg.sbdwr_q2
-                    and (fd_qid3 in SBDWR_Q3C_ELIGIBLE_QTYPES)
-                    and (d_ff > 256)
-                    and (d_ff % 256 == 0)
-                )
                 H_ff_raw: Optional[torch.Tensor] = (
                     0.5 * (H_ff_mix + H_ff_mix.T) if need_ff_q3c_check else None
                 )
@@ -2765,21 +2882,21 @@ def compile_nagi_v3_omega(
 
                 n_total_matrices += 3
                 rb_fg3, q_fg3 = _quantize_matrix_omega(
-                    fg_sw, H_ffn_in_g, plan_3p095[fg_nm],
+                    fg_sw, H_ffn_in_g, plan_primary[fg_nm],
                     D_bias_shrunk=(D_bias_ffn_g if a_fg["alpha_pareto"] > 0.0 else None),
                     alpha_pareto=float(a_fg["alpha_pareto"]),
                     damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
                     subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in,
                 )
                 rb_fu3, q_fu3 = _quantize_matrix_omega(
-                    fu_sw, H_ffn_in_g, plan_3p095[fu_nm],
+                    fu_sw, H_ffn_in_g, plan_primary[fu_nm],
                     D_bias_shrunk=(D_bias_ffn_g if a_fu["alpha_pareto"] > 0.0 else None),
                     alpha_pareto=float(a_fu["alpha_pareto"]),
                     damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
                     subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_in,
                 )
                 rb_fd3, q_fd3 = _quantize_matrix_omega(
-                    fd_sw, H_ff_sw, plan_3p095[fd_nm],
+                    fd_sw, H_ff_sw, plan_primary[fd_nm],
                     damp_frac=cfg.damp_frac, shrinkage_eta=0.0, cdq_passes=cfg.cdq_passes,
                     subblock_ldlq=cfg.subblock_ldlq, precomp=pc_ffn_down,
                 )
@@ -2846,14 +2963,15 @@ def compile_nagi_v3_omega(
                     Sigma_ff_sw = derive_centered_sigma_psd(H_ff_raw_sw, mu_ff_sw)
                     q3c_dc_frac, q3c_corr_frac = compute_q3c_gate_metrics(mu_ff_sw, Sigma_ff_sw)
                     if should_try_sbdwr_q3c(fd_qid3, q3c_dc_frac, q3c_corr_frac):
+                        sbdwr_ffn_q3c_triggered += 1
                         perm_q3c, rb_fd_q3c, q_fd_q3c_perm = quantize_ffn_down_q3c_stock(
                             fd_sw, H_ff_raw_sw, mu_ff_sw, Sigma_ff_sw, fd_qid3,
                             shrinkage_eta=cfg.shrinkage_eta, damp_frac=cfg.damp_frac,
                             cdq_passes=cfg.cdq_passes, subblock_ldlq=cfg.subblock_ldlq,
                         )
                         perm_q3c_np = perm_q3c.detach().cpu().numpy()
-                        bsz_fg, bb_fg = BLOCK_SPECS_ALL[plan_3p095[fg_nm]]
-                        bsz_fu, bb_fu = BLOCK_SPECS_ALL[plan_3p095[fu_nm]]
+                        bsz_fg, bb_fg = BLOCK_SPECS_ALL[plan_primary[fg_nm]]
+                        bsz_fu, bb_fu = BLOCK_SPECS_ALL[plan_primary[fu_nm]]
                         rb_fg_q3c = np.ascontiguousarray(
                             rb_fg3.reshape(d_ff, (int(fg_sw.shape[1]) // bsz_fg) * bb_fg)[perm_q3c_np]
                         ).reshape(-1)
@@ -2883,6 +3001,7 @@ def compile_nagi_v3_omega(
                             ),
                         }
                         if q3c_wins:
+                            sbdwr_ffn_q3c_accepted += 1
                             rb_fg3, rb_fu3, rb_fd3 = rb_fg_q3c, rb_fu_q3c, rb_fd_q3c
                             q_fg3_bf, q_fu3_bf, q_fd3_bf = q_fg_q3c_bf, q_fu_q3c_bf, q_fd_q3c_bf
                             ff_cand_m = ff_q3c_m
@@ -2900,17 +3019,20 @@ def compile_nagi_v3_omega(
                 if mu_ff_mix is not None:
                     del mu_ff_mix
                 del y_ff_bf
-                ff_acc, ff_why = should_accept_omega(
-                    ff_cand_m, ff_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
-                )
+                if cfg.target_tier == "2p38":
+                    ff_acc, ff_why = True, "target_2p38_unconditional"
+                else:
+                    ff_acc, ff_why = should_accept_omega(
+                        ff_cand_m, ff_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+                    )
                 if ff_acc:
                     n_accepted_matrices += 3
                     ffn_norm_win = ffn_norm_g
                     fg_win, fu_win, fd_win = q_fg3_bf, q_fu3_bf, q_fd3_bf
-                    patched_3p095[f"{p}.ffn_norm.weight"] = (TYPE_F32, ffn_norm_g.cpu().numpy().astype(np.float32))
-                    patched_3p095[fg_nm] = (plan_3p095[fg_nm], rb_fg3)
-                    patched_3p095[fu_nm] = (plan_3p095[fu_nm], rb_fu3)
-                    patched_3p095[fd_nm] = (plan_3p095[fd_nm], rb_fd3)
+                    patched_primary[f"{p}.ffn_norm.weight"] = (TYPE_F32, ffn_norm_g.cpu().numpy().astype(np.float32))
+                    patched_primary[fg_nm] = (plan_primary[fg_nm], rb_fg3)
+                    patched_primary[fu_nm] = (plan_primary[fu_nm], rb_fu3)
+                    patched_primary[fd_nm] = (plan_primary[fd_nm], rb_fd3)
                 else:
                     ffn_norm_win = ffn_norm_s2
 
@@ -2960,10 +3082,27 @@ def compile_nagi_v3_omega(
                 layer_logs.append(layer_entry)
                 elapsed_l = time.time() - t0
                 eta_l = (elapsed_l / float(il + 1)) * float(n_layer - il - 1)
+                sbdwr_tag = ""
+                if cfg.sbdwr_q2:
+                    snr_s = (
+                        f"{'Y' if attn_sbdwr_diag['accepted_snr'] else 'N'}({attn_sbdwr_diag['overall_mse_ratio']:.3f})"
+                        if attn_sbdwr_diag is not None
+                        else "-"
+                    )
+                    if ffn_q3c_diag is None:
+                        q3c_s = "inelig"
+                    elif not ffn_q3c_diag.get("triggered"):
+                        q3c_s = "skip"
+                    else:
+                        q3c_s = (
+                            f"{'Y' if ffn_q3c_diag['accepted_vs_q1'] else 'N'}"
+                            f"({ffn_q3c_diag['q3c_vs_q1_ov_ratio']:.3f})"
+                        )
+                    sbdwr_tag = f" | snr={snr_s} q3c={q3c_s}"
                 print(
                     f"[omega] L{il:02d}/{n_layer} | "
                     f"attn={'WIN' if att_acc else 'KEEP'}({att_why},ov={att_ov_r:.3f},dm={att_dmax_r:.3f},p999={att_p999_r:.3f}) "
-                    f"ffn={'WIN' if ff_acc else 'KEEP'}({ff_why},ov={ff_ov_r:.3f},dm={ff_dmax_r:.3f},p999={ff_p999_r:.3f}) | "
+                    f"ffn={'WIN' if ff_acc else 'KEEP'}({ff_why},ov={ff_ov_r:.3f},dm={ff_dmax_r:.3f},p999={ff_p999_r:.3f}){sbdwr_tag} | "
                     f"acc={n_accepted_matrices}/{n_total_matrices} | wall={elapsed_l:.1f}s eta_body={eta_l:.0f}s",
                     flush=True,
                 )
@@ -3035,7 +3174,7 @@ def compile_nagi_v3_omega(
 
             n_total_matrices += 1
             rb_out3, q_out3 = _quantize_lmhead_6cluster_omega(
-                w_out_g, cluster_ids, cluster_hessians, plan_3p095["output.weight"],
+                w_out_g, cluster_ids, cluster_hessians, plan_primary["output.weight"],
                 damp_frac=cfg.damp_frac, cdq_passes=cfg.cdq_passes,
                 subblock_ldlq=cfg.subblock_ldlq, row_chunk=cfg.lmhead_row_chunk,
             )
@@ -3046,9 +3185,12 @@ def compile_nagi_v3_omega(
                 out_norm_cand=out_norm_g, w_out_cand=q_out3.to(torch.bfloat16),
                 domain_ids=guard_doms, rms_eps=rms_eps, logit_scale=logit_scale, softcap=softcap,
             )
-            lm_acc, lm_why = should_accept_omega(
-                lm_cand_m, lm_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
-            )
+            if cfg.target_tier == "2p38":
+                lm_acc, lm_why = True, "target_2p38_unconditional"
+            else:
+                lm_acc, lm_why = should_accept_omega(
+                    lm_cand_m, lm_base_m, domain_tol=cfg.domain_tol, l_max_tol=cfg.l_max_tol, p999_tol=cfg.p999_tol
+                )
             lm_ov_r = lm_cand_m["overall_mse"] / max(lm_base_m["overall_mse"], 1e-12)
             lm_p999_r = lm_cand_m["p999"] / max(lm_base_m["p999"], 1e-12)
             print(
@@ -3058,8 +3200,8 @@ def compile_nagi_v3_omega(
             )
             if lm_acc:
                 n_accepted_matrices += 1
-                patched_3p095["output_norm.weight"] = (TYPE_F32, out_norm_g.cpu().numpy().astype(np.float32))
-                patched_3p095["output.weight"] = (plan_3p095["output.weight"], rb_out3)
+                patched_primary["output_norm.weight"] = (TYPE_F32, out_norm_g.cpu().numpy().astype(np.float32))
+                patched_primary["output.weight"] = (plan_primary["output.weight"], rb_out3)
             if cfg.dual_harvest:
                 cdq_45_lm = min(cfg.cdq_passes, cfg.cdq_passes_4p50)
                 rb_out45, _ = _quantize_lmhead_6cluster_omega(
@@ -3073,9 +3215,24 @@ def compile_nagi_v3_omega(
         f_bf16.close()
         f_s2.close()
 
-    dst_3p095 = out_dir / "Muse-Glimmer-1.5-30B-Nagi-v3-Omega-3p095bpw.gguf"
-    stats_3p095 = assemble_mixed_gguf(base_gguf, dst_3p095, patched_3p095, patch_file_type=OMEGA_3P095_FILE_TYPE)
-    assert int(stats_3p095["bytes"]) <= OMEGA_3P095_TARGET_BYTES
+    if cfg.target_tier == "2p38":
+        primary_fname = (
+            "Muse-Glimmer-1.5-30B-Nagi-SBDWR-2p38bpw.gguf"
+            if cfg.sbdwr_q2
+            else "Muse-Glimmer-1.5-30B-Nagi-Control-2p38bpw.gguf"
+        )
+        primary_file_type = OMEGA_2P38_FILE_TYPE
+        primary_max_bytes = OMEGA_2P38_MAX_BYTES
+    else:
+        primary_fname = "Muse-Glimmer-1.5-30B-Nagi-v3-Omega-3p095bpw.gguf"
+        primary_file_type = OMEGA_3P095_FILE_TYPE
+        primary_max_bytes = OMEGA_3P095_TARGET_BYTES
+
+    dst_primary = out_dir / primary_fname
+    stats_primary = assemble_mixed_gguf(base_gguf, dst_primary, patched_primary, patch_file_type=primary_file_type)
+    assert int(stats_primary["bytes"]) <= primary_max_bytes, (
+        f"{cfg.target_tier} compiled {int(stats_primary['bytes']):,} B > {primary_max_bytes:,} B"
+    )
 
     stats_4p50: Optional[Dict[str, Any]] = None
     if cfg.dual_harvest:
@@ -3087,14 +3244,14 @@ def compile_nagi_v3_omega(
     gate_result: Optional[Dict[str, Any]] = None
     if telemetry_override is not None:
         gate_payload = {
-            "id": "nagi_v3_omega_3p095bpw",
+            "id": str(info_primary["tier"]),
             "regime": "SATURATED",
             "opkl_steps": 0,
             "donor_count": 0,
             "ffn_donors": 0,
             "nope_donors": 0,
-            "size_bytes": int(stats_3p095["bytes"]),
-            "max_size_bytes": OMEGA_3P095_TARGET_BYTES,
+            "size_bytes": int(stats_primary["bytes"]),
+            "max_size_bytes": primary_max_bytes,
             "matrix_win_rate": n_accepted_matrices / max(1, n_total_matrices),
             **dict(telemetry_override),
         }
@@ -3102,12 +3259,27 @@ def compile_nagi_v3_omega(
 
     summary = {
         "stage": "nagi_v3_omega_compile",
+        "target_tier": cfg.target_tier,
+        "sbdwr_q2": cfg.sbdwr_q2,
+        "uniform_token_weights": cfg.uniform_token_weights,
+        "cdq_passes": cfg.cdq_passes,
         "ecosystem_safe_g_stock_eco": not cfg.enable_p_res,
         "n_accepted_matrices": n_accepted_matrices,
         "n_total_matrices": n_total_matrices,
         "matrix_win_rate": round(n_accepted_matrices / max(1, n_total_matrices), 4),
-        "plan_3p095": info_3p095,
-        "stats_3p095": stats_3p095,
+        "sbdwr_summary": {
+            "attn_snr_selected": sbdwr_attn_snr_selected,
+            "attn_total": sbdwr_attn_total,
+            "ffn_q3c_triggered": sbdwr_ffn_q3c_triggered,
+            "ffn_q3c_accepted": sbdwr_ffn_q3c_accepted,
+        },
+        "primary_gguf": str(dst_primary),
+        "plan_primary": info_primary,
+        "stats_primary": stats_primary,
+        "plan_3p095": info_primary if cfg.target_tier == "3p095" else None,
+        "stats_3p095": stats_primary if cfg.target_tier == "3p095" else None,
+        "plan_2p38": info_primary if cfg.target_tier == "2p38" else None,
+        "stats_2p38": stats_primary if cfg.target_tier == "2p38" else None,
         "plan_4p50": info_4p50 if cfg.dual_harvest else None,
         "stats_4p50": stats_4p50,
         "gate_result": gate_result,
@@ -3975,16 +4147,22 @@ def run_tier012_gate(
     *,
     bf16_gguf: Path,
     omega_3p095_gguf: Path,
-    omega_4p50_gguf: Optional[Path],
+    omega_4p50_gguf: Optional[Path] = None,
     out_dir: Path,
     crown5_prep_dir: Path = Path("/results/crown5_prep_v1"),
     val128_pt: Path = Path("/results/e19_prep_v3_gpu/teacher_val_128.pt"),
     val_long_pt: Path = Path("/results/e21_longcot_v3/val_long_2048.pt"),
     unsloth_q4_gguf: Optional[Path] = None,
+    unsloth_iq2_gguf: Optional[Path] = None,
+    ctrl_gguf: Optional[Path] = None,
+    ctrl_tag: str = "ctrl_2p38",
+    primary_tag: str = "omega_3p095",
+    stock_iq2_imatrix: Optional[Path] = None,
     kld_chunks: int = 64,
 ) -> Dict[str, Any]:
     """Atomic Tier 0 + Tier 1 + Tier 2 Kill Gate: GGUF header audit, llama-server smoke, WT2/C4 PPL+KLD, val_128/val_long."""
     import shutil
+    import os
     import subprocess
     import urllib.request
     from nagi_quant.crown5_eval import (
@@ -3995,9 +4173,27 @@ def run_tier012_gate(
 
     t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
-    models: List[Tuple[str, Path]] = [("omega_3p095", omega_3p095_gguf)]
-    if omega_4p50_gguf is not None and omega_4p50_gguf.exists():
+    # Fail-closed upfront check: never silently skip an explicitly passed comparator path!
+    for lbl, req_p in (
+        ("bf16_gguf", bf16_gguf),
+        ("omega_3p095_gguf", omega_3p095_gguf),
+        ("ctrl_gguf", ctrl_gguf),
+        ("omega_4p50_gguf", omega_4p50_gguf),
+        ("unsloth_iq2_gguf", unsloth_iq2_gguf),
+        ("stock_iq2_imatrix", stock_iq2_imatrix),
+    ):
+        if req_p is not None and not req_p.exists():
+            raise FileNotFoundError(f"[tier012] Missing required {lbl}: {req_p}")
+    if unsloth_q4_gguf is not None and str(unsloth_q4_gguf) != "auto" and not unsloth_q4_gguf.exists():
+        raise FileNotFoundError(f"[tier012] Missing required unsloth_q4_gguf: {unsloth_q4_gguf}")
+
+    models: List[Tuple[str, Path]] = [(str(primary_tag), omega_3p095_gguf)]
+    if ctrl_gguf is not None:
+        models.append((str(ctrl_tag), ctrl_gguf))
+    if omega_4p50_gguf is not None:
         models.append(("omega_4p50", omega_4p50_gguf))
+    if unsloth_iq2_gguf is not None:
+        models.append(("unsloth_ud_iq2_xxs", unsloth_iq2_gguf))
     if unsloth_q4_gguf is not None:
         if str(unsloth_q4_gguf) == "auto":
             from huggingface_hub import hf_hub_download
@@ -4025,154 +4221,184 @@ def run_tier012_gate(
         "val_long_2048": {},
     }
 
-    # Tier 0a: Header & silent-fallback audit
-    for tag, gpath in models:
-        kv, tidx = read_gguf_index(gpath)
-        sz = int(gpath.stat().st_size)
-        qcounts: Dict[str, int] = {}
-        n_iq4nl = 0
-        for t in tidx.values():
-            qnm = TYPE_NAMES.get(int(t.qtype_id), str(t.qtype_id))
-            qcounts[qnm] = qcounts.get(qnm, 0) + 1
-            if int(t.qtype_id) == 20:  # TYPE_IQ4_NL
-                n_iq4nl += 1
-        report["tier0_headers"][tag] = {
-            "path": str(gpath),
-            "bytes": sz,
-            "gb": round(sz / 1e9, 4),
-            "gib": round(sz / (1024**3), 4),
-            "file_type": int(kv.get("general.file_type", -1)),
-            "n_tensors": len(tidx),
-            "silent_fallback_iq4nl": n_iq4nl,
-            "qtype_counts": qcounts,
-        }
-        print(f"[tier012] Header [{tag}]: {sz:,} B ({sz/(1024**3):.4f} GiB), ft={kv.get('general.file_type')}, iq4nl={n_iq4nl}", flush=True)
-
-    # Tier 0b: Live stock llama-server 3-prompt smoke test (confirms zero NaN & clean Harmony output; never aborts Tier 1!)
-    import http.client
-
-    smoke_prompts = [
-        "Compute 17 * 23 + 41 step by step and put the final integer in \\boxed{}.",
-        "Write a Python function `def is_pal(s: str) -> bool:` checking palindromes.",
-        "Return strict JSON with keys `status` (`\"ok\"`) and `count` (`3`), no markdown.",
-    ]
-    for idx_m, (tag, gpath) in enumerate(models):
-        if tag == "unsloth_q4_k_xl":
-            continue
-        port = 18970 + idx_m
-        ok_cnt = 0
-        samples: List[Dict[str, Any]] = []
-        srv_err: Optional[str] = None
-        srv_log_tail = ""
-        try:
-            srv, log_p = _start_llama_server(
-                gpath, port=port, slot_ctx=2048, parallel=4, threads_http=8, reasoning_effort="low"
+    stock_iq2_tmp: Optional[Path] = None
+    try:
+        if stock_iq2_imatrix is not None:
+            qbin = shutil.which("llama-quantize") or "/app/llama-quantize"
+            stock_iq2_tmp = Path("/tmp/stock_iq2_xxs.gguf")
+            if stock_iq2_tmp.exists():
+                stock_iq2_tmp.unlink()
+            q_threads = int(os.environ.get("LLAMA_QUANT_THREADS", "0")) or min(16, max(1, os.cpu_count() or 4))
+            q_cmd = [
+                qbin,
+                "--imatrix",
+                str(stock_iq2_imatrix),
+                str(bf16_gguf),
+                str(stock_iq2_tmp),
+                "IQ2_XXS",
+                str(q_threads),
+            ]
+            print(f"[tier012] Quantizing stock IQ2_XXS (threads={q_threads}): {' '.join(q_cmd)}", flush=True)
+            q_res = subprocess.run(q_cmd, capture_output=True, text=True, check=True)
+            (out_dir / "llama_quantize_stock_iq2_xxs.log").write_text(
+                (q_res.stdout or "") + "\n" + (q_res.stderr or ""), encoding="utf-8"
             )
+            models.append(("stock_iq2_xxs", stock_iq2_tmp))
+
+        # Tier 0a: Header & silent-fallback audit
+        for tag, gpath in models:
+            kv, tidx = read_gguf_index(gpath)
+            sz = int(gpath.stat().st_size)
+            qcounts: Dict[str, int] = {}
+            n_iq4nl = 0
+            for t in tidx.values():
+                qnm = TYPE_NAMES.get(int(t.qtype_id), str(t.qtype_id))
+                qcounts[qnm] = qcounts.get(qnm, 0) + 1
+                if int(t.qtype_id) == 20:  # TYPE_IQ4_NL
+                    n_iq4nl += 1
+            report["tier0_headers"][tag] = {
+                "path": str(gpath),
+                "bytes": sz,
+                "gb": round(sz / 1e9, 4),
+                "gib": round(sz / (1024**3), 4),
+                "file_type": int(kv.get("general.file_type", -1)),
+                "n_tensors": len(tidx),
+                "silent_fallback_iq4nl": n_iq4nl,
+                "qtype_counts": qcounts,
+            }
+            print(f"[tier012] Header [{tag}]: {sz:,} B ({sz/(1024**3):.4f} GiB), ft={kv.get('general.file_type')}, iq4nl={n_iq4nl}", flush=True)
+
+        # Tier 0b: Live stock llama-server 3-prompt smoke test (confirms zero NaN & clean Harmony output; never aborts Tier 1!)
+        import http.client
+
+        smoke_prompts = [
+            "Compute 17 * 23 + 41 step by step and put the final integer in \\boxed{}.",
+            "Write a Python function `def is_pal(s: str) -> bool:` checking palindromes.",
+            "Return strict JSON with keys `status` (`\"ok\"`) and `count` (`3`), no markdown.",
+        ]
+        for idx_m, (tag, gpath) in enumerate(models):
+            if tag in ("unsloth_q4_k_xl", "unsloth_ud_iq2_xxs"):
+                continue
+            port = 18970 + idx_m
+            ok_cnt = 0
+            samples: List[Dict[str, Any]] = []
+            srv_err: Optional[str] = None
+            srv_log_tail = ""
             try:
-                for pi, pr in enumerate(smoke_prompts):
-                    payload = json.dumps({
-                        "messages": [{"role": "user", "content": pr}],
-                        "temperature": 0.0,
-                        "max_tokens": 256,
-                        "seed": 42,
-                        "cache_prompt": False,
-                    }).encode("utf-8")
-                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=180.0)
-                    try:
-                        conn.request(
-                            "POST",
-                            "/v1/chat/completions",
-                            body=payload,
-                            headers={"Content-Type": "application/json"},
-                        )
-                        resp = conn.getresponse()
-                        raw_body = resp.read().decode("utf-8", errors="replace")
-                        if resp.status != 200:
-                            raise RuntimeError(f"HTTP {resp.status}: {raw_body[:300]}")
-                        d = json.loads(raw_body)
-                    finally:
-                        conn.close()
-                    msg = d["choices"][0]["message"]
-                    ct = str(msg.get("content") or "")
-                    rc = str(msg.get("reasoning_content") or "")
-                    clean = bool(ct.strip()) and ("nan" not in ct.lower())
-                    if clean:
-                        ok_cnt += 1
-                    samples.append({"i": pi, "ok": clean, "content_preview": ct[:120], "reasoning_len": len(rc)})
+                srv, log_p = _start_llama_server(
+                    gpath, port=port, slot_ctx=2048, parallel=4, threads_http=8, reasoning_effort="low"
+                )
+                try:
+                    for pi, pr in enumerate(smoke_prompts):
+                        payload = json.dumps({
+                            "messages": [{"role": "user", "content": pr}],
+                            "temperature": 0.0,
+                            "max_tokens": 256,
+                            "seed": 42,
+                            "cache_prompt": False,
+                        }).encode("utf-8")
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=180.0)
+                        try:
+                            conn.request(
+                                "POST",
+                                "/v1/chat/completions",
+                                body=payload,
+                                headers={"Content-Type": "application/json"},
+                            )
+                            resp = conn.getresponse()
+                            raw_body = resp.read().decode("utf-8", errors="replace")
+                            if resp.status != 200:
+                                raise RuntimeError(f"HTTP {resp.status}: {raw_body[:300]}")
+                            d = json.loads(raw_body)
+                        finally:
+                            conn.close()
+                        msg = d["choices"][0]["message"]
+                        ct = str(msg.get("content") or "")
+                        rc = str(msg.get("reasoning_content") or "")
+                        clean = bool(ct.strip()) and ("nan" not in ct.lower())
+                        if clean:
+                            ok_cnt += 1
+                        samples.append({"i": pi, "ok": clean, "content_preview": ct[:120], "reasoning_len": len(rc)})
+                except Exception as exc:
+                    srv_err = f"{type(exc).__name__}: {exc}"
+                    if log_p.exists():
+                        srv_log_tail = log_p.read_text(errors="replace")[-2500:]
+                    print(f"[tier012] Smoke [{tag}] ERROR: {srv_err}\n--- llama-server log tail ---\n{srv_log_tail}", flush=True)
+                finally:
+                    _stop_llama_server(srv)
             except Exception as exc:
                 srv_err = f"{type(exc).__name__}: {exc}"
-                if log_p.exists():
-                    srv_log_tail = log_p.read_text(errors="replace")[-2500:]
-                print(f"[tier012] Smoke [{tag}] ERROR: {srv_err}\n--- llama-server log tail ---\n{srv_log_tail}", flush=True)
-            finally:
-                _stop_llama_server(srv)
-        except Exception as exc:
-            srv_err = f"{type(exc).__name__}: {exc}"
-            print(f"[tier012] Smoke [{tag}] START ERROR: {srv_err}", flush=True)
-        entry_s: Dict[str, Any] = {"passed": ok_cnt, "total": len(smoke_prompts), "samples": samples}
-        if srv_err is not None:
-            entry_s["error"] = srv_err
-            if srv_log_tail:
-                entry_s["server_log_tail"] = srv_log_tail
-        report["tier0_smoke"][tag] = entry_s
-        print(f"[tier012] Smoke [{tag}]: {ok_cnt}/{len(smoke_prompts)} clean", flush=True)
+                print(f"[tier012] Smoke [{tag}] START ERROR: {srv_err}", flush=True)
+            entry_s: Dict[str, Any] = {"passed": ok_cnt, "total": len(smoke_prompts), "samples": samples}
+            if srv_err is not None:
+                entry_s["error"] = srv_err
+                if srv_log_tail:
+                    entry_s["server_log_tail"] = srv_log_tail
+            report["tier0_smoke"][tag] = entry_s
+            print(f"[tier012] Smoke [{tag}]: {ok_cnt}/{len(smoke_prompts)} clean", flush=True)
 
-    # Tier 1a: Official llama-perplexity full WikiText-2 PPL + 64-chunk WT2 & C4 KLD vs BF16
-    ppl_bin = shutil.which("llama-perplexity") or "/app/llama-perplexity"
-    wt2_file = crown5_prep_dir / "wikitext2_test.txt"
-    c4_file = crown5_prep_dir / "c4_val.txt"
-    if Path(ppl_bin).exists() and wt2_file.exists():
-        for tag, gpath in models:
-            cmd = [ppl_bin, "-m", str(gpath), "-f", str(wt2_file), "-c", "512", "-ngl", "99", "-fa", "on", "-b", "512"]
-            p = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            full_out = (p.stdout or "") + "\n" + (p.stderr or "")
-            (out_dir / f"ppl_wt2_{tag}.log").write_text(full_out, encoding="utf-8")
-            parsed = parse_llama_perplexity_output(full_out)
-            report["ppl_full_wikitext2"][tag] = parsed
-            print(f"[tier012] WT2 PPL [{tag}]: {parsed}", flush=True)
+        # Tier 1a: Official llama-perplexity full WikiText-2 PPL + 64-chunk WT2 & C4 KLD vs BF16
+        ppl_bin = shutil.which("llama-perplexity") or "/app/llama-perplexity"
+        wt2_file = crown5_prep_dir / "wikitext2_test.txt"
+        c4_file = crown5_prep_dir / "c4_val.txt"
+        if Path(ppl_bin).exists() and wt2_file.exists():
+            for tag, gpath in models:
+                cmd = [ppl_bin, "-m", str(gpath), "-f", str(wt2_file), "-c", "512", "-ngl", "99", "-fa", "on", "-b", "512"]
+                p = subprocess.run(cmd, capture_output=True, text=True, check=True)
+                full_out = (p.stdout or "") + "\n" + (p.stderr or "")
+                (out_dir / f"ppl_wt2_{tag}.log").write_text(full_out, encoding="utf-8")
+                parsed = parse_llama_perplexity_output(full_out)
+                report["ppl_full_wikitext2"][tag] = parsed
+                print(f"[tier012] WT2 PPL [{tag}]: {parsed}", flush=True)
 
-        help_r = subprocess.run([ppl_bin, "--help"], capture_output=True, text=True, timeout=30)
-        help_txt = (help_r.stdout or "") + "\n" + (help_r.stderr or "")
-        save_flag = "--save-all-logits" if re.search(r"(?<!-)--save-all-logits\b", help_txt) else "--kl-divergence-base"
-        load_flag = "--kl-divergence-base" if "--kl-divergence-base" in help_txt else "--logits-file"
-        for cname, cpath in [("wikitext2", wt2_file), ("c4", c4_file)]:
-            if not cpath.exists():
-                continue
-            base_kld = Path(f"/tmp/omega_{cname}_base.kld")
-            if base_kld.exists():
-                base_kld.unlink()
-            try:
-                cmd_base = [
-                    ppl_bin, "-m", str(bf16_gguf), "-f", str(cpath),
-                    "-c", "512", "--chunks", str(kld_chunks), "-ngl", "99", "-fa", "on", "-b", "512",
-                    save_flag, str(base_kld),
-                ]
-                subprocess.run(cmd_base, capture_output=True, text=True, check=True)
-                report["kld"][cname] = {"bf16_base_bytes": int(base_kld.stat().st_size)}
-                for tag, gpath in models:
-                    cmd_ev = [
-                        ppl_bin, "-m", str(gpath), "-f", str(cpath),
-                        "-c", "512", "--chunks", str(kld_chunks), "-ngl", "99", "-fa", "on", "-b", "512",
-                        load_flag, str(base_kld), "--kl-divergence",
-                    ]
-                    p = subprocess.run(cmd_ev, capture_output=True, text=True, check=True)
-                    full_out = (p.stdout or "") + "\n" + (p.stderr or "")
-                    (out_dir / f"kld_{cname}_{tag}.log").write_text(full_out, encoding="utf-8")
-                    parsed = parse_llama_perplexity_output(full_out)
-                    report["kld"][cname][tag] = parsed
-                    print(f"[tier012] KLD {cname} [{tag}]: {parsed}", flush=True)
-            finally:
+            help_r = subprocess.run([ppl_bin, "--help"], capture_output=True, text=True, timeout=30)
+            help_txt = (help_r.stdout or "") + "\n" + (help_r.stderr or "")
+            save_flag = "--save-all-logits" if re.search(r"(?<!-)--save-all-logits\b", help_txt) else "--kl-divergence-base"
+            load_flag = "--kl-divergence-base" if "--kl-divergence-base" in help_txt else "--logits-file"
+            for cname, cpath in [("wikitext2", wt2_file), ("c4", c4_file)]:
+                if not cpath.exists():
+                    continue
+                base_kld = Path(f"/tmp/omega_{cname}_base.kld")
                 if base_kld.exists():
                     base_kld.unlink()
+                try:
+                    cmd_base = [
+                        ppl_bin, "-m", str(bf16_gguf), "-f", str(cpath),
+                        "-c", "512", "--chunks", str(kld_chunks), "-ngl", "99", "-fa", "on", "-b", "512",
+                        save_flag, str(base_kld),
+                    ]
+                    subprocess.run(cmd_base, capture_output=True, text=True, check=True)
+                    report["kld"][cname] = {"bf16_base_bytes": int(base_kld.stat().st_size)}
+                    for tag, gpath in models:
+                        cmd_ev = [
+                            ppl_bin, "-m", str(gpath), "-f", str(cpath),
+                            "-c", "512", "--chunks", str(kld_chunks), "-ngl", "99", "-fa", "on", "-b", "512",
+                            load_flag, str(base_kld), "--kl-divergence",
+                        ]
+                        p = subprocess.run(cmd_ev, capture_output=True, text=True, check=True)
+                        full_out = (p.stdout or "") + "\n" + (p.stderr or "")
+                        (out_dir / f"kld_{cname}_{tag}.log").write_text(full_out, encoding="utf-8")
+                        parsed = parse_llama_perplexity_output(full_out)
+                        report["kld"][cname][tag] = parsed
+                        print(f"[tier012] KLD {cname} [{tag}]: {parsed}", flush=True)
+                finally:
+                    if base_kld.exists():
+                        base_kld.unlink()
 
-    # Tier 1b: val_128 + val_long_2048 streaming teacher-KL & fw_max & beta_top10
-    for tag, gpath in models:
-        if val128_pt.exists():
-            report["val_128"][tag] = evaluate_gguf_teacher_targets_streaming(gpath, val128_pt)
-            print(f"[tier012] val_128 [{tag}]: {report['val_128'][tag]}", flush=True)
-        if val_long_pt.exists():
-            report["val_long_2048"][tag] = evaluate_gguf_teacher_targets_streaming(gpath, val_long_pt)
-            print(f"[tier012] val_long_2048 [{tag}]: {report['val_long_2048'][tag]}", flush=True)
+        # Tier 1b: val_128 + val_long_2048 streaming teacher-KL & fw_max & beta_top10
+        for tag, gpath in models:
+            if val128_pt.exists():
+                report["val_128"][tag] = evaluate_gguf_teacher_targets_streaming(gpath, val128_pt)
+                print(f"[tier012] val_128 [{tag}]: {report['val_128'][tag]}", flush=True)
+            if val_long_pt.exists():
+                report["val_long_2048"][tag] = evaluate_gguf_teacher_targets_streaming(gpath, val_long_pt)
+                print(f"[tier012] val_long_2048 [{tag}]: {report['val_long_2048'][tag]}", flush=True)
+    finally:
+        if stock_iq2_tmp is not None and stock_iq2_tmp.exists():
+            try:
+                stock_iq2_tmp.unlink()
+            except OSError:
+                pass
 
     report["wall_s"] = round(time.time() - t0, 2)
     (out_dir / "tier012_gate_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -4189,6 +4415,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_dry.add_argument("--no-dual-harvest", action="store_true")
     p_dry.add_argument("--sbdwr-q2", action="store_true")
     p_dry.add_argument("--uniform-token-weights", action="store_true")
+    p_dry.add_argument("--target-tier", choices=("3p095", "2p38"), default="3p095")
 
     p_prep = sub.add_parser("prep-v4", help="Build zero-leak 5-domain prep_v4.pt + optional BF16 margin weights")
     p_prep.add_argument("--domain-pools-dir", required=True)
@@ -4212,8 +4439,13 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_gate = sub.add_parser("tier012-gate", help="Run atomic Tier 0+1+2 Kill Gate on compiled Omega GGUFs")
     p_gate.add_argument("--bf16-gguf", required=True)
     p_gate.add_argument("--omega-3p095-gguf", required=True)
+    p_gate.add_argument("--primary-tag", default="omega_3p095")
+    p_gate.add_argument("--ctrl-gguf", "--ctrl-2p38-gguf", dest="ctrl_gguf", default="")
+    p_gate.add_argument("--ctrl-tag", default="ctrl_2p38")
     p_gate.add_argument("--omega-4p50-gguf", default="")
     p_gate.add_argument("--unsloth-q4-gguf", default="")
+    p_gate.add_argument("--unsloth-iq2-gguf", default="")
+    p_gate.add_argument("--stock-iq2-imatrix", default="")
     p_gate.add_argument("--out", required=True)
     p_gate.add_argument("--kld-chunks", type=int, default=64)
 
@@ -4229,6 +4461,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_cmp.add_argument("--ack-breaks-mmproj-dflash", action="store_true")
     p_cmp.add_argument("--sbdwr-q2", action="store_true")
     p_cmp.add_argument("--uniform-token-weights", action="store_true")
+    p_cmp.add_argument("--target-tier", choices=("3p095", "2p38"), default="3p095")
 
     args = p.parse_args(argv)
     if args.cmd == "dry-run":
@@ -4238,6 +4471,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             ack_breaks_mmproj_dflash=bool(args.ack_breaks_mmproj_dflash),
             sbdwr_q2=bool(args.sbdwr_q2),
             uniform_token_weights=bool(args.uniform_token_weights),
+            target_tier=str(args.target_tier),
         )
         print(json.dumps(run_dry_run_audit(cfg), indent=2), flush=True)
     elif args.cmd == "prep-v4":
@@ -4268,8 +4502,13 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         res = run_tier012_gate(
             bf16_gguf=Path(args.bf16_gguf),
             omega_3p095_gguf=Path(args.omega_3p095_gguf),
+            primary_tag=str(args.primary_tag),
+            ctrl_gguf=(Path(args.ctrl_gguf) if str(args.ctrl_gguf).strip() else None),
+            ctrl_tag=str(args.ctrl_tag),
             omega_4p50_gguf=(Path(args.omega_4p50_gguf) if str(args.omega_4p50_gguf).strip() else None),
             unsloth_q4_gguf=(Path(args.unsloth_q4_gguf) if str(args.unsloth_q4_gguf).strip() else None),
+            unsloth_iq2_gguf=(Path(args.unsloth_iq2_gguf) if str(args.unsloth_iq2_gguf).strip() else None),
+            stock_iq2_imatrix=(Path(args.stock_iq2_imatrix) if str(args.stock_iq2_imatrix).strip() else None),
             out_dir=Path(args.out),
             kld_chunks=int(args.kld_chunks),
         )
@@ -4283,6 +4522,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             ack_breaks_mmproj_dflash=bool(args.ack_breaks_mmproj_dflash),
             sbdwr_q2=bool(args.sbdwr_q2),
             uniform_token_weights=bool(args.uniform_token_weights),
+            target_tier=str(args.target_tier),
         )
         res = compile_nagi_v3_omega(
             bf16_gguf=Path(args.bf16_gguf),
