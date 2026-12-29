@@ -1,6 +1,6 @@
 # Open Mathematical Problems (`P1–P19`)
 
-This living ledger tracks **resolved** (machine-checked in Lean 4.37.1, `0 sorry`) and **active next-generation** open problems in extreme sub-4-bit LLM quantization and virtual-constant compression, updated through the complete 3-tier `Muse-Glimmer-1.5-30B` + 6-architecture `Nagi-VCQ` campaign (`27` experiment suites `E01–E25` incl. `E18a/b/c`, **`22/22` Pillars / `282` axiom-audited Lean 4 headline theorems / `2,766` declarations / `0 sorry`**, **32 Boundary Laws**).
+This living ledger tracks **resolved** (machine-checked in Lean 4.37.1, `0 sorry`) and **active next-generation** open problems in extreme sub-4-bit LLM quantization, virtual-constant compression, and sparse MoE router-nullspace compilation, updated through the `Muse-Glimmer-1.5-30B` 3-tier release + `Nagi-MoE × Qwen4-35B-A3B` Phase-0 formal closure (`27` experiment suites `E01–E25` incl. `E18a/b/c`, **`23/23` Pillars / `302` axiom-audited Lean 4 headline theorems / `3,067` declarations / `0 sorry`**, **33 Boundary Laws**).
 
 ---
 
@@ -62,9 +62,9 @@ This living ledger tracks **resolved** (machine-checked in Lean 4.37.1, `0 sorry
 
 ## Ongoing Structural & Multi-Architecture Open Problems (`P3–P5, P7, P9`)
 
-### P3 — End-to-End Router-Margin Preservation for Sparse MoE (`128+` Experts)
-- **Statement to Formalize:** Extend `Pillar II :: theorem4b` (single-layer Cauchy–Schwarz router margin) to $L$-layer cascaded sparse MoEs, bounding compound routing-path divergence probability under quantization perturbation and proving that an explicit **Router Top-$k$ Margin Hinge** reduces cross-layer expert-switch cascades.
-- **Target Empirical Test:** `Qwen3-30B-A3B` (true `3.10 bpw IQ3_XXS`) — breaking the local `imatrix` plateau (`44.6% MATH-500`).
+### P3 — **`Nagi-MoE` (Top Priority #1 — Theory & Lean 4 `Pillar XXIII` CLOSED; Ready for `Qwen4-35B-A3B` Phase-1 Canary):** Backprop-Free Row-Coupled Upstream Router-Nullspace CDQ + Zero-Sample `WNormSort S_{512}` on `Qwen4-35B-A3B` (`256` Experts)
+- **Theory Status (`RESOLVED` in [`formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](../formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean), `20` public theorems / `301` decls, `0 sorry`, `0 Classical.choice`):** Machine-checked exact non-isotropic row-coupled completion & Gauss-Seidel Row-Nash (`T23a`), discrete collateral ceiling & consistent fixed-point risk `R_fp` (`T23b`), global `S=1` RMSNorm zero-flip invariance vs `Qwen4 hc=4` obstruction, signed-flip dichotomy (`arXiv:2608.11212`/`SRA-MoE`), and **Boundary Law #33** multi-layer residual-highway dilution crossover (`Δ_iso < 2(1 - c_r)/(L_eff - 1) = 3.85%` at `L=40`, relaxed to `17.34%` by `m=4` lookahead, `T23c`), `E/k = 32×` shared-router pooling & `1/B` superblock `Q3c` dilution barrier (`B=2` falsified `0/4` vs `B=8` win, `T23d`), `P_res = I` rigidity & zero-sample `WNormSort S_{512}` (`-41.8%` `IQ2_XXS` / `-54.6%` `IQ2_S`, `N_e=0` immune, `T23e`), and exact 4-way 2026 prior-art separation (`GPTQ-2D/YAQA`, `KronQ`, `MENDS-MoE/VSRAQ/EAQuant`, `GSQ-RCO/Unsloth`, `T23f`).
+- **Remaining Empirical Milestone (`Phase 1`):** Execute the `<= $3.00` (`~$2.70`) `1× H200` 6-layer Fail-Fast Canary (`K1–K4` kill gates) on `Qwen/Qwen4-35B-A3B` (`40L`, `30` DeltaNet + `10` QSA, `256` experts `d_ff = 512`, `hc=4`) before targeting Dual-Harvest `11.55 GiB` (`UD-IQ2_XXS` / `ISTA IQ2_S`) + `12.95–13.06 GiB` (`UD-IQ2_S` / `ISTA Q2_K_XL`).
 
 ### P4 — Optimal Calibration Sample Size Scaling Law for Post-Quantization Distillation
 - **Statement to Formalize:** Sharpen `Pillar V :: theorem5d` into an explicit sample-complexity lower bound $N^*(d_{\mathrm{eff}}, L_0, \sigma^2, H) = \Omega(d_{\mathrm{eff}} \sigma^2 / L_0)$ incorporating trajectory horizon $H$, quantifying the transition from `226K` tokens (`E12` SNR wall) to `1.57M–1.97M` tokens (`E19–E20`) and `4,096–8,192`-token long-CoT corpora (`E21-C1`).

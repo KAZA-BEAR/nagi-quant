@@ -1,10 +1,10 @@
 # `nagi-quant`
 
-**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), & Sub-8 GiB `Nagi-VCQ` (`E24–E25`, `7.72 GiB` / `2.38 bpw` Virtual-Constant & Sink-Isolated Quantization) — 22 Lean 4 Proof Pillars (`282` Theorems, `0 sorry`) & 32 Empirical Boundary Laws**
+**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), Sub-8 GiB `Nagi-VCQ` (`7.72 GiB` / `2.38 bpw`), & `Nagi-MoE` (`Pillar XXIII`) — 23 Lean 4 Proof Pillars (`302` Theorems, `0 sorry`) & 33 Empirical Boundary Laws**
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25729028.svg)](https://doi.org/10.5281/zenodo.25729028)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-282%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
+[![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-302%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
 [![Tests](https://img.shields.io/badge/pytest-PASS-1D4ED8.svg)](tests/)
 
 **[Cite NAGI v3](https://doi.org/10.5281/zenodo.25729028)** · [Research paper](https://nagisanzenin.github.io/research/nagi-quant/) · [BibTeX](https://nagisanzenin.github.io/research/nagi-quant/citation.bib)
@@ -16,7 +16,7 @@
 
 ![NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL Paired Overview](docs/figures/omega45_paired.png)
 
-> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **22 self-contained pure Lean 4.37.1 proof pillars (`282` axiom-audited headline theorems / `2,766` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 27 experiment suites (`E01–E25`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, and the sub-8 GiB `30B` stock-GGUF flagship `E25`) including every falsified branch and `32` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
+> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **23 self-contained pure Lean 4.37.1 proof pillars (`302` axiom-audited headline theorems / `3,067` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 27 experiment suites (`E01–E25`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, and the sub-8 GiB `30B` stock-GGUF flagship `E25`) plus the `Nagi-MoE × Qwen4-35B-A3B` Phase-0 formal closure (`Pillar XXIII`) and `33` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
 
 ---
 
@@ -195,11 +195,12 @@ Every Lean 4 module is pure zero-dependency Lean 4.37.1 (`0` Mathlib, computable
 | **XX** | [`Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean`](formal/Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean) | 17 | **True Stock-GGUF Mathematical Limit (`T20a–T20g`, `0 Classical.choice`):** Ecosystem-safe maximal automorphism $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ (`mmproj`/`DFlash-2`-safe, `1,750,528` DOFs) vs text-only $B_d^{\mathrm{res}}$, Post-Norm rotation & Softcap shift no-go (`T20a`), FP64 Hessian-Ray, 2D 4-corner `(d, dmin)` KKT & constructive Lyapunov Nash CDQ termination (`T20b`), 6-component stock-GGUF ceiling (`T20c`), effective-DOF QAT vs PTQ sample-complexity barrier (`T20d`), exact softcap Jacobian $(1-(z/20)^2)^2$ 6-cluster LM-head Fisher & matched Ledoit-Wolf shrinkage $S_\eta(A)$ (`T20e`), `QField` & `Muse-Glimmer-30B` witnesses (`T20f–T20g`) | [`Pillar20`](formal/receipts/Pillar20_receipt.txt) |
 | **XXI** | [`Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean`](formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean) | 16 | **VCQ Variance Decomposition, Zero-Bias Sink Projection & Tail Safety (`T21a–T21f`, `0 Classical.choice`):** Exact centered-vs-uncentered Loewner dominance (`T21a`), conditional Schur redundancy & bias-free collaborative virtual-constant projection (`T21b`), mean-vs-median $O(L^2\delta^2)$ horizon compounding & sparse specialist catastrophe (`T21c`, Law #28), minimax multi-domain variance & kurtosis tail guard (`T21d`), centered bit-reallocation optimality (`T21e`), `QField` & numerical witnesses (`T21f`) | [`Pillar21`](formal/receipts/Pillar21_receipt.txt) |
 | **XXII** | [`Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean`](formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean) | 13 | **VCQ Sherman–Morrison MMSE Shrinkage, Block-Schur Sink-Last Quantization & Anti-PermPack (`T22a–T22e`, `0 Classical.choice`):** Closed-form finite-sample MMSE zero-bias absorber $c_S^* = H_{SS}^{-1}\mu_S$ with unconditional risk reduction $b^2/(1+\alpha) \le b^2$ (`T22a`), exact Block-Schur sink-last completion (`T22b`), Stock Re-Quantization Activation Boundary Law (`T22c`, Law #30), Anti-PermPack Superblock Range Blowup Law (`T22d`, Law #29), `QField` & Glimmer-30B `decide` witnesses (`T22e`) | [`Pillar22`](formal/receipts/Pillar22_receipt.txt) |
-| **Total** | **22 modules (`2,766` declarations)** | **282** | **Machine-checked end-to-end (`0 sorry`, core axioms only)** | [`verify_all.sh`](formal/verify_all.sh) |
+| **XXIII** | [`Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) | 20 | **`Nagi-MoE × Qwen4-35B-A3B` Row-Coupled Router-Nullspace CDQ, `hc=4` Cascade & Zero-Sample `WNormSort` (`T23a–T23h`, `0 Classical.choice`):** Exact non-isotropic row-$i$ completion, $O(r\cdot n)$ Gauss-Seidel Row-Nash, Jacobi blowup & damped-GS (`T23a`), universal discrete collateral ceiling & consistent `R_fp` (`T23b`), global `S=1` RMSNorm invariance vs `Qwen4 hc=4` obstruction, signed-flip dichotomy & Boundary Law #33 residual-highway crossover (`T23c`), HHI dilution, `32×` shared-router pooling & `1/B` `Q3c` barrier (`T23d`), `P_res=I` & zero-sample `WNormSort S_{512}` (`T23e`), 4-way 2026 prior-art separation (`T23f`), `QField` & `Qwen4-35B-A3B` witnesses (`T23g–h`) | [`Pillar23`](formal/receipts/Pillar23_receipt.txt) |
+| **Total** | **23 modules (`3,067` declarations)** | **302** | **Machine-checked end-to-end (`0 sorry`, core axioms only)** | [`verify_all.sh`](formal/verify_all.sh) |
 
 ---
 
-## 4. Thirty-Two Empirical Boundary Laws (`#1–#32`: What Breaks at 2-Bit, 4-Bit & Pruning & Why)
+## 4. Thirty-Three Empirical Boundary Laws (`#1–#33`: What Breaks at 2-Bit, 4-Bit, MoE & Pruning & Why)
 
 Every failed or mixed branch was isolated to its mathematical root cause instead of buried — complete receipt-exact tables in [`theory/01_EMPIRICAL_SYNTHESIS.md`](theory/01_EMPIRICAL_SYNTHESIS.md) and [`experiments/INDEX.md`](experiments/INDEX.md):
 
@@ -237,14 +238,15 @@ Every failed or mixed branch was isolated to its mathematical root cause instead
 | **30** | **Stock Requant `Q3c` DC/Corr Activation Gate (`E24`)** | `Q3c` wins **`16/18` (`-14.35%`, up to `-61.2%`)** on `IQ2_XXS attn_out` & `-9.9%` Glimmer `L00 ffn_down`, but reverses on low-DC mid layers & `IQ4_XS` | Wins strictly when body centering + Schur exceeds discrete sink re-quantization overhead (`Pillar XXII :: T22c`); enforce monotone gating & within-head 32-col sink packing |
 | **31** | **Heavy-Tail Saturation for Fixed `m4/m2` $\beta$ (`E24`)** | Fixed $\beta = 0.05$ inflated overall MSE `+5%..+22%` on Glimmer `L12–L39` and `2.17×` on `Qwen3 L27` (`14.7%–72.1%` neurons have $\kappa > 100$) | Excess kurtosis saturates bulk ranking; decouple into `VCQ-Core` (`9/10` vs FLAP, `10/10` vs Wanda) + targeted extreme-specialist threshold guard (`theory/07_...md`) |
 | **32** | **Sub-8 GiB Routing-vs-Body Asymmetry (`E25`)** | Crushing `output.weight` (`IQ2_XXS`), `token_embd` (`Q2_K`), and `52/52 attn_q` (`IQ2_XXS/XS`) to save `323 MiB` (`7.40 GiB` AtomicChat) caused `1.89×–2.02×` worse Harmony KL, `2.67×` more IFEval errors, `+21.1%` rambling CoT, and `-4.29 pp` `HE+ pass@3` (`7–0`) | Protect `104/104` K/V + `13/13` NoPE `attn_q` + `output/embd` anchors while compressing `296` body matrices (`52/52 attn_output` & `ffn_down`) with `Nagi-VCQ` + Schur-CDQ (`7.72 GiB`, closes `48%–67%` KL gap to `10 GiB` with `12%` of the extra bytes) |
+| **33** | **Multi-Layer MoE Residual-Highway Dilution & `1/B` `Q3c` Barrier (`Pillar XXIII`)** | Single-layer optimal Row-Coupled `λ ∈ [5, 10]` diluted on `L=40` (`83.2%→58.2%` at `L0` erased to `91.0%→89.8%` at `L39`) & reversed `L=8` MSE `+1.6%..+3.0%`; stock 256-col `Q3c` failed `0/4` (`+10.0%` MSE) on narrow `d_ff=512 (B=2)` MoE experts | Cap 1-step collateral `Δ_iso < 2(1 - c_r)/(L_eff - 1)` (`< 3.85%` at `L=40`, `λ ∈ [1, 2.5]`) or use `m=4` lookahead (`17.34%`); replace `Q3c` on `B=2` with zero-sample `WNormSort S_{512}` (`T23e(4)`: `-41.8%` `IQ2_XXS`, `-54.6%` `IQ2_S`, `N_e=0` immune) |
 
 ---
 
 ## 5. Repository Map, Acknowledgments & Reproducibility
 
 ```text
-theory/          Unified 22-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure & Laws #25–#26 (06_), E24–E25 Nagi-VCQ monograph & Laws #27–#32 (07_), empirical synthesis (E01–E25, 32 Boundary Laws)
-formal/          22 pure Lean 4.37.1 proof pillars (282 axiom-audited headline theorems / 2,766 decls, 0 sorry) + verify_all.sh + axiom receipts
+theory/          Unified 23-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure & Laws #25–#26 (06_), E24–E25 Nagi-VCQ monograph & Laws #27–#32 (07_), empirical synthesis (E01–E25), open problems (P1–P19)
+formal/          23 pure Lean 4.37.1 proof pillars (302 axiom-audited headline theorems / 3,067 decls, 0 sorry) + verify_all.sh + axiom receipts
 src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauges, Softcap-Fisher Schur-CDQ (`Nagi-v3-Omega`), Nagi-VCQ datamining/universal/Q2 sink-isolation (`sbdwr_*.py`), Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge (src/predictive_bridge.py)
 tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Nagi-VCQ datamine & Q2 sink-isolation, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)
 experiments/     Master ledger (INDEX.md, E01–E25), experiment plans, and raw JSON receipts (incl. e25_nagi_vcq_2p38/, sbdwr_e24/, omega_v3/, crown5_suite/, e22_nagi_v2/, retro_predictive_bridge/)
@@ -262,7 +264,7 @@ PYTHONPATH=src uv run --with torch --with numpy --with gguf --with jsonschema --
 uv run --with pytest pytest -q tests/test_predictive_bridge.py
 ```
 
-### Re-Verify All 282 Lean 4 Theorems (`22` Pillars, `0 sorry`, Core Axioms Only)
+### Re-Verify All 302 Lean 4 Theorems (`23` Pillars, `0 sorry`, Core Axioms Only)
 ```bash
 ./formal/verify_all.sh
 ```

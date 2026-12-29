@@ -6,7 +6,7 @@
 
 ## Architecture of the Body of Knowledge
 
-Our theory unifies **twenty-two mathematical pillars (`282` axiom-audited Lean 4 headline theorems / `2,766` declarations, `0 sorry`)** that govern weight-only LLM quantization and variance-decomposed virtual-constant quantization (`1.5 – 4.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, exact bilinear & wreath-monomial gauges + zero-donor dominance, formal surrogate-identifiability limits, the exact ecosystem-safe (`G_stock^eco`) near-lossless stock-GGUF limit (`Pillars XIX–XX`, `E23`), and Virtual-Constant Quantization (`Nagi-VCQ`, formerly `Nagi-SBDWR`, `Pillars XXI–XXII`, validated across 6 architectures / `2.33M` channels in `E24` and deployed end-to-end into our sub-8 GiB `7.72 GiB` / `2.38 bpw` 30B flagship in `E25`):
+Our theory unifies **twenty-three mathematical pillars (`302` axiom-audited Lean 4 headline theorems / `3,067` declarations, `0 sorry`)** that govern weight-only LLM quantization, virtual-constant quantization, and backprop-free MoE router-nullspace compilation (`1.5 – 4.5 bpw`) from single-weight rate-distortion geometry up to 52-layer 30B flagship dense and 40-layer 256-expert `Qwen4-35B-A3B` stock `llama.cpp` compilation, Harmony `--jinja` control-token alignment, Schur-precision block coordinate descent, heavy-tail distillation, RMSNorm scale bypass, autoregressive attractor bifurcations, censored evaluation survivorship bias, short-horizon KL anti-proxy walls, exact bilinear & wreath-monomial gauges + zero-donor dominance, formal surrogate-identifiability limits, the exact ecosystem-safe (`G_stock^eco`) near-lossless stock-GGUF limit (`Pillars XIX–XX`, `E23`), Virtual-Constant Quantization (`Nagi-VCQ`, `Pillars XXI–XXII`, `E24–E25`), and Row-Coupled Router-Nullspace MoE Compilation (`Nagi-MoE`, `Pillar XXIII`):
 
 ```
   Pillar I:    Rate-Distortion & LUT Geometry           (30 Lean 4 theorems)
@@ -75,6 +75,11 @@ Our theory unifies **twenty-two mathematical pillars (`282` axiom-audited Lean 4
       ↓  Sherman-Morrison MMSE shrinkage gamma*=alpha/(1+alpha) (T22a), Block-Schur
          sink-last DC+cov completion (T22b), Stock Requant Activation Gate (T22c, Law #30),
          Anti-PermPack superblock range blowup (T22d, Law #29), QField & witnesses (T22e–f)
+  Pillar XXIII: Nagi-MoE Row-Coupled Router Nullspace   (20 Lean 4 theorems)
+      ↓  Non-isotropic row-i completion & Gauss-Seidel Row-Nash (T23a), rank-r contraction &
+         consistent R_fp (T23b), hc=4 & signed-flip + Law #33 residual-highway crossover (T23c),
+         cold-expert & 1/B Q3c barrier (T23d), G_stock^eco & zero-sample WNormSort (T23e),
+         4-way 2026 prior-art separation (T23f), QField & Qwen4-35B-A3B witnesses (T23g–h)
 ```
 
 ---
@@ -330,7 +335,7 @@ Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near
 
 ---
 
-## Theorem Registry Summary (`22 / 22` Pillars, Pure Lean 4.37.1, `0 sorry`)
+## Theorem Registry Summary (`23 / 23` Pillars, Pure Lean 4.37.1, `0 sorry`)
 
 | Pillar | Lean 4 Module | Theorems | `sorry` | Custom Axioms | Primary Domain |
 |---|---|---:|---:|---:|---|
@@ -356,7 +361,8 @@ Formalizes **Formal Surrogate-Identifiability Limits (Why Scalar KL Inverts Near
 | **XX** | `formal/Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean` | 17 | 0 | 0 | Ecosystem-safe $\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}$ (`mmproj`/`DFlash-2`-safe, `T20a`), FP64 Hessian-Ray & Lyapunov Nash CDQ termination (`T20b`), 6-component stock-GGUF ceiling (`T20c`), QAT vs PTQ sample-complexity barrier (`T20d`), softcap Jacobian $(1-(z/20)^2)^2$ 6-cluster LM-head Fisher & matched Ledoit-Wolf shrinkage (`T20e`), `QField` & `Muse-Glimmer-30B` witnesses (`T20f–g`, `0 Classical.choice`) |
 | **XXI** | `formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean` | 16 | 0 | 0 | Variance absorption & centered-$\Sigma$ Loewner dominance (`T21a`), conditional Schur & bias-free multi-sink projection (`T21b`), mean-vs-median $O(L^2\delta^2)$ horizon compounding (`T21c`, Law #28), minimax multi-domain + $m_4/m_2$ kurtosis tail guard (`T21d`), VCQ bit-reallocation (`T21e`), `QField` & concrete witnesses (`T21f–g`, `0 Classical.choice`) |
 | **XXII** | `formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean` | 13 | 0 | 0 | Sherman–Morrison MMSE sink shrinkage $\gamma^* = \alpha/(1+\alpha)$ curing low-SNR blowup (`T22a`), Block-Schur sink-last exact DC + cross-cov completion (`T22b`), Stock Re-Quantization Activation Boundary Law (`T22c`, Law #30), Anti-PermPack superblock range blowup (`T22d`, Law #29), `QField` & `Muse-Glimmer-30B` witnesses (`T22e–f`, `0 Classical.choice`) |
-| **Total** | **22 self-contained Lean 4.37.1 files** | **282** | **0** | **0** | **Complete end-to-end quantization & VCQ science (`2,766` declarations)** |
+| **XXIII** | `formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean` | 20 | 0 | 0 | Row-coupled rank-$r$ completion, Gauss-Seidel Row-Nash, Jacobi blowup & damped-GS (`T23a`), discrete collateral ceiling & consistent `R_fp` (`T23b`), `S=1` global kernel vs `Qwen4 hc=4` obstruction, signed-flip dichotomy & Boundary Law #33 residual-highway crossover (`T23c`), HHI dilution, `E/k` pooling & `1/B` `Q3c` barrier (`T23d`), `P_res=I` & zero-sample `WNormSort S_{512}` (`T23e`), 4-way 2026 prior-art separation (`T23f`), `QField` & `Qwen4-35B-A3B` witnesses (`T23g–h`, `0 Classical.choice`) |
+| **Total** | **23 self-contained Lean 4.37.1 files** | **302** | **0** | **0** | **Complete end-to-end dense + MoE quantization & VCQ science (`3,067` declarations)** |
 
 ---
 

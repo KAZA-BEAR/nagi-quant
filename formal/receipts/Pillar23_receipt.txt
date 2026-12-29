@@ -1,0 +1,26 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar23.theorem23a_row_coupled_completion_gauss_seidel_nash' does not depend on any axioms
+'Pillar23.theorem23b_rank_r_nullspace_contraction_and_pareto_lambda' does not depend on any axioms
+'Pillar23.theorem23c_router_flip_cascade_hc4_and_residual_highway_law' does not depend on any axioms
+'Pillar23.theorem23d_multi_expert_variance_cold_shrinkage_and_superblock_barrier' does not depend on any axioms
+'Pillar23.theorem23e_gstock_eco_symmetry_and_zero_sample_wnorm_alignment' does not depend on any axioms
+'Pillar23.theorem23f_prior_art_four_way_separation' does not depend on any axioms
+'Pillar23.theorem23g_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23a_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23b_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23c_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23e_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23f_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar23.witness23_qwen4_architecture' does not depend on any axioms
+'Pillar23.witness23a_jacobi_nash_overshoot' does not depend on any axioms
+'Pillar23.witness23b_nullspace_pareto_fp' does not depend on any axioms
+'Pillar23.witness23c_hc4_signed_flip_highway' does not depend on any axioms
+'Pillar23.witness23d_hhi_cold_vcq_dilution' does not depend on any axioms
+'Pillar23.witness23e_wnorm_sort_zero_sample' does not depend on any axioms
+'Pillar23.witness23f_four_way_separation' does not depend on any axioms
+=== EXIT CODE: 0 ===
