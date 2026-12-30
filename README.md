@@ -289,3 +289,28 @@ Released under the [Apache-2.0 License](LICENSE). If you build on the Lean 4 the
   url = {https://doi.org/10.5281/zenodo.25729028}
 }
 ```
+
+### Research funding
+
+Nagi is an independent research project focusing on low-bit quantization, weight-space compilation, and efficient local inference.
+
+Research funding goes toward GPU compute, cross-architecture validation, and future open-weight releases.
+
+<details>
+<summary>Funding addresses</summary>
+
+**Bitcoin (BTC)**
+
+```text
+bc1qfzvtsvsrmgprqu0mh4stfsv6dszr0t9q8678q5
+```
+
+**Ethereum (ETH)**
+
+```text
+0x82d2FEb1B8C123961A021457007262022daa8d55
+```
+
+</details>
+
+For compute sponsorships, hardware partnerships, or research collaborations, contact [duongquannn@gmail.com](mailto:duongquannn@gmail.com).
