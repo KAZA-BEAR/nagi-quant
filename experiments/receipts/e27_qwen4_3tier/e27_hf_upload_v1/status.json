@@ -1,0 +1,84 @@
+{
+  "status": "ok",
+  "repo_id": "nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF",
+  "commit_url": "https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/commit/72514c078bc63231a8981801dccf10dff0567b5f",
+  "commit_oid": "72514c078bc63231a8981801dccf10dff0567b5f",
+  "commit_message": "Release Qwen4-35B-A3B Nagi-E27 (3 stock-GGUF MoE tiers + shared Q4 PLE + mmproj + model card)",
+  "uploaded_ggufs": [
+    {
+      "kind": "shard1",
+      "tier": "iq2_xxs",
+      "vol_path": "/results/e27_compile40_multi_v2/ggufs/Qwen4-35B-A3B-Nagi-E27-IQ2_XXS-00001-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-IQ2_XXS/Qwen4-35B-A3B-Nagi-E27-IQ2_XXS-00001-of-00002.gguf",
+      "bytes": 12396617824,
+      "gib": 11.5453,
+      "sha256": "12308b39c3e4da7f3b791bf121c302366b88615200791ad7e81fb83bcbbbd74c"
+    },
+    {
+      "kind": "shard2_ple_shared",
+      "tier": "iq2_xxs",
+      "vol_path": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-IQ2_XXS/Qwen4-35B-A3B-Nagi-E27-IQ2_XXS-00002-of-00002.gguf",
+      "bytes": 11520258240,
+      "gib": 10.7291,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+      "kind": "shard1",
+      "tier": "q2_k_xl",
+      "vol_path": "/results/e27_compile40_multi_v2/ggufs/Qwen4-35B-A3B-Nagi-E27-Q2_K_XL-00001-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-Q2_K_XL/Qwen4-35B-A3B-Nagi-E27-Q2_K_XL-00001-of-00002.gguf",
+      "bytes": 16160489568,
+      "gib": 15.0506,
+      "sha256": "bc392a3d0c18f2f19bc234d66c5fe112b80da90c8c97a9e2ac74ba731727b762"
+    },
+    {
+      "kind": "shard2_ple_shared",
+      "tier": "q2_k_xl",
+      "vol_path": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-Q2_K_XL/Qwen4-35B-A3B-Nagi-E27-Q2_K_XL-00002-of-00002.gguf",
+      "bytes": 11520258240,
+      "gib": 10.7291,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+      "kind": "shard1",
+      "tier": "iq4_xs",
+      "vol_path": "/results/e27_compile40_multi_v2/ggufs/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-IQ4_XS/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
+      "bytes": 20514971744,
+      "gib": 19.1061,
+      "sha256": "d4137bc0b870b804bd8479a938cbae8efaaf675964ce9a1e24901c3c4b4e9ff6"
+    },
+    {
+      "kind": "shard2_ple_shared",
+      "tier": "iq4_xs",
+      "vol_path": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+      "path_in_repo": "Nagi-E27-IQ4_XS/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00002-of-00002.gguf",
+      "bytes": 11520258240,
+      "gib": 10.7291,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+      "kind": "mmproj",
+      "tier": "shared",
+      "vol_path": "/results/cache/qwen4_35b/mmproj-BF16.gguf",
+      "path_in_repo": "mmproj-BF16.gguf",
+      "bytes": 902822144,
+      "gib": 0.8408,
+      "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    }
+  ],
+  "uploaded_assets": [
+    "assets/cover.png",
+    "assets/iq2xxs_canary_kl.png",
+    "assets/iq2xxs_evalplus.png",
+    "assets/iq2xxs_ifeval.png",
+    "assets/iq2xxs_paired.png",
+    "assets/law35_ablation.png",
+    "assets/lineup.png",
+    "assets/ppl_ladder_all3.png"
+  ],
+  "uploaded_readme": true,
+  "wall_s": 351.65
+}

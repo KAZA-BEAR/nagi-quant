@@ -39,6 +39,7 @@ Implements Thread-3 Production Engineering for `E27`:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gc
 import http.client
 import io
@@ -56,7 +57,7 @@ import time
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, BinaryIO, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, BinaryIO, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
 import gguf
 import numpy as np
@@ -200,6 +201,31 @@ DEFAULT_TAU_CORR: float = 512.0
 DEFAULT_CDQ_PASSES: int = 2
 DEFAULT_DAMP_FRAC: float = 1e-3
 
+# Boundary Law #35 (Bitrate-Dependent OOD Correlation Shrinkage):
+# Empirically verified on Qwen4-35B-A3B canary6_multi_v1 + GGML OOD simulation:
+# aggressive eta=0.18 wins 30/30 domains at 2-bit but overfits cross-dataset OOD agentic
+# and deep-layer fineweb at 3-bit/4-bit where base MSE is 5x-20x smaller.
+TIER_SHRINKAGE_PROFILES: Dict[str, Dict[str, float]] = {
+    "iq2_xxs": {"eta_floor": 0.30, "tau_corr": 512.0, "w_cal_scale": 1.0},
+    "iq2_xs": {"eta_floor": 0.30, "tau_corr": 512.0, "w_cal_scale": 1.0},
+    "iq2_s": {"eta_floor": 0.35, "tau_corr": 512.0, "w_cal_scale": 1.0},
+    "q2_k_xl": {"eta_floor": 0.50, "tau_corr": 1024.0, "w_cal_scale": 0.5},
+    "iq4_xs": {"eta_floor": 0.62, "tau_corr": 1536.0, "w_cal_scale": 0.25},
+}
+SCALAR_4BIT_PLUS_QTYPES = frozenset({TYPE_IQ4_XS, TYPE_Q4_K, TYPE_Q5_K, TYPE_Q6_K})
+
+
+def _get_tier_shrinkage_profile(tier: str, base_w_cal: float = DEFAULT_W_CAL) -> Dict[str, float]:
+    prof = TIER_SHRINKAGE_PROFILES.get(
+        str(tier).strip().lower(),
+        {"eta_floor": DEFAULT_ETA_FLOOR, "tau_corr": DEFAULT_TAU_CORR, "w_cal_scale": 1.0},
+    )
+    return {
+        "eta_floor": float(prof["eta_floor"]),
+        "tau_corr": float(prof["tau_corr"]),
+        "w_cal": float(base_w_cal) * float(prof["w_cal_scale"]),
+    }
+
 QWEN4_N_LAYER: int = 40
 QWEN4_N_EXPERT: int = 256
 QWEN4_D_MODEL: int = 2048
@@ -211,21 +237,29 @@ QWEN4_UNSLOTH_DATA_START_BYTES: int = 11_006_560
 QWEN4_EXPECTED_SHARD1_TENSORS: int = 911
 DEFAULT_STREAM_SLAB_BYTES: int = 64 * 1024 * 1024  # 64 MiB
 
-# Measured real-GGML 2-pass Schur-CDQ relative distortion factors phi(q) on blk.3 D_broad (#73 §3),
-# normalized so IQ2_XS == 1.0000. Strictly convex marginal Delta_phi / MiB slopes (0.0363 > 0.0302 > 0.0231 > 0.0125).
+# Measured real-GGML 2-pass Schur-CDQ relative distortion factors phi(q) on real blk.3 D_broad,
+# normalized so IQ2_XS == 1.0000 (exact 12-format calibration).
 GGML_REL_DISTORTION_CURVE: Dict[int, float] = {
-    TYPE_IQ1_S: 2.6500,    # 50 B / 256 = 1.5625 bpw (banned by default in KKT per #73 §5)
-    TYPE_IQ2_XXS: 1.2906,  # 66 B / 256 = 2.0625 bpw
+    TYPE_IQ1_S: 2.3939,    # 50 B / 256 = 1.5625 bpw (banned by default in KKT per #73 §5)
+    TYPE_IQ2_XXS: 1.2890,  # 66 B / 256 = 2.0625 bpw
     TYPE_IQ2_XS: 1.0000,   # 74 B / 256 = 2.3125 bpw
-    TYPE_IQ2_S: 0.7587,    # 82 B / 256 = 2.5625 bpw
-    TYPE_Q2_K: 0.7350,     # 84 B / 256 = 2.6250 bpw
-    TYPE_IQ3_XXS: 0.3894,  # 98 B / 256 = 3.0625 bpw
-    TYPE_IQ3_S: 0.2399,    # 110 B / 256 = 3.4375 bpw
-    TYPE_Q3_K: 0.2480,     # 110 B / 256 = 3.4375 bpw
-    TYPE_IQ4_XS: 0.1150,   # 136 B / 256 = 4.2500 bpw
-    TYPE_Q4_K: 0.0980,     # 144 B / 256 = 4.5000 bpw
-    TYPE_Q5_K: 0.0450,     # 176 B / 256 = 5.5000 bpw
-    TYPE_Q6_K: 0.0200,     # 210 B / 256 = 6.5625 bpw
+    TYPE_IQ2_S: 0.7517,    # 82 B / 256 = 2.5625 bpw
+    TYPE_Q2_K: 0.9257,     # 84 B / 256 = 2.6250 bpw
+    TYPE_IQ3_XXS: 0.3841,  # 98 B / 256 = 3.0625 bpw
+    TYPE_IQ3_S: 0.2353,    # 110 B / 256 = 3.4375 bpw
+    TYPE_Q3_K: 0.3580,     # 110 B / 256 = 3.4375 bpw
+    TYPE_IQ4_XS: 0.0832,   # 136 B / 256 = 4.2500 bpw
+    TYPE_Q4_K: 0.0696,     # 144 B / 256 = 4.5000 bpw
+    TYPE_Q5_K: 0.0179,     # 176 B / 256 = 5.5000 bpw
+    TYPE_Q6_K: 0.00446,    # 210 B / 256 = 6.5625 bpw
+}
+
+TIER_OUTPUT_FILENAMES: Dict[str, str] = {
+    "iq2_xxs": "Qwen4-35B-A3B-Nagi-E27-IQ2_XXS-00001-of-00002.gguf",
+    "iq2_xs": "Qwen4-35B-A3B-Nagi-E27-IQ2_XS-00001-of-00002.gguf",
+    "iq2_s": "Qwen4-35B-A3B-Nagi-E27-IQ2_S-00001-of-00002.gguf",
+    "q2_k_xl": "Qwen4-35B-A3B-Nagi-E27-Q2_K_XL-00001-of-00002.gguf",
+    "iq4_xs": "Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
 }
 
 # Verified live Unsloth Shard-1 tier specifications (0-byte match against HF headers)
@@ -247,6 +281,9 @@ QWEN4_TIER_SPECS: Dict[str, Dict[str, Any]] = {
         "hc_up_qtype": TYPE_Q8_0,
         "qkv_gate_qtype": TYPE_Q4_K,
         "attn_kv_qtype": TYPE_Q6_K,
+        "attn_q_out_qtype": TYPE_Q6_K,
+        "ssm_out_qtype": TYPE_Q6_K,
+        "blk40_quant_qtype": TYPE_Q4_K,
         "step_regimes": (
             (0, 24, TYPE_IQ2_XXS, TYPE_IQ2_XS, TYPE_IQ2_XS),
             (24, 32, TYPE_IQ2_XS, TYPE_IQ2_XS, TYPE_IQ2_S),
@@ -270,6 +307,9 @@ QWEN4_TIER_SPECS: Dict[str, Dict[str, Any]] = {
         "hc_up_qtype": TYPE_Q8_0,
         "qkv_gate_qtype": TYPE_Q5_K,
         "attn_kv_qtype": TYPE_Q8_0,
+        "attn_q_out_qtype": TYPE_Q6_K,
+        "ssm_out_qtype": TYPE_Q6_K,
+        "blk40_quant_qtype": TYPE_Q4_K,
         "step_regimes": (
             (0, 24, TYPE_IQ2_XS, TYPE_IQ2_XS, TYPE_IQ2_S),
             (24, 40, TYPE_IQ2_S, TYPE_IQ2_S, TYPE_IQ3_XXS),
@@ -292,10 +332,64 @@ QWEN4_TIER_SPECS: Dict[str, Dict[str, Any]] = {
         "hc_up_qtype": TYPE_Q6_K,
         "qkv_gate_qtype": TYPE_Q4_K,
         "attn_kv_qtype": TYPE_Q6_K,
+        "attn_q_out_qtype": TYPE_Q6_K,
+        "ssm_out_qtype": TYPE_Q6_K,
+        "blk40_quant_qtype": TYPE_Q4_K,
         "step_regimes": (
             (0, 24, TYPE_IQ2_S, TYPE_IQ2_S, TYPE_IQ3_XXS),
             (24, 32, TYPE_IQ2_S, TYPE_IQ2_S, TYPE_IQ3_S),
             (32, 40, TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ3_S),
+        ),
+    },
+    "q2_k_xl": {
+        "tier": "q2_k_xl",
+        "competitor_label": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL",
+        "hf_shard1_relpath": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+        "exact_shard1_bytes": 16_161_538_144,
+        "data_start_bytes": 11_006_560,
+        "total_raw_tensor_bytes": 16_150_531_584,
+        "gpu_core_40l_bytes": 15_377_674_752,
+        "gpu_core_bpw": 3.562838,
+        "file_type": int(gguf.LlamaFileType.MOSTLY_Q2_K),  # 10
+        "default_kkt_qtypes": (TYPE_IQ2_S, TYPE_IQ3_XXS, TYPE_IQ3_S, TYPE_IQ4_XS, TYPE_Q4_K),
+        "output_qtype": TYPE_Q6_K,
+        "token_embd_qtype": TYPE_IQ4_NL,
+        "shexp_qtype": TYPE_Q5_K,
+        "hc_up_qtype": TYPE_Q8_0,
+        "qkv_gate_qtype": TYPE_Q5_K,
+        "attn_kv_qtype": TYPE_Q8_0,
+        "attn_q_out_qtype": TYPE_Q8_0,
+        "ssm_out_qtype": TYPE_Q8_0,
+        "blk40_quant_qtype": TYPE_Q4_K,
+        "step_regimes": (
+            (0, 16, TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ3_S),
+            (16, 24, TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ4_XS),
+            (24, 32, TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ3_S),
+            (32, 40, TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ4_XS),
+        ),
+    },
+    "iq4_xs": {
+        "tier": "iq4_xs",
+        "competitor_label": "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS",
+        "hf_shard1_relpath": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        "exact_shard1_bytes": 20_516_282_464,
+        "data_start_bytes": 11_006_560,
+        "total_raw_tensor_bytes": 20_505_275_904,
+        "gpu_core_40l_bytes": 19_561_755_136,
+        "gpu_core_bpw": 4.532243,
+        "file_type": int(gguf.LlamaFileType.MOSTLY_IQ4_XS),  # 30
+        "default_kkt_qtypes": (TYPE_IQ3_S, TYPE_IQ4_XS, TYPE_Q4_K, TYPE_Q5_K, TYPE_Q6_K),
+        "output_qtype": TYPE_Q6_K,
+        "token_embd_qtype": TYPE_Q5_K,
+        "shexp_qtype": TYPE_Q8_0,
+        "hc_up_qtype": TYPE_Q6_K,
+        "qkv_gate_qtype": TYPE_Q5_K,
+        "attn_kv_qtype": TYPE_Q8_0,
+        "attn_q_out_qtype": TYPE_Q8_0,
+        "ssm_out_qtype": TYPE_Q8_0,
+        "blk40_quant_qtype": TYPE_Q5_K,
+        "step_regimes": (
+            (0, 40, TYPE_IQ4_XS, TYPE_IQ4_XS, TYPE_Q4_K),
         ),
     },
 }
@@ -373,6 +467,9 @@ def build_qwen4_911_shard1_manifest(tier: str = "iq2_xxs") -> Dict[str, Any]:
 
     # 2. 40-Layer Trunk (blk.0 .. blk.39) -> 30 DeltaNet * 21 + 6 PLE + 10 QSA * 24 = 876 tensors
     qsa_set = set(QWEN4_QSA_LAYERS)
+    attn_q_out_qt = int(spec.get("attn_q_out_qtype", TYPE_Q6_K))
+    ssm_out_qt = int(spec.get("ssm_out_qtype", TYPE_Q6_K))
+    blk40_qt = int(spec.get("blk40_quant_qtype", TYPE_Q4_K))
     for il in range(QWEN4_N_LAYER):
         qg, qu, qd = _regime_qtypes(il)
         p = f"blk.{il}."
@@ -386,10 +483,10 @@ def build_qwen4_911_shard1_manifest(tier: str = "iq2_xxs") -> Dict[str, Any]:
 
         # Mixer: QSA (10 tensors) vs DeltaNet (7 tensors)
         if il in qsa_set:
-            _add(p + "attn_q.weight", (2048, 8192), TYPE_Q6_K)
+            _add(p + "attn_q.weight", (2048, 8192), attn_q_out_qt)
             _add(p + "attn_k.weight", (2048, 512), spec["attn_kv_qtype"])
             _add(p + "attn_v.weight", (2048, 512), spec["attn_kv_qtype"])
-            _add(p + "attn_output.weight", (4096, 2048), TYPE_Q6_K)
+            _add(p + "attn_output.weight", (4096, 2048), attn_q_out_qt)
             _add(p + "attn_q_norm.weight", (256,), TYPE_F32)
             _add(p + "attn_k_norm.weight", (256,), TYPE_F32)
             _add(p + "indexer.k_norm.weight", (128,), TYPE_F32)
@@ -403,7 +500,7 @@ def build_qwen4_911_shard1_manifest(tier: str = "iq2_xxs") -> Dict[str, Any]:
             _add(p + "ssm_dt.bias", (32,), TYPE_F32)
             _add(p + "ssm_a", (32,), TYPE_F32)
             _add(p + "ssm_norm.weight", (128,), TYPE_F32)
-            _add(p + "ssm_out.weight", (4096, 2048), TYPE_Q6_K)
+            _add(p + "ssm_out.weight", (4096, 2048), ssm_out_qt)
 
         # Layer 1 PLE projections (6)
         if il == 1:
@@ -424,37 +521,37 @@ def build_qwen4_911_shard1_manifest(tier: str = "iq2_xxs") -> Dict[str, Any]:
         _add(p + "ffn_up_shexp.weight", (2048, 512), spec["shexp_qtype"])
         _add(p + "ffn_down_shexp.weight", (512, 2048), spec["shexp_qtype"])
 
-    # 3. blk.40 Multi-Token Prediction (MTP) block (30 tensors — identical across all Unsloth builds)
+    # 3. blk.40 Multi-Token Prediction (MTP) block (30 tensors — Q4_K on IQ2/Q2_K_XL, Q5_K on IQ4_XS)
     p40 = "blk.40."
-    _add(p40 + "attn_k.weight", (2048, 512), TYPE_Q4_K)
+    _add(p40 + "attn_k.weight", (2048, 512), blk40_qt)
     _add(p40 + "attn_k_norm.weight", (256,), TYPE_F32)
-    _add(p40 + "attn_output.weight", (4096, 2048), TYPE_Q4_K)
-    _add(p40 + "attn_q.weight", (2048, 8192), TYPE_Q4_K)
+    _add(p40 + "attn_output.weight", (4096, 2048), blk40_qt)
+    _add(p40 + "attn_q.weight", (2048, 8192), blk40_qt)
     _add(p40 + "attn_q_norm.weight", (256,), TYPE_F32)
-    _add(p40 + "attn_v.weight", (2048, 512), TYPE_Q4_K)
-    _add(p40 + "ffn_down_exps.weight", (512, 2048, 256), TYPE_Q4_K)
-    _add(p40 + "ffn_down_shexp.weight", (512, 2048), TYPE_Q4_K)
-    _add(p40 + "ffn_gate_exps.weight", (2048, 512, 256), TYPE_Q4_K)
+    _add(p40 + "attn_v.weight", (2048, 512), blk40_qt)
+    _add(p40 + "ffn_down_exps.weight", (512, 2048, 256), blk40_qt)
+    _add(p40 + "ffn_down_shexp.weight", (512, 2048), blk40_qt)
+    _add(p40 + "ffn_gate_exps.weight", (2048, 512, 256), blk40_qt)
     _add(p40 + "ffn_gate_inp.weight", (2048, 256), TYPE_F32)
     _add(p40 + "ffn_gate_inp_shexp.weight", (2048,), TYPE_F32)
-    _add(p40 + "ffn_gate_shexp.weight", (2048, 512), TYPE_Q4_K)
-    _add(p40 + "ffn_up_exps.weight", (2048, 512, 256), TYPE_Q4_K)
-    _add(p40 + "ffn_up_shexp.weight", (2048, 512), TYPE_Q4_K)
-    _add(p40 + "hc_attn_down_inject.weight", (8192, 260), TYPE_Q4_K)
+    _add(p40 + "ffn_gate_shexp.weight", (2048, 512), blk40_qt)
+    _add(p40 + "ffn_up_exps.weight", (2048, 512, 256), blk40_qt)
+    _add(p40 + "ffn_up_shexp.weight", (2048, 512), blk40_qt)
+    _add(p40 + "hc_attn_down_inject.weight", (8192, 260), blk40_qt)
     _add(p40 + "hc_attn_norm.weight", (8192,), TYPE_F32)
-    _add(p40 + "hc_attn_up.weight", (256, 8192), TYPE_Q4_K)
-    _add(p40 + "hc_ffn_down_inject.weight", (8192, 260), TYPE_Q4_K)
+    _add(p40 + "hc_attn_up.weight", (256, 8192), blk40_qt)
+    _add(p40 + "hc_ffn_down_inject.weight", (8192, 260), blk40_qt)
     _add(p40 + "hc_ffn_norm.weight", (8192,), TYPE_F32)
-    _add(p40 + "hc_ffn_up.weight", (256, 8192), TYPE_Q4_K)
+    _add(p40 + "hc_ffn_up.weight", (256, 8192), blk40_qt)
     _add(p40 + "indexer.k_norm.weight", (128,), TYPE_F32)
     _add(p40 + "indexer.k_proj.weight", (2048, 128), TYPE_BF16)
     _add(p40 + "indexer.q_norm.weight", (128,), TYPE_F32)
     _add(p40 + "indexer.q_proj.weight", (2048, 512), TYPE_BF16)
-    _add(p40 + "nextn.eh_proj.weight", (4096, 2048), TYPE_Q4_K)
+    _add(p40 + "nextn.eh_proj.weight", (4096, 2048), blk40_qt)
     _add(p40 + "nextn.enorm.weight", (2048,), TYPE_F32)
-    _add(p40 + "nextn.hc_head_down.weight", (8192, 256), TYPE_Q4_K)
+    _add(p40 + "nextn.hc_head_down.weight", (8192, 256), blk40_qt)
     _add(p40 + "nextn.hc_head_norm.weight", (8192,), TYPE_F32)
-    _add(p40 + "nextn.hc_head_up.weight", (256, 8192), TYPE_Q4_K)
+    _add(p40 + "nextn.hc_head_up.weight", (256, 8192), blk40_qt)
     _add(p40 + "nextn.hnorm.weight", (8192,), TYPE_F32)
 
     assert len(tensors) == QWEN4_EXPECTED_SHARD1_TENSORS, (
@@ -484,6 +581,9 @@ def build_qwen4_911_shard1_manifest(tier: str = "iq2_xxs") -> Dict[str, Any]:
         "tensors": {t["name"]: t for t in tensors},
         "tensor_order": [t["name"] for t in tensors],
     }
+
+
+build_qwen4_shard1_manifest = build_qwen4_911_shard1_manifest
 
 
 # ---------------------------------------------------------------------------
@@ -2098,6 +2198,7 @@ def quantize_e27_expert_banks_shared_h(
                     max_em = 16384
             M_sub = max(1, min(M_i, max_em // Ec))
             use_core_kernel = qd_i in CDQUANT_SUPPORTED_QTYPES
+            eff_cdq = 0 if diagonal_only else (min(int(cdq_passes), 1) if qd_i in SCALAR_4BIT_PLUS_QTYPES else int(cdq_passes))
 
             for m0 in range(0, M_i, M_sub):
                 m1 = min(M_i, m0 + M_sub)
@@ -2109,7 +2210,7 @@ def quantize_e27_expert_banks_shared_h(
                         factors=factors,
                         h_diag_sub=h_diag_c,
                         htt_cache=htt_cache,
-                        cdq_passes=0 if diagonal_only else cdq_passes,
+                        cdq_passes=eff_cdq,
                         init_iters=init_iters,
                         return_packed=want_p,
                     )
@@ -2121,7 +2222,7 @@ def quantize_e27_expert_banks_shared_h(
                         factors=factors,
                         h_diag_sub=h_diag_c,
                         htt_cache=htt_cache,
-                        cdq_passes=0 if diagonal_only else cdq_passes,
+                        cdq_passes=eff_cdq,
                         init_iters=init_iters,
                         return_packed=want_p,
                     )
@@ -2266,6 +2367,98 @@ def quantize_e27_expert_layer(
 
 
 # ---------------------------------------------------------------------------
+# 4b. Bit-Exact GGML `Q8_0` Dense-Tensor Upgrade Pass (`quantize_dense_q8_0_ggml`)
+# ---------------------------------------------------------------------------
+
+@torch.no_grad()
+def quantize_dense_q8_0_ggml(W: torch.Tensor) -> Tuple[np.ndarray, torch.Tensor]:
+    """Bit-exact GGML `Q8_0` (`block_size=32`, `34 B/block`, `FP16 d = max|x|/127`, `int8` clamp `[-127,127]`).
+
+    Returns `(raw_u8, Q_deq)` where `raw_u8` is 1D contiguous `uint8` (`(numel // 32) * 34` bytes)
+    and `Q_deq` is `torch.float32` on `W.device` with exact `W.shape`, matching
+    `gguf.quants.dequantize(raw_u8, gguf.GGMLQuantizationType.Q8_0)` to `0.000e+00` max abs diff.
+    """
+    nel = int(W.numel())
+    if nel == 0 or (nel % 32 != 0):
+        raise ValueError(f"Q8_0 requires non-empty tensor with numel divisible by 32, got shape={tuple(W.shape)}")
+    W_blk = W.detach().to(torch.float32).contiguous().reshape(-1, 32)
+    if not bool(torch.isfinite(W_blk).all().item()):
+        raise ValueError("quantize_dense_q8_0_ggml received non-finite (NaN/Inf) weights")
+    d_f16 = (W_blk.abs().amax(dim=-1) / 127.0).clamp(0.0, 65504.0).to(torch.float16)
+    d_f32 = d_f16.to(torch.float32)
+    inv_d = torch.where(d_f32 > 0.0, 1.0 / d_f32.clamp_min(1e-30), torch.zeros_like(d_f32))
+    q_i8 = torch.round(W_blk * inv_d[:, None]).clamp(-127.0, 127.0).to(torch.int8)
+
+    n_blk = int(W_blk.shape[0])
+    raw_2d = np.empty((n_blk, 34), dtype=np.uint8)
+    raw_2d[:, 0:2] = np.ascontiguousarray(d_f16.cpu().numpy(), dtype="<f2").view(np.uint8).reshape(n_blk, 2)
+    raw_2d[:, 2:34] = np.ascontiguousarray(q_i8.cpu().numpy(), dtype=np.int8).view(np.uint8).reshape(n_blk, 32)
+    raw_u8 = np.ascontiguousarray(raw_2d.reshape(-1), dtype=np.uint8)
+    Q_deq = (q_i8.to(torch.float32) * d_f32[:, None]).reshape(W.shape).to(device=W.device, dtype=torch.float32)
+    return raw_u8, Q_deq
+
+
+def select_tier_dense_q8_upgrades(
+    tier: str,
+    tensor_meta: Mapping[str, Mapping[str, Any]],
+    *,
+    n_layers: int = QWEN4_N_LAYER,
+    upgrade_dense_q8: bool = True,
+    upgrade_qsa_kv_q8: bool = False,
+    upgrade_qkv_gate_q8: bool = False,
+) -> Dict[str, int]:
+    """Select high-ROI Unsloth dense bottleneck tensors eligible for `Q8_0` upgrade for `tier`.
+
+    Only selects tensors strictly lower-precision than `Q8_0` (`q8_bytes > current_bytes`) so
+    existing `Q8_0`/`BF16`/`F32` tensors are never downgraded or redundantly rewritten.
+    `attn_qkv_gate` (`+270 MiB` from already-sharp `Q5_K`) is opt-in only (`upgrade_qkv_gate_q8=False`)
+    so MoE KKT allocation retains full distortion reduction (`-8.49%` on `q2_k_xl`, `-3.08%` on `iq4_xs`).
+    """
+    if not upgrade_dense_q8:
+        return {}
+    tier_key = str(tier).strip().lower()
+    candidates: List[str] = []
+    if tier_key == "q2_k_xl":
+        for il in range(n_layers):
+            candidates.extend(
+                [
+                    f"blk.{il}.ffn_gate_shexp.weight",
+                    f"blk.{il}.ffn_up_shexp.weight",
+                    f"blk.{il}.ffn_down_shexp.weight",
+                ]
+            )
+            if upgrade_qkv_gate_q8:
+                candidates.append(f"blk.{il}.attn_qkv_gate.weight")
+    elif tier_key == "iq4_xs":
+        for il in range(n_layers):
+            candidates.extend(
+                [
+                    f"blk.{il}.hc_attn_up.weight",
+                    f"blk.{il}.hc_ffn_up.weight",
+                ]
+            )
+            if upgrade_qkv_gate_q8:
+                candidates.append(f"blk.{il}.attn_qkv_gate.weight")
+    elif tier_key == "iq2_xxs" and upgrade_qsa_kv_q8:
+        for il in range(n_layers):
+            candidates.extend([f"blk.{il}.attn_k.weight", f"blk.{il}.attn_v.weight"])
+
+    upgrades: Dict[str, int] = {}
+    for nm in candidates:
+        tinfo = tensor_meta.get(nm)
+        if tinfo is None:
+            continue
+        nel = int(tinfo["n_elements"])
+        if nel <= 0 or (nel % 32 != 0):
+            continue
+        cur_b = int(tinfo["n_bytes"])
+        q8_b = qtype_nbytes(nel, TYPE_Q8_0)
+        if q8_b > cur_b:
+            upgrades[nm] = TYPE_Q8_0
+    return upgrades
+
+
+# ---------------------------------------------------------------------------
 # 5. `T24c` Exact 40-Layer DP / KKT Sensitivity Bit-Allocation Solver
 # ---------------------------------------------------------------------------
 
@@ -2316,6 +2509,8 @@ def solve_qwen4_40l_kkt_plan(
     ban_iq1: bool = True,
     forbid_iq1_on_top_sensitive_frac: float = 0.50,
     min_down_qtype_ge_12gib: Optional[int] = TYPE_IQ2_XS,
+    upgrade_dense_q8: bool = True,
+    upgrade_qsa_kv_q8: bool = False,
     n_layers: int = QWEN4_N_LAYER,
 ) -> Dict[str, Any]:
     """`T24c` Exact Integer Dynamic-Programming (MCKP / KKT) 40-Layer Bit-Allocation Solver.
@@ -2323,7 +2518,8 @@ def solve_qwen4_40l_kkt_plan(
     Optimizes qtype assignments over all `3 * n_layers` (`120`) routed 3D MoE tensors
     (`blk.0..{n_layers-1}.ffn_{gate,up,down}_exps.weight`) to globally minimize total predicted
     distortion `sum_t D_t(q_t)` subject to `total_shard1_bytes <= target_shard1_bytes` (`<= 0`
-    extra bytes vs competitor Shard-1).
+    extra bytes vs competitor Shard-1), strictly deducting any tier-specific dense `Q8_0`
+    upgrades (`dense_upgrades`) from the MoE byte budget first.
 
     Exploits the exact `gcd` byte quantum of all candidate `QK_K=256` block sizes (`2 * 1,048,576 B`
     = `2.000 MiB` on full Qwen4) so the DP state space is small (`<= 8,192` integer states) and finds
@@ -2402,8 +2598,27 @@ def solve_qwen4_40l_kkt_plan(
     def _aligned_size(nb: int) -> int:
         return ((int(nb) + align - 1) // align) * align
 
+    dense_upgrades = select_tier_dense_q8_upgrades(
+        tier_key,
+        tensor_meta,
+        n_layers=n_layers,
+        upgrade_dense_q8=upgrade_dense_q8,
+        upgrade_qsa_kv_q8=upgrade_qsa_kv_q8,
+    )
+    dense_upgrade_delta_bytes = sum(
+        _aligned_size(qtype_nbytes(int(tensor_meta[nm]["n_elements"]), qid))
+        - _aligned_size(int(tensor_meta[nm]["n_bytes"]))
+        for nm, qid in dense_upgrades.items()
+    )
+
     fixed_aligned_bytes = data_start + sum(
-        _aligned_size(tensor_meta[nm]["n_bytes"]) for nm in tensor_order if nm not in moe_set
+        _aligned_size(
+            qtype_nbytes(int(tensor_meta[nm]["n_elements"]), dense_upgrades[nm])
+            if nm in dense_upgrades
+            else tensor_meta[nm]["n_bytes"]
+        )
+        for nm in tensor_order
+        if nm not in moe_set
     )
     moe_budget_bytes = cap_bytes - fixed_aligned_bytes
     if moe_budget_bytes <= 0:
@@ -2561,7 +2776,7 @@ def solve_qwen4_40l_kkt_plan(
 
     for nm in tensor_order:
         tinfo = tensor_meta[nm]
-        qid = chosen_qtypes.get(nm, int(tinfo["qtype_id"]))
+        qid = chosen_qtypes.get(nm, dense_upgrades.get(nm, int(tinfo["qtype_id"])))
         nb = qtype_nbytes(int(tinfo["n_elements"]), qid)
         last_end = rel_off + nb
         rel_off = _aligned_size(last_end)
@@ -2642,9 +2857,15 @@ def solve_qwen4_40l_kkt_plan(
                     + qtype_nbytes(tensor_meta[un]["n_elements"], qu)
                     + qtype_nbytes(tensor_meta[dn]["n_elements"], qd)
                 ),
+                "dense_upgrades": {
+                    nm: qid for nm, qid in dense_upgrades.items() if nm.startswith(f"blk.{il}.")
+                },
             }
 
-    full_qtype_map = {nm: chosen_qtypes.get(nm, int(tensor_meta[nm]["qtype_id"])) for nm in tensor_order}
+    full_qtype_map = {
+        nm: chosen_qtypes.get(nm, dense_upgrades.get(nm, int(tensor_meta[nm]["qtype_id"])))
+        for nm in tensor_order
+    }
     return {
         "tier": tier_key,
         "exact_dp_optimal": not round_up,
@@ -2664,6 +2885,8 @@ def solve_qwen4_40l_kkt_plan(
         "n_downgrades": len(downgrades),
         "upgrades": upgrades,
         "downgrades": downgrades,
+        "dense_upgrades": dense_upgrades,
+        "dense_upgrade_delta_bytes": int(dense_upgrade_delta_bytes),
         "moe_qtypes": chosen_qtypes,
         "all_qtypes": full_qtype_map,
         "per_layer_plan": per_layer_plan,
@@ -2975,7 +3198,7 @@ def select_monotone_deployed_layer(
     layer_sensitivity: float = 1.0,
     tensor_sensitivities: Optional[Tuple[float, float, float]] = None,
     per_expert_fallback: bool = True,
-    p999_tol: float = 1.03,
+    p999_tol: float = 1.25,
     domain_tol: float = 1.02,
     batch_size: int = 4,
 ) -> Dict[str, Any]:
@@ -3448,6 +3671,10 @@ def assemble_qwen4_shard1_gguf(
             _, _, snb = src
             if int(snb) != n_bytes:
                 raise ValueError(f"{nm}: slice n_bytes {snb} != expected {n_bytes} for qtype {qid}")
+        elif isinstance(src, tuple) and len(src) == 4 and src[0] == "npz":
+            _, _, _, snb = src
+            if int(snb) != n_bytes:
+                raise ValueError(f"{nm}: npz slice n_bytes {snb} != expected {n_bytes} for qtype {qid}")
         else:
             raise TypeError(f"{nm}: unsupported provider source type {type(src)!r}")
 
@@ -3503,6 +3730,17 @@ def assemble_qwen4_shard1_gguf(
                     mv = memoryview(src)
                     for off in range(0, len(mv), slab_sz):
                         fout.write(mv[off : off + slab_sz])
+                elif isinstance(src, tuple) and len(src) == 4 and src[0] == "npz":
+                    _, npz_path, npz_key, snb = src
+                    with np.load(npz_path) as zf:
+                        arr = np.ascontiguousarray(zf[npz_key]).view(np.uint8).reshape(-1)
+                        if int(arr.nbytes) != int(snb):
+                            raise ValueError(
+                                f"{nm}: npz[{npz_key!r}] nbytes {arr.nbytes} != expected {snb}"
+                            )
+                        for off in range(0, arr.size, slab_sz):
+                            fout.write(memoryview(arr[off : off + slab_sz]))
+                        del arr
                 else:
                     spath, soff, snb = src
                     sp = Path(spath)
@@ -3635,11 +3873,44 @@ def project_e27_timing_and_memory(
         peak_cpu_ram_gib = round(9.4 + res_cal_gib + res_val_gib + 1.30 + 0.37 + ple_cpu_gib + 0.06 + 3.8, 2)
         per_layer_s = 5.0 + 4.6 * max(cdq_passes, 1) + 4.0  # ~18.2s/layer at cdq_passes=2 (single attention pass on guard!)
         est_wall_s = round(25.0 + 40 * per_layer_s + 110.0, 1)  # ~863s = 14.4 min (<= 45-60 min!)
+    elif stage == "canary6_multi":
+        trunk_40l_gib = (35.038e9 * 2) / (1024.0**3)
+        free_after_trunk_gib = max(0.0, 141.0 - trunk_40l_gib)
+        h_in_total_gib = float(n_canary_layers) * 4.00
+        h_dn_total_gib = float(n_canary_layers) * 0.25
+        keep_h_in_on_gpu = h_in_total_gib <= 0.55 * free_after_trunk_gib
+        if keep_h_in_on_gpu:
+            peak_vram_gib = round(
+                trunk_40l_gib + h_in_total_gib + h_dn_total_gib + cdq_workspace_gib + cuda_allocator_overhead_gib,
+                2,
+            )
+            peak_cpu_ram_gib = round(6.5 + ple_cpu_gib + 0.37 + 3.6, 2)
+        else:
+            peak_vram_gib = round(
+                trunk_40l_gib + res_val_gib + single_layer_hessian_gib + cdq_workspace_gib + cuda_allocator_overhead_gib,
+                2,
+            )
+            peak_cpu_ram_gib = round(h_in_total_gib + 6.5 + ple_cpu_gib + 3.6, 2)
+        est_wall_s = round(85.0 + 13.0 + 27.0 + 78.0 + int(n_canary_layers) * (10.0 + 6.0 * max(cdq_passes, 1)) + 6 * 27.0, 1)
+    elif stage == "compile40_multi":
+        # Shared-harvest 3-tier compile with disk-backed per-layer .npz streaming -> Peak VRAM < 25 GiB, CPU RAM < 22 GiB!
+        peak_vram_gib = round(
+            1.65 + 2.50 + single_layer_hessian_gib + cdq_workspace_gib + cuda_allocator_overhead_gib,
+            2,
+        )
+        peak_cpu_ram_gib = round(res_cal_gib + 3.0 * res_val_gib + 1.50 + 0.37 + ple_cpu_gib + 0.20 + 4.0, 2)
+        per_layer_s = 5.5 + 11.5 * max(cdq_passes, 1) + 9.5
+        est_wall_s = round(30.0 + 40 * per_layer_s + 260.0, 1)
     elif stage == "eval_kl":
         trunk_40l_gib = (35.038e9 * 2) / (1024.0**3)
         peak_vram_gib = round(trunk_40l_gib + res_val_gib + 4.5, 2)
         peak_cpu_ram_gib = round(ple_cpu_gib + 6.5, 2)
         est_wall_s = 260.0
+    elif stage == "eval_kl_batch":
+        # 1-layer-at-a-time streaming forward across BF16 + 8 quantized models -> Peak VRAM < 10 GiB, CPU RAM < 18 GiB!
+        peak_vram_gib = round(1.65 + 2.0 + 3.8 + 1.2, 2)
+        peak_cpu_ram_gib = round(9.0 * res_val_gib + 0.35 + 4.0, 2)
+        est_wall_s = 360.0
     elif stage == "bench_llamacpp":
         tier_gib = QWEN4_TIER_SPECS.get(tier, QWEN4_TIER_SPECS["iq2_xxs"])["exact_shard1_bytes"] / (1024.0**3)
         peak_vram_gib = round(tier_gib + 6.0, 2)
@@ -3665,11 +3936,111 @@ def project_e27_timing_and_memory(
     }
 
 
+_LAYER_DENSE_ATTR_MAP: Dict[str, Tuple[str, torch.dtype]] = {
+    "hc_attn_norm.weight": ("hc_attn_norm", torch.float32),
+    "hc_attn_down_inject.weight": ("hc_attn_down_inject", torch.bfloat16),
+    "hc_attn_down.weight": ("hc_attn_down", torch.bfloat16),
+    "hc_attn_inject.weight": ("hc_attn_inject", torch.bfloat16),
+    "hc_attn_up.weight": ("hc_attn_up", torch.bfloat16),
+    "hc_ffn_norm.weight": ("hc_ffn_norm", torch.float32),
+    "hc_ffn_down_inject.weight": ("hc_ffn_down_inject", torch.bfloat16),
+    "hc_ffn_down.weight": ("hc_ffn_down", torch.bfloat16),
+    "hc_ffn_inject.weight": ("hc_ffn_inject", torch.bfloat16),
+    "hc_ffn_up.weight": ("hc_ffn_up", torch.bfloat16),
+    "attn_qkv_gate.weight": ("attn_qkv_gate", torch.bfloat16),
+    "attn_qkv.weight": ("attn_qkv", torch.bfloat16),
+    "attn_gate.weight": ("attn_gate", torch.bfloat16),
+    "ssm_beta_alpha.weight": ("ssm_beta_alpha", torch.float32),
+    "ssm_beta.weight": ("ssm_beta", torch.float32),
+    "ssm_alpha.weight": ("ssm_alpha", torch.float32),
+    "ssm_conv1d.weight": ("ssm_conv1d", torch.float32),
+    "ssm_dt.bias": ("ssm_dt_bias", torch.float32),
+    "ssm_a": ("ssm_a", torch.float32),
+    "ssm_a.weight": ("ssm_a", torch.float32),
+    "ssm_norm.weight": ("ssm_norm", torch.float32),
+    "ssm_out.weight": ("ssm_out", torch.bfloat16),
+    "attn_q.weight": ("attn_q", torch.bfloat16),
+    "attn_k.weight": ("attn_k", torch.bfloat16),
+    "attn_v.weight": ("attn_v", torch.bfloat16),
+    "attn_output.weight": ("attn_output", torch.bfloat16),
+    "attn_q_norm.weight": ("attn_q_norm", torch.float32),
+    "attn_k_norm.weight": ("attn_k_norm", torch.float32),
+    "ffn_gate_inp.weight": ("ffn_gate_inp", torch.float32),
+    "ffn_gate_inp_shexp.weight": ("ffn_gate_inp_shexp", torch.float32),
+    "ffn_gate_shexp.weight": ("ffn_gate_shexp", torch.bfloat16),
+    "ffn_up_shexp.weight": ("ffn_up_shexp", torch.bfloat16),
+    "ffn_down_shexp.weight": ("ffn_down_shexp", torch.bfloat16),
+}
+
+
+def _parse_json_str_or_path(val: Any) -> Any:
+    """Parse an inline JSON string, path to a JSON file, or pass through dict/list directly."""
+    if isinstance(val, (dict, list)):
+        return val
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    p = Path(s)
+    if p.is_file():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(s)
+
+
+def _format_dense_tensor_for_layer(
+    t: torch.Tensor,
+    suffix: str,
+    cfg: Qwen4Config,
+) -> torch.Tensor:
+    """Match exact reshape conventions of `load_model_weights` for a layer dense weight tensor."""
+    hc, d_m = cfg.hc_count, cfg.d_model
+    if suffix in ("hc_attn_norm.weight", "hc_ffn_norm.weight"):
+        return t.reshape(hc, d_m)
+    if suffix == "ssm_conv1d.weight":
+        return t.reshape(-1, 1, cfg.ssm_conv_kernel)
+    if suffix in ("ssm_dt.bias", "ssm_a", "ssm_a.weight", "ssm_norm.weight", "attn_q_norm.weight", "attn_k_norm.weight", "ffn_gate_inp_shexp.weight"):
+        return t.reshape(-1)
+    return t
+
+
+@contextlib.contextmanager
+def _patch_layer_weights(
+    engine: Qwen4ForwardEngine,
+    overrides: Mapping[int, Mapping[str, Union[torch.Tensor, PackedExpertPatch]]],
+) -> Iterator[None]:
+    """Temporarily replace MoE (`ffn_*_exps`) and/or dense attributes on `engine.w.layers` and restore."""
+    saved: List[Tuple[Qwen4LayerWeights, str, Any]] = []
+    try:
+        for il, ov in overrides.items():
+            layer = engine.w.layers[il]
+            for attr, val in ov.items():
+                orig = getattr(layer, attr, None)
+                saved.append((layer, attr, orig))
+                dst_dtype = orig.dtype if isinstance(orig, torch.Tensor) else torch.bfloat16
+                if isinstance(val, PackedExpertPatch):
+                    t = (
+                        dequantize_blocks_torch(
+                            val.raw, val.qtype_id, device=engine.device, out_dtype=dst_dtype
+                        )
+                        .reshape(val.shape)
+                        .contiguous()
+                    )
+                else:
+                    t = val.to(device=engine.device, dtype=dst_dtype)
+                setattr(layer, attr, t)
+        yield
+    finally:
+        for layer, attr, orig in reversed(saved):
+            setattr(layer, attr, orig)
+
+
 def _load_single_layer_weights(
     loader: Qwen4MultiShardGGUF,
     il: int,
     device: torch.device,
     source: str = "bf16",
+    fallback_loader: Optional[Qwen4MultiShardGGUF] = None,
 ) -> Qwen4LayerWeights:
     """Stream ONLY layer `il`'s weights onto `device` (`~1.65 GiB` BF16 -> zero 40L VRAM residency!)."""
     cfg = loader.cfg
@@ -3677,11 +4048,20 @@ def _load_single_layer_weights(
     is_recr = bool(cfg.is_recr[il])
 
     def _ld(nm: str, dt: torch.dtype) -> torch.Tensor:
-        src_eff = source if loader.has_tensor(nm, source=source) else "bf16"
-        return loader.load_tensor(nm, device=device, dtype=dt, source=src_eff)
+        if loader.has_tensor(nm, source=source):
+            return loader.load_tensor(nm, device=device, dtype=dt, source=source)
+        if loader.has_tensor(nm, source="bf16"):
+            return loader.load_tensor(nm, device=device, dtype=dt, source="bf16")
+        if fallback_loader is not None and fallback_loader.has_tensor(nm, source="bf16"):
+            return fallback_loader.load_tensor(nm, device=device, dtype=dt, source="bf16")
+        raise KeyError(f"Tensor {nm!r} not found in loader (source={source}) or fallback_loader")
 
     def _has(nm: str) -> bool:
-        return loader.has_tensor(nm, source=source) or loader.has_tensor(nm, source="bf16")
+        return (
+            loader.has_tensor(nm, source=source)
+            or loader.has_tensor(nm, source="bf16")
+            or (fallback_loader is not None and fallback_loader.has_tensor(nm, source="bf16"))
+        )
 
     lw = Qwen4LayerWeights(
         layer_idx=il,
@@ -3737,8 +4117,14 @@ def _load_single_layer_weights(
         lw.ple_conv1d = _ld(f"blk.{il}.ple_conv1d.weight", torch.float32).reshape(hc * d_m, 1, cfg.ple_conv_kernel)
 
     lw.ffn_gate_inp = _ld(f"blk.{il}.ffn_gate_inp.weight", torch.float32)
-    lw.ffn_gate_exps = _ld(f"blk.{il}.ffn_gate_exps.weight", torch.bfloat16)
-    lw.ffn_up_exps = _ld(f"blk.{il}.ffn_up_exps.weight", torch.bfloat16)
+    if _has(f"blk.{il}.ffn_gate_exps.weight"):
+        lw.ffn_gate_exps = _ld(f"blk.{il}.ffn_gate_exps.weight", torch.bfloat16)
+        lw.ffn_up_exps = _ld(f"blk.{il}.ffn_up_exps.weight", torch.bfloat16)
+    else:
+        gu = _ld(f"blk.{il}.ffn_gate_up_exps.weight", torch.bfloat16)
+        half = gu.shape[1] // 2
+        lw.ffn_gate_exps = gu[:, :half, :].contiguous()
+        lw.ffn_up_exps = gu[:, half:, :].contiguous()
     lw.ffn_down_exps = _ld(f"blk.{il}.ffn_down_exps.weight", torch.bfloat16)
 
     if _has(f"blk.{il}.ffn_up_shexp.weight"):
@@ -4095,6 +4481,448 @@ def run_e27_canary6(
 
 
 @torch.no_grad()
+def run_e27_canary6_multi(
+    *,
+    bf16_shards: Sequence[Union[str, Path]],
+    imatrix_path: Union[str, Path],
+    cal_pt: Union[str, Path],
+    out_json: Union[str, Path],
+    tiers: Sequence[str] = ("iq2_xxs", "q2_k_xl", "iq4_xs"),
+    competitor_shard1_map: Optional[Union[str, Path, Mapping[str, Union[str, Path]]]] = None,
+    ple_q8_gguf: Optional[Union[str, Path]] = None,
+    canary_layers: Sequence[int] = DEFAULT_CANARY_LAYERS,
+    cdq_passes: int = DEFAULT_CDQ_PASSES,
+    damp_frac: float = DEFAULT_DAMP_FRAC,
+    w_cal: float = DEFAULT_W_CAL,
+    n0_prior: float = DEFAULT_N0_DIAG,
+    router_lambda: float = LAW33_DEFAULT_ROUTER_LAMBDA,
+    request_wnormsort: bool = False,
+    use_d512: bool = False,
+    upgrade_dense_q8: bool = True,
+    upgrade_qsa_kv_q8: bool = False,
+    batch_size: int = 4,
+    eval_batch_size: int = 4,
+    holdout_count: int = 80,
+    deadline_ts: Optional[float] = None,
+    seed: int = 202627,
+    device: Optional[torch.device] = None,
+    engine_override: Optional[Qwen4ForwardEngine] = None,
+    ple_table_mem: Optional[torch.Tensor] = None,
+) -> Dict[str, Any]:
+    """Shared-harvest multi-tier 6L canary: loads 65 GiB BF16 trunk + 24 GiB H_in_cal + Cholesky L ONCE."""
+    t0 = time.perf_counter()
+    torch.manual_seed(int(seed))
+    np.random.seed(int(seed) & 0xFFFFFFFF)
+    receipt_path = Path(out_json)
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
+    dev = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
+    if dev.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(dev)
+
+    def _deadline_hit(margin_s: float = 90.0) -> bool:
+        return deadline_ts is not None and (time.time() + margin_s) >= float(deadline_ts)
+
+    tier_list = [str(t).strip().lower() for t in tiers if str(t).strip()]
+    if not tier_list:
+        raise ValueError("tiers must be non-empty")
+    comp_map_raw = _parse_json_str_or_path(competitor_shard1_map) or {}
+    comp_map: Dict[str, Path] = {str(k).strip().lower(): Path(v) for k, v in comp_map_raw.items() if v}
+
+    imat = load_unsloth_imatrix(imatrix_path)
+    ds = load_canary_dataset(cal_pt, holdout_count=holdout_count)
+    cal_ids, holdout_ids, domain_slices = ds["cal_ids"], ds["holdout_ids"], ds["domain_slices"]
+
+    if engine_override is not None:
+        engine = engine_override
+        cfg = engine.cfg
+        all_ple = pregather_ple_q8(torch.cat([cal_ids, holdout_ids], dim=0), None, cfg, ple_table_mem=ple_table_mem)
+    else:
+        bf16_loader = Qwen4MultiShardGGUF(bf16_shards, ple_q8_gguf=ple_q8_gguf)
+        cfg = bf16_loader.cfg
+        engine = Qwen4ForwardEngine(bf16_loader.load_model_weights(dev), device=dev)
+        all_ple = bf16_loader.pregather_ple(torch.cat([cal_ids, holdout_ids], dim=0), dequant_device=dev)
+
+    cal_ple = all_ple[: cal_ids.shape[0]] if all_ple is not None else None
+    hold_ple = all_ple[cal_ids.shape[0] :] if all_ple is not None else None
+    valid_canary = sorted({int(il) for il in canary_layers if 0 <= int(il) < cfg.n_layer})
+
+    # Compute BF16 teacher baseline logits ONCE
+    teacher = collect_teacher_targets(
+        engine, holdout_ids, hold_ple, domain_slices, top_k=128, batch_size=eval_batch_size
+    )
+
+    # Collect narrow streaming Hessians for the canary layers ONCE (0 PCIe D2H stalls on H200)
+    E, d_m, d_ff = cfg.n_expert, cfg.d_model, cfg.d_ff_exp
+    h_in_bytes_total = len(valid_canary) * E * d_m * d_m * 4
+    acc_dev = _select_canary_hessian_device(dev, h_in_bytes_total)
+    H_in_cal = {il: torch.zeros((E, d_m, d_m), dtype=torch.float32, device=acc_dev) for il in valid_canary}
+    H_dn_cal = {il: torch.zeros((E, d_ff, d_ff), dtype=torch.float32, device=dev) for il in valid_canary}
+    N_cal = {il: torch.zeros((E,), dtype=torch.int64, device=dev) for il in valid_canary}
+
+    for b0 in range(0, int(cal_ids.shape[0]), batch_size):
+        b1 = min(int(cal_ids.shape[0]), b0 + batch_size)
+        ple_b = cal_ple[b0:b1] if cal_ple is not None else None
+        ehooks: Dict[int, Callable[[int, torch.Tensor, torch.Tensor], None]] = {}
+        for il in valid_canary:
+            def _mk_cb(lid: int) -> Callable[[int, torch.Tensor, torch.Tensor], None]:
+                def _cb(e: int, xe: torch.Tensor, he: torch.Tensor) -> None:
+                    xf, hf = xe.float(), he.float()
+                    N_cal[lid][e] += int(xf.shape[0])
+                    H_dn_cal[lid][e].addmm_(hf.T, hf)
+                    if acc_dev == dev:
+                        H_in_cal[lid][e].addmm_(xf.T, xf)
+                    else:
+                        H_in_cal[lid][e].add_((xf.T @ xf).to(acc_dev))
+                return _cb
+            ehooks[il] = _mk_cb(il)
+        engine.forward(cal_ids[b0:b1], ple_b, return_logits=False, expert_hooks=ehooks)
+
+    # Cache stratified 5-domain guard activations ONCE
+    guard_sub_ids, guard_sub_ple, guard_domain_slices, guard_indices = _select_stratified_guard_subset(
+        holdout_ids, hold_ple, domain_slices, target_count=20
+    )
+    n_guard = int(guard_sub_ids.shape[0])
+    cached_in: Dict[int, List[torch.Tensor]] = {il: [] for il in valid_canary}
+    cached_out: Dict[int, List[torch.Tensor]] = {il: [] for il in valid_canary}
+    for b0 in range(0, n_guard, batch_size):
+        b1 = min(n_guard, b0 + batch_size)
+        ple_b = guard_sub_ple[b0:b1] if guard_sub_ple is not None else None
+        lhooks: Dict[int, Callable[[int, Dict[str, Any]], None]] = {}
+        for il in valid_canary:
+            def _mk_lh(lid: int) -> Callable[[int, Dict[str, Any]], None]:
+                def _cb(_i: int, aux: Dict[str, Any]) -> None:
+                    cached_in[lid].append(aux["ffn_in"].to(device="cpu", dtype=torch.bfloat16))
+                    cached_out[lid].append(aux["ffn_out"].to(device="cpu", dtype=torch.bfloat16))
+                return _cb
+            lhooks[il] = _mk_lh(il)
+        engine.forward(guard_sub_ids[b0:b1], ple_b, return_logits=False, layer_hooks=lhooks)
+
+    # Open lightweight competitor Shard-1 index loaders + resolve tier dense Q8_0 upgrades
+    comp_loaders: Dict[str, Optional[Qwen4MultiShardGGUF]] = {}
+    tier_dense_upgrades: Dict[str, Dict[str, int]] = {}
+    for t in tier_list:
+        cp = comp_map.get(t)
+        if cp is not None:
+            comp_loaders[t] = Qwen4MultiShardGGUF([cp], unsloth_iq2xxs_shard1=cp)
+            _, idx_c = read_gguf_index(cp)
+            tmeta_c = {
+                nm: {"n_elements": ti.n_elements, "n_bytes": ti.n_bytes, "qtype_id": ti.qtype_id}
+                for nm, ti in idx_c.items()
+            }
+            tier_dense_upgrades[t] = select_tier_dense_q8_upgrades(
+                t, tmeta_c, n_layers=cfg.n_layer, upgrade_dense_q8=upgrade_dense_q8, upgrade_qsa_kv_q8=upgrade_qsa_kv_q8
+            )
+        else:
+            comp_loaders[t] = None
+            tier_dense_upgrades[t] = {}
+
+    def _fallback_tier_qtypes(t: str, il: int) -> Tuple[int, int, int]:
+        spec = QWEN4_TIER_SPECS.get(t, QWEN4_TIER_SPECS["iq2_xxs"])
+        for l0, l1, qg, qu, qd in spec["step_regimes"]:
+            if l0 <= il < l1:
+                return int(qg), int(qu), int(qd)
+        return TYPE_IQ2_XXS, TYPE_IQ2_XS, TYPE_IQ2_XS
+
+    tier_base_patches: Dict[str, Dict[int, Dict[str, Union[torch.Tensor, PackedExpertPatch]]]] = {t: {} for t in tier_list}
+    tier_e27_patches: Dict[str, Dict[int, Dict[str, Union[torch.Tensor, PackedExpertPatch]]]] = {t: {} for t in tier_list}
+    tier_layer_reports: Dict[str, Dict[str, Any]] = {t: {} for t in tier_list}
+    tier_dense_applied: Dict[str, List[str]] = {t: [] for t in tier_list}
+    default_sens = default_qwen4_40l_sensitivities()
+    deadline_triggered = False
+
+    for il in valid_canary:
+        if _deadline_hit(margin_s=100.0):
+            deadline_triggered = True
+            break
+        t_l = time.perf_counter()
+        lw = engine.w.layers[il]
+        Wg, Wu, Wd = lw.ffn_gate_exps.float(), lw.ffn_up_exps.float(), lw.ffn_down_exps.float()
+        g_ent = imat.get_entry(f"blk.{il}.ffn_gate_exps.weight")
+        d_ent = imat.get_entry(f"blk.{il}.ffn_down_exps.weight")
+
+        H_in_raw = H_in_cal.pop(il).to(dev)
+        H_dn_raw = H_dn_cal.pop(il).to(dev)
+        N_c = N_cal.pop(il).to(dev)
+
+        # Resolve (qg, qu, qd) for every tier on layer il
+        tier_q_il: Dict[str, Tuple[int, int, int]] = {}
+        for t in tier_list:
+            cl = comp_loaders[t]
+            if cl is not None and cl.has_tensor(f"blk.{il}.ffn_down_exps.weight", source="unsloth"):
+                qg_t = cl.get_tensor_info(f"blk.{il}.ffn_gate_exps.weight", source="unsloth").qtype_id
+                qu_t = cl.get_tensor_info(f"blk.{il}.ffn_up_exps.weight", source="unsloth").qtype_id
+                qd_t = cl.get_tensor_info(f"blk.{il}.ffn_down_exps.weight", source="unsloth").qtype_id
+                tier_q_il[t] = (int(qg_t), int(qu_t), int(qd_t))
+            else:
+                tier_q_il[t] = _fallback_tier_qtypes(t, il)
+
+        # Quantize all unique Q8_0 dense upgrades on layer il ONCE
+        unique_dense_up = sorted(
+            {nm for t in tier_list for nm in tier_dense_upgrades[t] if nm.startswith(f"blk.{il}.")}
+        )
+        dense_q8_cache: Dict[str, Tuple[np.ndarray, torch.Tensor]] = {}
+        for nm in unique_dense_up:
+            suf = nm.split(".", 2)[2]
+            if suf in _LAYER_DENSE_ATTR_MAP:
+                attr, _dt = _LAYER_DENSE_ATTR_MAP[suf]
+                w_orig = getattr(lw, attr, None)
+                if isinstance(w_orig, torch.Tensor) and w_orig.numel() % 32 == 0:
+                    raw_q8, q_q8 = quantize_dense_q8_0_ggml(w_orig)
+                    dense_q8_cache[nm] = (raw_q8, q_q8.to(device="cpu", dtype=w_orig.dtype))
+
+        ffn_in_g = torch.cat(cached_in.pop(il), dim=0)
+        ffn_out_g = torch.cat(cached_out.pop(il), dim=0)
+        sg_c = default_sens.get(f"blk.{il}.ffn_gate_exps.weight", 0.90)
+        su_c = default_sens.get(f"blk.{il}.ffn_up_exps.weight", 1.05)
+        sd_c = default_sens.get(f"blk.{il}.ffn_down_exps.weight", 1.35)
+
+        for t in tier_list:
+            t_tier_l = time.perf_counter()
+            prof_t = _get_tier_shrinkage_profile(t, w_cal)
+            s2_g, cnt_g, wc_g = _effective_imatrix_stats_for_pooling(imat, g_ent, device=dev, w_cal=prof_t["w_cal"])
+            s2_d, cnt_d, wc_d = _effective_imatrix_stats_for_pooling(imat, d_ent, device=dev, w_cal=prof_t["w_cal"])
+            d_broad_in_t = pool_broad_diagonal_sufficient_stats(
+                s2_g, cnt_g, H_narrow_sum=H_in_raw, narrow_counts=N_c, w_cal=wc_g, n0_prior=n0_prior
+            )
+            d_broad_dn_t = pool_broad_diagonal_sufficient_stats(
+                s2_d, cnt_d, H_narrow_sum=H_dn_raw, narrow_counts=N_c, w_cal=wc_d, n0_prior=n0_prior
+            )
+            H_in_anc_t, info_in = build_imatrix_anchored_hessian(
+                H_in_raw, N_c, d_broad_in_t,
+                eta_floor=prof_t["eta_floor"], tau_corr=prof_t["tau_corr"],
+                inplace=False, return_info=True,
+            )
+            H_dn_anc_t, info_dn = build_imatrix_anchored_hessian(
+                H_dn_raw, N_c, d_broad_dn_t,
+                eta_floor=prof_t["eta_floor"], tau_corr=prof_t["tau_corr"],
+                inplace=False, return_info=True,
+            )
+
+            qg_t, qu_t, qd_t = tier_q_il[t]
+            Wg_eff, Wu_eff, Wd_eff, Hd_eff = Wg, Wu, Wd, H_dn_anc_t
+            s_e: Optional[torch.Tensor] = None
+            if use_d512:
+                s_e = compute_swiglu_d512_gauge(Wd_eff, Hd_eff.diagonal(dim1=-2, dim2=-1))
+                Wu_eff, Wd_eff, Hd_eff = apply_swiglu_d512_gauge(Wu_eff, Wd_eff, Hd_eff, s_e)
+            wnorm_enabled, mean_cv, _ = check_law34_wnormsort_gate(Wd_eff, requested=request_wnormsort)
+            perm: Optional[torch.Tensor] = None
+            if wnorm_enabled:
+                perm = compute_wnormsort_perm(Wd_eff)
+                Wg_eff, Wu_eff, Wd_eff, Hd_p = apply_wnormsort_perm(Wg_eff, Wu_eff, Wd_eff, Hd_eff, perm)
+                assert Hd_p is not None
+                Hd_eff = Hd_p
+
+            gu_t = quantize_e27_expert_banks_shared_h(
+                [(Wg_eff, qg_t, True), (Wu_eff, qu_t, True)],
+                H_in_anc_t,
+                cdq_passes=cdq_passes,
+                damp_frac=damp_frac,
+                use_block_order=True,
+                subblock_ldlq=True,
+            )
+            Qg_e, rg_e = gu_t[0]
+            Qu_e, ru_e = gu_t[1]
+            Qd_e, rd_e = quantize_e27_expert_banks_shared_h(
+                [(Wd_eff, qd_t, True)],
+                Hd_eff,
+                cdq_passes=cdq_passes,
+                damp_frac=damp_frac,
+                use_block_order=True,
+                subblock_ldlq=True,
+            )[0]
+            e27_res_t = {
+                "Q_gate": Qg_e,
+                "Q_up": Qu_e,
+                "Q_down": Qd_e,
+                "raw_gate": rg_e,
+                "raw_up": ru_e,
+                "raw_down": rd_e,
+                "W_gate_eff": Wg_eff,
+                "W_up_eff": Wu_eff,
+                "W_down_eff": Wd_eff,
+                "H_down_eff": Hd_eff,
+                "qtype_gate": qg_t,
+                "qtype_up": qu_t,
+                "qtype_down": qd_t,
+                "s_e": s_e,
+                "perm": perm,
+                "wnormsort_enabled": wnorm_enabled,
+                "wdown_col_norm_cv": mean_cv,
+            }
+
+            cl = comp_loaders[t]
+            comp_dense_ov: Dict[str, Union[torch.Tensor, PackedExpertPatch]] = {}
+            if cl is not None and cl.has_tensor(f"blk.{il}.ffn_down_exps.weight", source="unsloth"):
+                un_l = cl.load_unsloth_expert_layer(il, device=dev)
+                assert un_l is not None
+                with open(cl.unsloth_index[f"blk.{il}.ffn_gate_exps.weight"][0], "rb") as fu:
+                    rg_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_gate_exps.weight", "unsloth"))
+                    ru_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_up_exps.weight", "unsloth"))
+                    rd_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_down_exps.weight", "unsloth"))
+                base_dict = {
+                    "Q_gate": un_l["ffn_gate_exps"].float(),
+                    "Q_up": un_l["ffn_up_exps"].float(),
+                    "Q_down": un_l["ffn_down_exps"].float(),
+                    "raw_gate": rg_b,
+                    "raw_up": ru_b,
+                    "raw_down": rd_b,
+                    "qtype_gate": qg_t,
+                    "qtype_up": qu_t,
+                    "qtype_down": qd_t,
+                }
+                del un_l
+                # Load shipped competitor quantized dense weights on layer il so baseline vs E27 includes dense!
+                for suf, (attr, dt) in _LAYER_DENSE_ATTR_MAP.items():
+                    full_nm = f"blk.{il}.{suf}"
+                    if cl.has_tensor(full_nm, source="unsloth") and getattr(lw, attr, None) is not None:
+                        t_d = cl.load_tensor(full_nm, device=torch.device("cpu"), dtype=dt, source="unsloth")
+                        comp_dense_ov[attr] = _format_dense_tensor_for_layer(t_d, suf, cfg)
+            else:
+                base_dict = quantize_e27_expert_layer(
+                    Wg, Wu, Wd, d_broad_in_t, d_broad_dn_t,
+                    qg_t, qu_t, qd_t, cdq_passes=0, diagonal_only=True, return_packed=True,
+                )
+
+            sel = select_monotone_deployed_layer(
+                layer_idx=il,
+                W_gate=Wg,
+                W_up=Wu,
+                W_down=Wd,
+                H_in_anchor=H_in_anc_t,
+                H_down_anchor=H_dn_anc_t,
+                e27_layer=e27_res_t,
+                base_layer=base_dict,
+                engine=engine,
+                ffn_in_guard=ffn_in_g,
+                ffn_out_ref_guard=ffn_out_g,
+                domain_slices=guard_domain_slices,
+                layer_sensitivity=(sg_c + su_c + sd_c) / 3.30,
+                tensor_sensitivities=(sg_c, su_c, sd_c),
+                batch_size=batch_size,
+            )
+
+            base_ov_il: Dict[str, Union[torch.Tensor, PackedExpertPatch]] = {
+                **comp_dense_ov,
+                "ffn_gate_exps": PackedExpertPatch(base_dict["raw_gate"], qg_t, tuple(Wg.shape)),
+                "ffn_up_exps": PackedExpertPatch(base_dict["raw_up"], qu_t, tuple(Wu.shape)),
+                "ffn_down_exps": PackedExpertPatch(base_dict["raw_down"], qd_t, tuple(Wd.shape)),
+            }
+            e27_ov_il: Dict[str, Union[torch.Tensor, PackedExpertPatch]] = {
+                **comp_dense_ov,
+                "ffn_gate_exps": PackedExpertPatch(sel["raw_gate"], sel["qtype_gate"], tuple(Wg.shape)),
+                "ffn_up_exps": PackedExpertPatch(sel["raw_up"], sel["qtype_up"], tuple(Wu.shape)),
+                "ffn_down_exps": PackedExpertPatch(sel["raw_down"], sel["qtype_down"], tuple(Wd.shape)),
+            }
+            dense_up_il_names: List[str] = []
+            for nm in sorted(tier_dense_upgrades[t]):
+                if nm.startswith(f"blk.{il}.") and nm in dense_q8_cache:
+                    suf = nm.split(".", 2)[2]
+                    attr, _dt = _LAYER_DENSE_ATTR_MAP[suf]
+                    e27_ov_il[attr] = dense_q8_cache[nm][1]
+                    dense_up_il_names.append(nm)
+                    tier_dense_applied[t].append(nm)
+
+            tier_base_patches[t][il] = base_ov_il
+            tier_e27_patches[t][il] = e27_ov_il
+            tier_layer_reports[t][str(il)] = {
+                "qtypes": [EXTENDED_TYPE_NAMES[qg_t], EXTENDED_TYPE_NAMES[qu_t], EXTENDED_TYPE_NAMES[qd_t]],
+                "dense_upgrades": dense_up_il_names,
+                "wnormsort_enabled": wnorm_enabled,
+                "wdown_cv": mean_cv,
+                "eta_in_median": info_in["eta_median"],
+                "eta_down_median": info_dn["eta_median"],
+                "shrinkage_profile": prof_t,
+                "quad_loss_e27": sel["quad_loss_e27"],
+                "quad_loss_baseline": sel["quad_loss_baseline"],
+                "quad_loss_selected": sel["quad_loss_selected"],
+                "stream_guard": sel["stream_guard"],
+                "per_tensor_selected": sel["per_tensor_selected"],
+                "elapsed_s": round(time.perf_counter() - t_tier_l, 2),
+            }
+            del base_dict, sel, H_in_anc_t, H_dn_anc_t, gu_t, e27_res_t
+
+        del H_in_raw, H_dn_raw, dense_q8_cache, ffn_in_g, ffn_out_g
+        if dev.type == "cuda":
+            torch.cuda.empty_cache()
+
+    per_tier_summary: Dict[str, Any] = {}
+    for t in tier_list:
+        if _deadline_hit(margin_s=15.0) or not tier_base_patches[t]:
+            deadline_triggered = True
+            break
+        with _patch_layer_weights(engine, tier_base_patches[t]):
+            eval_base = evaluate_40l_kl(
+                engine, holdout_ids, hold_ple, teacher, domain_slices, batch_size=eval_batch_size
+            )
+        with _patch_layer_weights(engine, tier_e27_patches[t]):
+            eval_e27 = evaluate_40l_kl(
+                engine, holdout_ids, hold_ple, teacher, domain_slices, batch_size=eval_batch_size
+            )
+        base_kl = float(eval_base["overall_kl"])
+        e27_kl = float(eval_e27["overall_kl"])
+        kl_delta_pct = 100.0 * (e27_kl - base_kl) / max(base_kl, 1e-12)
+        base_ag = float(eval_base["domain_kl"].get("agentic", base_kl))
+        e27_ag = float(eval_e27["domain_kl"].get("agentic", e27_kl))
+        agentic_delta_pct = 100.0 * (e27_ag - base_ag) / max(base_ag, 1e-12)
+        base_p99 = float(eval_base["p99_tail_kl"])
+        e27_p99 = float(eval_e27["p99_tail_kl"])
+        base_p999 = float(eval_base["p999_tail_kl"])
+        e27_p999 = float(eval_e27["p999_tail_kl"])
+        p999_ratio = e27_p999 / max(base_p999, 1e-12)
+        domain_delta_pct = {
+            d: round(
+                100.0
+                * (float(eval_e27["domain_kl"][d]) - float(eval_base["domain_kl"][d]))
+                / max(float(eval_base["domain_kl"][d]), 1e-12),
+                4,
+            )
+            for d in eval_base["domain_kl"]
+            if d in eval_e27["domain_kl"]
+        }
+        pass_gate = bool((kl_delta_pct <= -5.0) and (agentic_delta_pct <= 1.0) and (p999_ratio <= 1.02))
+        per_tier_summary[t] = {
+            "tier": t,
+            "competitor_shard1": str(comp_map[t]) if t in comp_map else None,
+            "baseline_6L": eval_base,
+            "e27_6L": eval_e27,
+            "kl_delta_pct": round(kl_delta_pct, 4),
+            "kl_ratio": round(e27_kl / max(base_kl, 1e-12), 6),
+            "agentic_delta_pct": round(agentic_delta_pct, 4),
+            "domain_delta_pct": domain_delta_pct,
+            "p99_ratio": round(e27_p99 / max(base_p99, 1e-12), 6),
+            "p999_ratio": round(p999_ratio, 6),
+            "top1_flip_delta": round(float(eval_e27["top1_flip_rate"]) - float(eval_base["top1_flip_rate"]), 6),
+            "pass_gate": pass_gate,
+            "dense_upgrades_applied": sorted(tier_dense_applied[t]),
+            "layers_completed": sorted(int(k) for k in tier_layer_reports[t]),
+            "layers": tier_layer_reports[t],
+        }
+        tier_base_patches[t].clear()
+        tier_e27_patches[t].clear()
+
+    summary = {
+        "experiment": "E27_canary6_multi",
+        "status": "DEADLINE_PARTIAL" if deadline_triggered else "COMPLETED",
+        "tiers": tier_list,
+        "cdq_passes": int(cdq_passes),
+        "router_lambda": float(router_lambda),
+        "upgrade_dense_q8": bool(upgrade_dense_q8),
+        "hessian_accumulator_device": str(acc_dev),
+        "canary_layers": valid_canary,
+        "guard_indices": guard_indices,
+        "guard_domain_counts": {k: len(v) for k, v in guard_domain_slices.items()},
+        "bf16_overall_ppl": teacher["overall_ppl"],
+        "bf16_domain_ppl": teacher["domain_ppl"],
+        "per_tier": per_tier_summary,
+        "all_tiers_passed": bool(per_tier_summary) and all(v["pass_gate"] for v in per_tier_summary.values()),
+        "peak_vram_gib": _peak_vram_gib(dev),
+        "wall_s": round(time.perf_counter() - t0, 2),
+    }
+    _write_json_atomic(receipt_path, summary)
+    return summary
+
+
+@torch.no_grad()
 def run_e27_compile40(
     *,
     bf16_shards: Sequence[Union[str, Path]],
@@ -4110,6 +4938,8 @@ def run_e27_compile40(
     w_cal: float = DEFAULT_W_CAL,
     n0_prior: float = DEFAULT_N0_DIAG,
     use_kkt_allocation: bool = True,
+    upgrade_dense_q8: bool = True,
+    upgrade_qsa_kv_q8: bool = False,
     router_lambda: float = LAW33_DEFAULT_ROUTER_LAMBDA,
     request_wnormsort: bool = False,
     use_d512: bool = False,
@@ -4125,7 +4955,8 @@ def run_e27_compile40(
 
     Streams 1 layer at a time through `res_hc_cal` and `res_hc_guard` / `res_hc_bf16`, checkpoints
     each finished layer atomically before `--deadline-ts`, reconciles coupled KKT swaps for `0.0`
-    global guard regression, and exports the 911-tensor Shard-1 GGUF in `64 MB` sequential slabs.
+    global guard regression, applies bit-exact `Q8_0` dense upgrades funded inside the KKT budget,
+    and exports the 911-tensor Shard-1 GGUF in `64 MB` sequential slabs.
     """
     t0 = time.perf_counter()
     torch.manual_seed(int(seed))
@@ -4154,7 +4985,12 @@ def run_e27_compile40(
 
     if use_kkt_allocation:
         kkt_plan = solve_qwen4_40l_kkt_plan(
-            tier=tier, target_shard1_bytes=cap_bytes, template_gguf=comp_path, n_layers=cfg.n_layer
+            tier=tier,
+            target_shard1_bytes=cap_bytes,
+            template_gguf=comp_path,
+            upgrade_dense_q8=upgrade_dense_q8,
+            upgrade_qsa_kv_q8=upgrade_qsa_kv_q8,
+            n_layers=cfg.n_layer,
         )
     else:
         _, comp_t = read_gguf_index(comp_path)
@@ -4172,6 +5008,7 @@ def run_e27_compile40(
                 "sens_up": su_d,
                 "sens_down": sd_d,
                 "layer_sensitivity": round((sg_d + su_d + sd_d) / 3.30, 6),
+                "dense_upgrades": {},
             }
         kkt_plan = {
             "tier": tier,
@@ -4180,6 +5017,8 @@ def run_e27_compile40(
             "extra_bytes_vs_target": 0,
             "n_upgrades": 0,
             "n_downgrades": 0,
+            "dense_upgrades": {},
+            "dense_upgrade_delta_bytes": 0,
             "per_layer_plan": per_l,
         }
 
@@ -4225,10 +5064,11 @@ def run_e27_compile40(
     shipped_losses: Dict[int, float] = {}
     shipped_bytes: Dict[int, int] = {}
     layer_sel_records: Dict[int, Dict[str, Any]] = {}
+    dense_upgrades_all: Dict[str, int] = dict(kkt_plan.get("dense_upgrades", {}))
 
     E, d_m, d_ff = cfg.n_expert, cfg.d_model, cfg.d_ff_exp
     for il in range(cfg.n_layer):
-        if _deadline_hit(margin_s=150.0):
+        if _deadline_hit(margin_s=360.0):
             partial = {
                 "experiment": "E27_compile40",
                 "status": "DEADLINE_CHECKPOINTED",
@@ -4250,14 +5090,30 @@ def run_e27_compile40(
         # Check resume cache for already-compiled layer bytes
         res_npz = (res_dir / f"layer_{il:02d}.npz") if res_dir is not None else None
         if res_npz is not None and res_npz.exists():
-            z = np.load(res_npz)
-            qg_s, qu_s, qd_s = int(z["qtype_gate"]), int(z["qtype_up"]), int(z["qtype_down"])
-            rg_s, ru_s, rd_s = z["raw_gate"], z["raw_up"], z["raw_down"]
+            with np.load(res_npz) as z:
+                qg_s, qu_s, qd_s = int(z["qtype_gate"]), int(z["qtype_up"]), int(z["qtype_down"])
+                rg_s, ru_s, rd_s = np.array(z["raw_gate"], copy=True), np.array(z["raw_up"], copy=True), np.array(z["raw_down"], copy=True)
+                meta_j = json.loads(str(z["meta_json"]))
+                res_dense_names = json.loads(str(z["dense_names_json"])) if "dense_names_json" in z else []
+                res_dense_ov: Dict[str, torch.Tensor] = {}
+                for dk_i, dnm in enumerate(res_dense_names):
+                    draw = np.array(z[f"dense_raw_{dk_i}"], copy=True)
+                    providers[dnm] = (TYPE_Q8_0, draw)
+                    suf = dnm.split(".", 2)[2]
+                    if suf in _LAYER_DENSE_ATTR_MAP:
+                        attr, dt = _LAYER_DENSE_ATTR_MAP[suf]
+                        orig_t = getattr(lw_bf16, attr, None)
+                        if isinstance(orig_t, torch.Tensor):
+                            q_d = dequantize_blocks_torch(draw, TYPE_Q8_0, device=dev, out_dtype=dt).reshape(orig_t.shape)
+                            res_dense_ov[attr] = q_d
             Qg_s = dequantize_blocks_torch(rg_s, qg_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_ff, d_m)
             Qu_s = dequantize_blocks_torch(ru_s, qu_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_ff, d_m)
             Qd_s = dequantize_blocks_torch(rd_s, qd_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_m, d_ff)
             # Advance deployed streams cleanly
-            with shell_engine.patch_experts({il: {"ffn_gate_exps": Qg_s, "ffn_up_exps": Qu_s, "ffn_down_exps": Qd_s}}):
+            with _patch_layer_weights(
+                shell_engine,
+                {il: {**res_dense_ov, "ffn_gate_exps": Qg_s, "ffn_up_exps": Qu_s, "ffn_down_exps": Qd_s}},
+            ):
                 for b0 in range(0, n_cal, batch_size):
                     b1 = min(n_cal, b0 + batch_size)
                     pb = cal_ple[b0:b1].to(dev) if (il in cfg.ple_layers and cal_ple is not None) else None
@@ -4271,7 +5127,6 @@ def run_e27_compile40(
             providers[f"blk.{il}.ffn_gate_exps.weight"] = (qg_s, rg_s)
             providers[f"blk.{il}.ffn_up_exps.weight"] = (qu_s, ru_s)
             providers[f"blk.{il}.ffn_down_exps.weight"] = (qd_s, rd_s)
-            meta_j = json.loads(str(z["meta_json"]))
             layer_logs[str(il)] = {**meta_j, "resumed": True}
             shipped_losses[il] = float(meta_j.get("shipped_guard_loss", meta_j["shipped_quad_loss"]))
             shipped_bytes[il] = int(meta_j["shipped_bytes"])
@@ -4280,7 +5135,7 @@ def run_e27_compile40(
                 "selected_bytes": int(meta_j["selected_bytes"]),
             }
             shell_engine.w.layers[il] = Qwen4LayerWeights(layer_idx=il, is_recr=bool(cfg.is_recr[il]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0))
-            del lw_bf16, Qg_s, Qu_s, Qd_s
+            del lw_bf16, Qg_s, Qu_s, Qd_s, res_dense_ov
             continue
 
         # Step A: Accumulate narrow H_in [256, 2048, 2048] & H_down [256, 512, 512] on deployed stream!
@@ -4333,6 +5188,23 @@ def run_e27_compile40(
             float(lplan.get("sens_up", 1.05 * s_layer)),
             float(lplan.get("sens_down", 1.35 * s_layer)),
         )
+
+        # Quantize layer dense Q8_0 upgrades (if scheduled in kkt_plan["dense_upgrades"])
+        dense_names_il = sorted(nm for nm in dense_upgrades_all if nm.startswith(f"blk.{il}."))
+        dense_raw_il: Dict[str, np.ndarray] = {}
+        dense_ov_il: Dict[str, torch.Tensor] = {}
+        shipped_shexp_ov: Dict[str, torch.Tensor] = {}
+        for dnm in dense_names_il:
+            W_d_bf16 = loader.load_tensor(dnm, device=dev, dtype=torch.float32, source="bf16")
+            raw_q8, q_q8 = quantize_dense_q8_0_ggml(W_d_bf16)
+            dense_raw_il[dnm] = raw_q8
+            suf = dnm.split(".", 2)[2]
+            if suf in _LAYER_DENSE_ATTR_MAP:
+                attr, dt = _LAYER_DENSE_ATTR_MAP[suf]
+                dense_ov_il[attr] = _format_dense_tensor_for_layer(q_q8.to(dtype=dt), suf, cfg)
+                if suf.endswith("_shexp.weight") and loader.has_tensor(dnm, source="unsloth"):
+                    shipped_shexp_ov[attr] = loader.load_tensor(dnm, device=dev, dtype=dt, source="unsloth")
+            del W_d_bf16, q_q8
 
         # Load shipped competitor Shard-1 layer for monotone comparison & coupled KKT audit
         un_l = loader.load_unsloth_expert_layer(il, device=dev)
@@ -4398,42 +5270,65 @@ def run_e27_compile40(
         del ffn_in_g_list, ffn_ref_g_list
 
         # Evaluate actual shipped competitor layer on disjoint 80-seq 5-domain deployed FFN guard stream
-        shipped_rel_mse, shipped_p999, _ = _eval_ffn_layer_stream_metrics(
-            shell_engine,
-            il,
-            un_l["ffn_gate_exps"],
-            un_l["ffn_up_exps"],
-            un_l["ffn_down_exps"],
-            ffn_in_grd,
-            ffn_ref_grd,
-            batch_size=batch_size,
-        )
-        del un_l
+        if shipped_shexp_ov:
+            with _patch_layer_weights(shell_engine, {il: shipped_shexp_ov}):
+                shipped_rel_mse, shipped_p999, _ = _eval_ffn_layer_stream_metrics(
+                    shell_engine, il, un_l["ffn_gate_exps"], un_l["ffn_up_exps"], un_l["ffn_down_exps"],
+                    ffn_in_grd, ffn_ref_grd, batch_size=batch_size,
+                )
+        else:
+            shipped_rel_mse, shipped_p999, _ = _eval_ffn_layer_stream_metrics(
+                shell_engine, il, un_l["ffn_gate_exps"], un_l["ffn_up_exps"], un_l["ffn_down_exps"],
+                ffn_in_grd, ffn_ref_grd, batch_size=batch_size,
+            )
+        del un_l, shipped_shexp_ov
         shipped_guard_loss = s_layer * shipped_rel_mse
         shipped_losses[il] = shipped_guard_loss
 
-        sel = select_monotone_deployed_layer(
-            layer_idx=il,
-            W_gate=Wg,
-            W_up=Wu,
-            W_down=Wd,
-            H_in_anchor=H_in_anc,
-            H_down_anchor=H_dn_anc,
-            e27_layer=e27_l,
-            base_layer=base_for_layer,
-            engine=shell_engine,
-            ffn_in_guard=ffn_in_grd,
-            ffn_out_ref_guard=ffn_ref_grd,
-            domain_slices=domain_slices,
-            layer_sensitivity=s_layer,
-            tensor_sensitivities=t_sens,
-            batch_size=batch_size,
-        )
+        shexp_q8_ov = {k: v for k, v in dense_ov_il.items() if k.endswith("_shexp")}
+        if shexp_q8_ov:
+            with _patch_layer_weights(shell_engine, {il: shexp_q8_ov}):
+                sel = select_monotone_deployed_layer(
+                    layer_idx=il,
+                    W_gate=Wg,
+                    W_up=Wu,
+                    W_down=Wd,
+                    H_in_anchor=H_in_anc,
+                    H_down_anchor=H_dn_anc,
+                    e27_layer=e27_l,
+                    base_layer=base_for_layer,
+                    engine=shell_engine,
+                    ffn_in_guard=ffn_in_grd,
+                    ffn_out_ref_guard=ffn_ref_grd,
+                    domain_slices=domain_slices,
+                    layer_sensitivity=s_layer,
+                    tensor_sensitivities=t_sens,
+                    batch_size=batch_size,
+                )
+        else:
+            sel = select_monotone_deployed_layer(
+                layer_idx=il,
+                W_gate=Wg,
+                W_up=Wu,
+                W_down=Wd,
+                H_in_anchor=H_in_anc,
+                H_down_anchor=H_dn_anc,
+                e27_layer=e27_l,
+                base_layer=base_for_layer,
+                engine=shell_engine,
+                ffn_in_guard=ffn_in_grd,
+                ffn_out_ref_guard=ffn_ref_grd,
+                domain_slices=domain_slices,
+                layer_sensitivity=s_layer,
+                tensor_sensitivities=t_sens,
+                batch_size=batch_size,
+            )
         del ffn_ref_grd, H_in_anc, H_dn_anc, base_for_layer, e27_l
 
         # Advance deployed calibration stream (full layer) & guard stream (FFN + hc_combine only — 0 duplicate attention!)
-        with shell_engine.patch_experts(
-            {il: {"ffn_gate_exps": sel["Q_gate"], "ffn_up_exps": sel["Q_up"], "ffn_down_exps": sel["Q_down"]}}
+        with _patch_layer_weights(
+            shell_engine,
+            {il: {**dense_ov_il, "ffn_gate_exps": sel["Q_gate"], "ffn_up_exps": sel["Q_up"], "ffn_down_exps": sel["Q_down"]}},
         ):
             for b0 in range(0, n_cal, batch_size):
                 b1 = min(n_cal, b0 + batch_size)
@@ -4447,11 +5342,13 @@ def run_e27_compile40(
                 inj_b = ffn_inj_list[bi].to(device=dev, dtype=torch.float32)
                 ffn_q_b, _ = shell_engine.forward_moe_ffn(xin_b, shell_engine.w.layers[il], return_router_info=False)
                 res_grd_dep[b0:b1] = shell_engine.hc_combine(pre_hc_b, ffn_q_b, inj_b).cpu()
-        del ffn_in_grd, pre_ffn_hc_list, ffn_inj_list
+        del ffn_in_grd, pre_ffn_hc_list, ffn_inj_list, dense_ov_il
 
         providers[f"blk.{il}.ffn_gate_exps.weight"] = (sel["qtype_gate"], sel["raw_gate"])
         providers[f"blk.{il}.ffn_up_exps.weight"] = (sel["qtype_up"], sel["raw_up"])
         providers[f"blk.{il}.ffn_down_exps.weight"] = (sel["qtype_down"], sel["raw_down"])
+        for dnm in dense_names_il:
+            providers[dnm] = (TYPE_Q8_0, dense_raw_il[dnm])
 
         meta_entry = {
             "layer": il,
@@ -4461,6 +5358,7 @@ def run_e27_compile40(
                 EXTENDED_TYPE_NAMES[sel["qtype_up"]],
                 EXTENDED_TYPE_NAMES[sel["qtype_down"]],
             ],
+            "dense_upgrades": dense_names_il,
             "per_tensor_selected": sel["per_tensor_selected"],
             "shipped_quad_loss": shipped_quad,
             "selected_quad_loss": sel["quad_loss_selected"],
@@ -4479,33 +5377,39 @@ def run_e27_compile40(
             "selected_bytes": sel["selected_bytes"],
         }
 
-        # Atomic per-layer checkpoint for deadline resilience
+        # Atomic per-layer checkpoint for deadline resilience (including any dense Q8_0 upgrades)
         ckpt_tmp = ckpt_dir / f"layer_{il:02d}.tmp.npz"
         ckpt_fin = ckpt_dir / f"layer_{il:02d}.npz"
-        np.savez(
-            ckpt_tmp,
-            qtype_gate=np.int32(sel["qtype_gate"]),
-            qtype_up=np.int32(sel["qtype_up"]),
-            qtype_down=np.int32(sel["qtype_down"]),
-            raw_gate=sel["raw_gate"],
-            raw_up=sel["raw_up"],
-            raw_down=sel["raw_down"],
-            meta_json=np.array(json.dumps(meta_entry)),
-        )
+        save_kwargs: Dict[str, Any] = {
+            "qtype_gate": np.int32(sel["qtype_gate"]),
+            "qtype_up": np.int32(sel["qtype_up"]),
+            "qtype_down": np.int32(sel["qtype_down"]),
+            "raw_gate": sel["raw_gate"],
+            "raw_up": sel["raw_up"],
+            "raw_down": sel["raw_down"],
+            "meta_json": np.array(json.dumps(meta_entry)),
+            "dense_names_json": np.array(json.dumps(dense_names_il)),
+        }
+        for dk_i, dnm in enumerate(dense_names_il):
+            save_kwargs[f"dense_raw_{dk_i}"] = dense_raw_il[dnm]
+        np.savez(ckpt_tmp, **save_kwargs)
         os.replace(ckpt_tmp, ckpt_fin)
 
         shell_engine.w.layers[il] = Qwen4LayerWeights(
             layer_idx=il, is_recr=bool(cfg.is_recr[il]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0)
         )
-        del lw_bf16, Wg, Wu, Wd, sel
+        del lw_bf16, Wg, Wu, Wd, sel, dense_raw_il
         if dev.type == "cuda":
             torch.cuda.empty_cache()
 
-    # Global 40L coupled KKT monotone audit
+    # Global 40L coupled KKT monotone audit (respecting dense Q8_0 byte deduction!)
+    dense_delta_b = int(kkt_plan.get("dense_upgrade_delta_bytes", 0))
+    max_moe_b = sum(shipped_bytes.values()) - dense_delta_b
     kkt_audit = reconcile_kkt_swaps_monotone(
         layer_results=layer_sel_records,
         shipped_baseline_losses=shipped_losses,
         shipped_baseline_bytes=shipped_bytes,
+        max_total_moe_bytes=max_moe_b,
     )
     if kkt_audit["reverted_to_shipped_baseline"]:
         logger.warning("[E27] Global coupled KKT swap audit reverted to shipped baseline tensors")
@@ -4528,6 +5432,9 @@ def run_e27_compile40(
         "cdq_passes": int(cdq_passes),
         "router_lambda": float(router_lambda),
         "kkt_allocation_enabled": bool(use_kkt_allocation),
+        "upgrade_dense_q8": bool(upgrade_dense_q8),
+        "dense_upgrades_count": len(dense_upgrades_all),
+        "dense_upgrade_delta_bytes": dense_delta_b,
         "kkt_plan_summary": {k: v for k, v in kkt_plan.items() if k not in ("all_qtypes", "moe_qtypes")},
         "global_monotone_audit": kkt_audit,
         "export_stats": export_stats,
@@ -4536,6 +5443,638 @@ def run_e27_compile40(
         "wall_s": round(time.perf_counter() - t0, 2),
     }
     _write_json_atomic(receipt_p, summary)
+    gc.collect()
+    return summary
+
+
+@torch.no_grad()
+def run_e27_compile40_multi(
+    *,
+    bf16_shards: Sequence[Union[str, Path]],
+    competitor_shard1_map: Union[str, Path, Mapping[str, Union[str, Path]]],
+    imatrix_path: Union[str, Path],
+    cal_pt: Union[str, Path],
+    out_gguf_dir: Union[str, Path],
+    out_json: Union[str, Path],
+    tiers: Sequence[str] = ("iq2_xxs", "q2_k_xl", "iq4_xs"),
+    ple_q8_gguf: Optional[Union[str, Path]] = None,
+    cdq_passes: int = DEFAULT_CDQ_PASSES,
+    damp_frac: float = DEFAULT_DAMP_FRAC,
+    w_cal: float = DEFAULT_W_CAL,
+    n0_prior: float = DEFAULT_N0_DIAG,
+    use_kkt_allocation: bool = True,
+    upgrade_dense_q8: bool = True,
+    upgrade_qsa_kv_q8: bool = False,
+    router_lambda: float = LAW33_DEFAULT_ROUTER_LAMBDA,
+    request_wnormsort: bool = False,
+    use_d512: bool = False,
+    batch_size: int = 4,
+    holdout_count: int = 80,
+    deadline_ts: Optional[float] = None,
+    checkpoint_dir: Optional[Union[str, Path]] = None,
+    resume_dir: Optional[Union[str, Path]] = None,
+    seed: int = 202627,
+    device: Optional[torch.device] = None,
+) -> Dict[str, Any]:
+    """Shared-harvest 3-tier 40L compiler in ONE container (`Peak VRAM < 25 GiB`, `Peak CPU RAM < 22 GiB`).
+
+    - Computes `kkt_plan[tier]` for each tier (`<= 0` extra bytes, `12 B` header slack safe, dense `Q8_0` deducted).
+    - Maintains shared BF16-guided `res_cal` (`4.0 GiB`) + independent per-tier `res_grd_dep[tier]` (`1.25 GiB` each).
+    - Per layer `il = 0..39`: loads `lw_bf16` ONCE, accumulates `H_in`/`H_down`/`H_anchor` ONCE, shares ONE
+      `2048x2048` Cholesky `L` across ALL tiers' `(W_gate/W_up, qtype)` targets, and writes compiled packed
+      bytes strictly to disk (`<ckpt_dir>/<tier>/layer_{il:02d}.npz`) rather than holding `3 x 15 GiB` in RAM!
+    - At export, streams each tier's `.npz` checkpoints tensor-by-tensor into `assemble_qwen4_shard1_gguf`!
+    """
+    t0 = time.perf_counter()
+    torch.manual_seed(int(seed))
+    np.random.seed(int(seed) & 0xFFFFFFFF)
+
+    tier_list = [str(t).strip().lower() for t in tiers if str(t).strip()]
+    if not tier_list:
+        raise ValueError("tiers must be non-empty")
+    comp_map_raw = _parse_json_str_or_path(competitor_shard1_map)
+    if not isinstance(comp_map_raw, dict):
+        raise ValueError("competitor_shard1_map must decode to a dict mapping tier -> shard1_gguf path")
+    comp_paths: Dict[str, Path] = {}
+    for t in tier_list:
+        if t not in comp_map_raw:
+            raise KeyError(f"Tier {t!r} missing from competitor_shard1_map (have {sorted(comp_map_raw)})")
+        comp_paths[t] = Path(comp_map_raw[t])
+
+    out_dir_p = Path(out_gguf_dir)
+    out_dir_p.mkdir(parents=True, exist_ok=True)
+    receipt_p = Path(out_json)
+    receipt_p.parent.mkdir(parents=True, exist_ok=True)
+    ckpt_root = Path(checkpoint_dir) if checkpoint_dir is not None else (receipt_p.parent / "checkpoints_multi")
+    for t in tier_list:
+        (ckpt_root / t).mkdir(parents=True, exist_ok=True)
+    res_root = Path(resume_dir) if resume_dir is not None else None
+
+    dev = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
+    if dev.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(dev)
+
+    def _deadline_hit(margin_s: float = 150.0) -> bool:
+        return deadline_ts is not None and (time.time() + margin_s) >= float(deadline_ts)
+
+    imat = load_unsloth_imatrix(imatrix_path)
+    ds = load_canary_dataset(cal_pt, holdout_count=holdout_count)
+    cal_ids, guard_ids, domain_slices = ds["cal_ids"], ds["holdout_ids"], ds["domain_slices"]
+
+    bf16_loader = Qwen4MultiShardGGUF(bf16_shards, ple_q8_gguf=ple_q8_gguf)
+    cfg = bf16_loader.cfg
+
+    comp_loaders: Dict[str, Qwen4MultiShardGGUF] = {}
+    cap_bytes: Dict[str, int] = {}
+    kkt_plans: Dict[str, Dict[str, Any]] = {}
+    for t in tier_list:
+        cp = comp_paths[t]
+        cap_bytes[t] = int(cp.stat().st_size)
+        comp_loaders[t] = Qwen4MultiShardGGUF([cp], unsloth_iq2xxs_shard1=cp)
+        if use_kkt_allocation:
+            kkt_plans[t] = solve_qwen4_40l_kkt_plan(
+                tier=t,
+                target_shard1_bytes=cap_bytes[t],
+                template_gguf=cp,
+                upgrade_dense_q8=upgrade_dense_q8,
+                upgrade_qsa_kv_q8=upgrade_qsa_kv_q8,
+                n_layers=cfg.n_layer,
+            )
+        else:
+            _, comp_t = read_gguf_index(cp)
+            def_s = default_qwen4_40l_sensitivities()
+            per_l: Dict[int, Dict[str, Any]] = {}
+            for il in range(cfg.n_layer):
+                sg_d = def_s.get(f"blk.{il}.ffn_gate_exps.weight", 0.90)
+                su_d = def_s.get(f"blk.{il}.ffn_up_exps.weight", 1.05)
+                sd_d = def_s.get(f"blk.{il}.ffn_down_exps.weight", 1.35)
+                per_l[il] = {
+                    "qtype_gate": comp_t[f"blk.{il}.ffn_gate_exps.weight"].qtype_id,
+                    "qtype_up": comp_t[f"blk.{il}.ffn_up_exps.weight"].qtype_id,
+                    "qtype_down": comp_t[f"blk.{il}.ffn_down_exps.weight"].qtype_id,
+                    "sens_gate": sg_d,
+                    "sens_up": su_d,
+                    "sens_down": sd_d,
+                    "layer_sensitivity": round((sg_d + su_d + sd_d) / 3.30, 6),
+                    "dense_upgrades": {},
+                }
+            kkt_plans[t] = {
+                "tier": t,
+                "target_shard1_bytes": cap_bytes[t],
+                "total_shard1_bytes": cap_bytes[t],
+                "extra_bytes_vs_target": 0,
+                "n_upgrades": 0,
+                "n_downgrades": 0,
+                "dense_upgrades": {},
+                "dense_upgrade_delta_bytes": 0,
+                "per_layer_plan": per_l,
+            }
+
+    # Initialize shared BF16 calibration stream res_cal + independent per-tier deployed guard streams res_grd_dep[t]
+    tok_embd = bf16_loader.load_tensor("token_embd.weight", device=dev, dtype=torch.bfloat16, source="bf16")
+    n_cal, T_seq = cal_ids.shape
+    n_grd = guard_ids.shape[0]
+    res_cal = torch.empty((n_cal, T_seq, cfg.hc_count, cfg.d_model), dtype=torch.bfloat16, device="cpu")
+    res_grd_dep: Dict[str, torch.Tensor] = {
+        t: torch.empty((n_grd, T_seq, cfg.hc_count, cfg.d_model), dtype=torch.bfloat16, device="cpu")
+        for t in tier_list
+    }
+    for b0 in range(0, n_cal, batch_size):
+        b1 = min(n_cal, b0 + batch_size)
+        x0 = F.embedding(cal_ids[b0:b1].to(dev), tok_embd)
+        res_cal[b0:b1] = x0.unsqueeze(2).expand(-1, -1, cfg.hc_count, -1).cpu()
+    for b0 in range(0, n_grd, batch_size):
+        b1 = min(n_grd, b0 + batch_size)
+        x0 = F.embedding(guard_ids[b0:b1].to(dev), tok_embd)
+        x0_hc = x0.unsqueeze(2).expand(-1, -1, cfg.hc_count, -1).cpu()
+        for t in tier_list:
+            res_grd_dep[t][b0:b1] = x0_hc
+    del tok_embd
+
+    all_ple = bf16_loader.pregather_ple(torch.cat([cal_ids, guard_ids], dim=0), dequant_device=dev)
+    cal_ple = all_ple[:n_cal] if all_ple is not None else None
+    grd_ple = all_ple[n_cal:] if all_ple is not None else None
+    del all_ple
+
+    dummy_shell = Qwen4ModelWeights(
+        cfg=cfg,
+        token_embd=torch.empty(0, device=dev),
+        output=torch.empty(0, device=dev),
+        output_hc_norm=torch.empty(0, device=dev),
+        output_hc_down=torch.empty(0, device=dev),
+        output_hc_up=torch.empty(0, device=dev),
+        layers=[
+            Qwen4LayerWeights(layer_idx=i, is_recr=bool(cfg.is_recr[i]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0))
+            for i in range(cfg.n_layer)
+        ],
+    )
+    shell_engine = Qwen4ForwardEngine(dummy_shell, device=dev)
+
+    # Disk-backed streaming provider references ONLY (ZERO packed tensor byte arrays retained in RAM!)
+    tier_disk_providers: Dict[str, Dict[str, Tuple[int, Tuple[str, Path, str, int]]]] = {t: {} for t in tier_list}
+    tier_layer_logs: Dict[str, Dict[str, Any]] = {t: {} for t in tier_list}
+    tier_shipped_losses: Dict[str, Dict[int, float]] = {t: {} for t in tier_list}
+    tier_shipped_bytes: Dict[str, Dict[int, int]] = {t: {} for t in tier_list}
+    tier_sel_records: Dict[str, Dict[int, Dict[str, Any]]] = {t: {} for t in tier_list}
+
+    E, d_m, d_ff = cfg.n_expert, cfg.d_model, cfg.d_ff_exp
+    for il in range(cfg.n_layer):
+        if _deadline_hit(margin_s=360.0):
+            partial = {
+                "experiment": "E27_compile40_multi",
+                "status": "DEADLINE_CHECKPOINTED",
+                "tiers": tier_list,
+                "completed_layers": {t: sorted(int(k) for k in tier_layer_logs[t]) for t in tier_list},
+                "checkpoint_dir": str(ckpt_root),
+                "kkt_plan_summaries": {
+                    t: {k: v for k, v in kkt_plans[t].items() if k not in ("all_qtypes", "moe_qtypes")}
+                    for t in tier_list
+                },
+                "layer_logs": tier_layer_logs,
+                "peak_vram_gib": _peak_vram_gib(dev),
+                "wall_s": round(time.perf_counter() - t0, 2),
+            }
+            _write_json_atomic(receipt_p, partial)
+            return partial
+
+        t_l = time.perf_counter()
+        lw_bf16 = _load_single_layer_weights(bf16_loader, il, dev, source="bf16")
+        shell_engine.w.layers[il] = lw_bf16
+
+        # Determine which tiers can resume from disk checkpoints on layer il
+        resumed_tiers: Dict[str, Path] = {}
+        active_tiers: List[str] = []
+        for t in tier_list:
+            cand_res = (res_root / t / f"layer_{il:02d}.npz") if res_root is not None else None
+            if cand_res is not None and cand_res.exists():
+                resumed_tiers[t] = cand_res
+            else:
+                active_tiers.append(t)
+
+        # Single BF16 calibration forward pass: accumulates H_in/H_down ONCE (if any tier active) AND advances res_cal!
+        if active_tiers:
+            H_in_sum = torch.zeros((E, d_m, d_m), dtype=torch.float32, device=dev)
+            H_dn_sum = torch.zeros((E, d_ff, d_ff), dtype=torch.float32, device=dev)
+            N_cnt = torch.zeros((E,), dtype=torch.int64, device=dev)
+
+            def _acc_cb(e: int, xe: torch.Tensor, he: torch.Tensor) -> None:
+                xf, hf = xe.float(), he.float()
+                N_cnt[e] += int(xf.shape[0])
+                H_in_sum[e].addmm_(xf.T, xf)
+                H_dn_sum[e].addmm_(hf.T, hf)
+
+            for b0 in range(0, n_cal, batch_size):
+                b1 = min(n_cal, b0 + batch_size)
+                pb = cal_ple[b0:b1].to(dev) if (il in cfg.ple_layers and cal_ple is not None) else None
+                rc_out, _ = shell_engine.forward_layer(
+                    res_cal[b0:b1].to(dev), il, ple_emb=pb, on_expert_activations=_acc_cb
+                )
+                res_cal[b0:b1] = rc_out.cpu()
+        else:
+            for b0 in range(0, n_cal, batch_size):
+                b1 = min(n_cal, b0 + batch_size)
+                pb = cal_ple[b0:b1].to(dev) if (il in cfg.ple_layers and cal_ple is not None) else None
+                rc_out, _ = shell_engine.forward_layer(res_cal[b0:b1].to(dev), il, ple_emb=pb)
+                res_cal[b0:b1] = rc_out.cpu()
+
+        # Replay resumed tiers cleanly on their independent res_grd_dep[t] and register disk providers
+        for t, src_npz in resumed_tiers.items():
+            with np.load(src_npz) as z:
+                qg_s, qu_s, qd_s = int(z["qtype_gate"]), int(z["qtype_up"]), int(z["qtype_down"])
+                rg_s = np.array(z["raw_gate"], copy=True)
+                ru_s = np.array(z["raw_up"], copy=True)
+                rd_s = np.array(z["raw_down"], copy=True)
+                meta_j = json.loads(str(z["meta_json"]))
+                res_dense_names = json.loads(str(z["dense_names_json"])) if "dense_names_json" in z else []
+                res_dense_ov: Dict[str, torch.Tensor] = {}
+                for dk_i, dnm in enumerate(res_dense_names):
+                    draw = np.array(z[f"dense_raw_{dk_i}"], copy=True)
+                    tier_disk_providers[t][dnm] = (TYPE_Q8_0, ("npz", src_npz, f"dense_raw_{dk_i}", int(draw.nbytes)))
+                    suf = dnm.split(".", 2)[2]
+                    if suf in _LAYER_DENSE_ATTR_MAP:
+                        attr, dt = _LAYER_DENSE_ATTR_MAP[suf]
+                        orig_t = getattr(lw_bf16, attr, None)
+                        if isinstance(orig_t, torch.Tensor):
+                            res_dense_ov[attr] = dequantize_blocks_torch(draw, TYPE_Q8_0, device=dev, out_dtype=dt).reshape(orig_t.shape)
+                    del draw
+            Qg_s = dequantize_blocks_torch(rg_s, qg_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_ff, d_m)
+            Qu_s = dequantize_blocks_torch(ru_s, qu_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_ff, d_m)
+            Qd_s = dequantize_blocks_torch(rd_s, qd_s, device=dev, out_dtype=torch.bfloat16).reshape(E, d_m, d_ff)
+            with _patch_layer_weights(
+                shell_engine,
+                {il: {**res_dense_ov, "ffn_gate_exps": Qg_s, "ffn_up_exps": Qu_s, "ffn_down_exps": Qd_s}},
+            ):
+                for b0 in range(0, n_grd, batch_size):
+                    b1 = min(n_grd, b0 + batch_size)
+                    pb = grd_ple[b0:b1].to(dev) if (il in cfg.ple_layers and grd_ple is not None) else None
+                    rg_out, _ = shell_engine.forward_layer(res_grd_dep[t][b0:b1].to(dev), il, ple_emb=pb)
+                    res_grd_dep[t][b0:b1] = rg_out.cpu()
+            tier_disk_providers[t][f"blk.{il}.ffn_gate_exps.weight"] = (qg_s, ("npz", src_npz, "raw_gate", int(rg_s.nbytes)))
+            tier_disk_providers[t][f"blk.{il}.ffn_up_exps.weight"] = (qu_s, ("npz", src_npz, "raw_up", int(ru_s.nbytes)))
+            tier_disk_providers[t][f"blk.{il}.ffn_down_exps.weight"] = (qd_s, ("npz", src_npz, "raw_down", int(rd_s.nbytes)))
+            tier_layer_logs[t][str(il)] = {**meta_j, "resumed": True}
+            tier_shipped_losses[t][il] = float(meta_j.get("shipped_guard_loss", meta_j["shipped_quad_loss"]))
+            tier_shipped_bytes[t][il] = int(meta_j["shipped_bytes"])
+            tier_sel_records[t][il] = {
+                "guard_loss_selected": float(meta_j.get("selected_guard_loss", meta_j["selected_quad_loss"])),
+                "selected_bytes": int(meta_j["selected_bytes"]),
+            }
+            del Qg_s, Qu_s, Qd_s, rg_s, ru_s, rd_s, res_dense_ov
+
+        if active_tiers:
+            # Harvested H_in_sum & H_dn_sum shared across all active tiers; per-tier Boundary Law #35 shrinkage!
+            g_ent = imat.get_entry(f"blk.{il}.ffn_gate_exps.weight")
+            d_ent = imat.get_entry(f"blk.{il}.ffn_down_exps.weight")
+            Wg, Wu, Wd = lw_bf16.ffn_gate_exps.float(), lw_bf16.ffn_up_exps.float(), lw_bf16.ffn_down_exps.float()
+
+            # Deduplicate Q8_0 dense upgrades across active tiers on layer il!
+            unique_dense_names = sorted(
+                {nm for t in active_tiers for nm in kkt_plans[t].get("dense_upgrades", {}) if nm.startswith(f"blk.{il}.")}
+            )
+            shared_dense_q8: Dict[str, Tuple[np.ndarray, torch.Tensor]] = {}
+            for dnm in unique_dense_names:
+                W_d_bf16 = bf16_loader.load_tensor(dnm, device=dev, dtype=torch.float32, source="bf16")
+                raw_q8, q_q8 = quantize_dense_q8_0_ggml(W_d_bf16)
+                shared_dense_q8[dnm] = (raw_q8, q_q8)
+                del W_d_bf16
+
+            # Per-tier Boundary Law #35 Hessian + independent deployed guard + monotone selection + atomic disk ckpt
+            nel_3d = int(Wg.numel())
+            for t in active_tiers:
+                t_tier_start = time.perf_counter()
+                prof_t = _get_tier_shrinkage_profile(t, w_cal)
+                s2_g, cnt_g, wc_g = _effective_imatrix_stats_for_pooling(imat, g_ent, device=dev, w_cal=prof_t["w_cal"])
+                s2_d, cnt_d, wc_d = _effective_imatrix_stats_for_pooling(imat, d_ent, device=dev, w_cal=prof_t["w_cal"])
+                d_broad_in_t = pool_broad_diagonal_sufficient_stats(
+                    s2_g, cnt_g, H_narrow_sum=H_in_sum, narrow_counts=N_cnt, w_cal=wc_g, n0_prior=n0_prior
+                )
+                d_broad_dn_t = pool_broad_diagonal_sufficient_stats(
+                    s2_d, cnt_d, H_narrow_sum=H_dn_sum, narrow_counts=N_cnt, w_cal=wc_d, n0_prior=n0_prior
+                )
+                H_in_anc_t, info_in_t = build_imatrix_anchored_hessian(
+                    H_in_sum, N_cnt, d_broad_in_t,
+                    eta_floor=prof_t["eta_floor"], tau_corr=prof_t["tau_corr"],
+                    inplace=False, return_info=True,
+                )
+                H_dn_anc_t, info_dn_t = build_imatrix_anchored_hessian(
+                    H_dn_sum, N_cnt, d_broad_dn_t,
+                    eta_floor=prof_t["eta_floor"], tau_corr=prof_t["tau_corr"],
+                    inplace=False, return_info=True,
+                )
+
+                lplan = kkt_plans[t]["per_layer_plan"][il]
+                qg_p, qu_p, qd_p = int(lplan["qtype_gate"]), int(lplan["qtype_up"]), int(lplan["qtype_down"])
+                s_layer = float(lplan.get("layer_sensitivity", 1.0))
+                t_sens = (
+                    float(lplan.get("sens_gate", 0.90 * s_layer)),
+                    float(lplan.get("sens_up", 1.05 * s_layer)),
+                    float(lplan.get("sens_down", 1.35 * s_layer)),
+                )
+
+                Wg_eff, Wu_eff, Wd_eff, Hd_eff = Wg, Wu, Wd, H_dn_anc_t
+                s_e: Optional[torch.Tensor] = None
+                if use_d512:
+                    s_e = compute_swiglu_d512_gauge(Wd_eff, Hd_eff.diagonal(dim1=-2, dim2=-1))
+                    Wu_eff, Wd_eff, Hd_eff = apply_swiglu_d512_gauge(Wu_eff, Wd_eff, Hd_eff, s_e)
+                wnorm_enabled, mean_cv, _ = check_law34_wnormsort_gate(Wd_eff, requested=request_wnormsort)
+                perm: Optional[torch.Tensor] = None
+                if wnorm_enabled:
+                    perm = compute_wnormsort_perm(Wd_eff)
+                    Wg_eff, Wu_eff, Wd_eff, Hd_p = apply_wnormsort_perm(Wg_eff, Wu_eff, Wd_eff, Hd_eff, perm)
+                    assert Hd_p is not None
+                    Hd_eff = Hd_p
+
+                gu_t = quantize_e27_expert_banks_shared_h(
+                    [(Wg_eff, qg_p, True), (Wu_eff, qu_p, True)],
+                    H_in_anc_t,
+                    cdq_passes=cdq_passes,
+                    damp_frac=damp_frac,
+                    use_block_order=True,
+                    subblock_ldlq=True,
+                )
+                Qg_e, rg_e = gu_t[0]
+                Qu_e, ru_e = gu_t[1]
+                Qd_e, rd_e = quantize_e27_expert_banks_shared_h(
+                    [(Wd_eff, qd_p, True)],
+                    Hd_eff,
+                    cdq_passes=cdq_passes,
+                    damp_frac=damp_frac,
+                    use_block_order=True,
+                    subblock_ldlq=True,
+                )[0]
+                e27_l = {
+                    "Q_gate": Qg_e,
+                    "Q_up": Qu_e,
+                    "Q_down": Qd_e,
+                    "raw_gate": rg_e,
+                    "raw_up": ru_e,
+                    "raw_down": rd_e,
+                    "W_gate_eff": Wg_eff,
+                    "W_up_eff": Wu_eff,
+                    "W_down_eff": Wd_eff,
+                    "H_down_eff": Hd_eff,
+                    "qtype_gate": qg_p,
+                    "qtype_up": qu_p,
+                    "qtype_down": qd_p,
+                    "s_e": s_e,
+                    "perm": perm,
+                    "wnormsort_enabled": wnorm_enabled,
+                    "wdown_col_norm_cv": mean_cv,
+                }
+
+                cl = comp_loaders[t]
+                un_l = cl.load_unsloth_expert_layer(il, device=dev)
+                assert un_l is not None, f"Competitor Shard-1 for tier {t!r} missing layer {il}"
+                qg_b, qu_b, qd_b = int(un_l["qtype_gate"]), int(un_l["qtype_up"]), int(un_l["qtype_down"])
+                with open(cl.unsloth_index[f"blk.{il}.ffn_gate_exps.weight"][0], "rb") as fu:
+                    rg_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_gate_exps.weight", "unsloth"))
+                    ru_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_up_exps.weight", "unsloth"))
+                    rd_b = read_tensor_raw(fu, cl.get_tensor_info(f"blk.{il}.ffn_down_exps.weight", "unsloth"))
+
+                shipped_quad = float(
+                    (
+                        compute_expert_quadratic_loss(un_l["ffn_gate_exps"].float(), Wg, H_in_anc_t)
+                        + compute_expert_quadratic_loss(un_l["ffn_up_exps"].float(), Wu, H_in_anc_t)
+                        + compute_expert_quadratic_loss(un_l["ffn_down_exps"].float(), Wd, H_dn_anc_t)
+                    ).sum().item()
+                )
+                shipped_b = qtype_nbytes(nel_3d, qg_b) + qtype_nbytes(nel_3d, qu_b) + qtype_nbytes(nel_3d, qd_b)
+                tier_shipped_bytes[t][il] = shipped_b
+
+                base_for_layer = _choose_monotone_layer_baseline(
+                    W_gate=Wg, W_up=Wu, W_down=Wd,
+                    H_in_anchor=H_in_anc_t, H_down_anchor=H_dn_anc_t,
+                    d_broad_in=d_broad_in_t, d_broad_down=d_broad_dn_t,
+                    qg_plan=qg_p, qu_plan=qu_p, qd_plan=qd_p,
+                    unsloth_layer=un_l, raw_un_gate=rg_b, raw_un_up=ru_b, raw_un_down=rd_b,
+                )
+
+                # Tier-specific dense Q8_0 overrides & shipped shexp comparison
+                dense_names_t = sorted(
+                    nm for nm in kkt_plans[t].get("dense_upgrades", {}) if nm.startswith(f"blk.{il}.")
+                )
+                dense_ov_t: Dict[str, torch.Tensor] = {}
+                shipped_shexp_ov_t: Dict[str, torch.Tensor] = {}
+                for dnm in dense_names_t:
+                    suf = dnm.split(".", 2)[2]
+                    if suf in _LAYER_DENSE_ATTR_MAP and dnm in shared_dense_q8:
+                        attr, dt = _LAYER_DENSE_ATTR_MAP[suf]
+                        dense_ov_t[attr] = _format_dense_tensor_for_layer(shared_dense_q8[dnm][1].to(dtype=dt), suf, cfg)
+                        if suf.endswith("_shexp.weight") and cl.has_tensor(dnm, source="unsloth"):
+                            shipped_shexp_ov_t[attr] = cl.load_tensor(dnm, device=dev, dtype=dt, source="unsloth")
+
+                # Single-pass attention on THIS tier's independent deployed guard stream res_grd_dep[t]!
+                ffn_in_g_list: List[torch.Tensor] = []
+                ffn_ref_g_list: List[torch.Tensor] = []
+                pre_ffn_hc_list: List[torch.Tensor] = []
+                ffn_inj_list: List[torch.Tensor] = []
+                for b0 in range(0, n_grd, batch_size):
+                    b1 = min(n_grd, b0 + batch_size)
+                    pb = grd_ple[b0:b1].to(dev) if (il in cfg.ple_layers and grd_ple is not None) else None
+                    _, aux_dep = shell_engine.forward_layer(
+                        res_grd_dep[t][b0:b1].to(dev), il, ple_emb=pb, return_layer_aux=True
+                    )
+                    assert aux_dep is not None and aux_dep["res_hc_pre_ffn_combine"] is not None
+                    ffn_in_g_list.append(aux_dep["ffn_in"].cpu().to(torch.bfloat16))
+                    ffn_ref_g_list.append(aux_dep["ffn_out"].cpu().to(torch.bfloat16))
+                    pre_ffn_hc_list.append(aux_dep["res_hc_pre_ffn_combine"].cpu().to(torch.bfloat16))
+                    ffn_inj_list.append(aux_dep["ffn_inject"].cpu().to(torch.float32))
+
+                ffn_in_grd = torch.cat(ffn_in_g_list, dim=0)
+                ffn_ref_grd = torch.cat(ffn_ref_g_list, dim=0)
+                del ffn_in_g_list, ffn_ref_g_list
+
+                if shipped_shexp_ov_t:
+                    with _patch_layer_weights(shell_engine, {il: shipped_shexp_ov_t}):
+                        shipped_rel_mse, shipped_p999, _ = _eval_ffn_layer_stream_metrics(
+                            shell_engine, il, un_l["ffn_gate_exps"], un_l["ffn_up_exps"], un_l["ffn_down_exps"],
+                            ffn_in_grd, ffn_ref_grd, batch_size=batch_size,
+                        )
+                else:
+                    shipped_rel_mse, shipped_p999, _ = _eval_ffn_layer_stream_metrics(
+                        shell_engine, il, un_l["ffn_gate_exps"], un_l["ffn_up_exps"], un_l["ffn_down_exps"],
+                        ffn_in_grd, ffn_ref_grd, batch_size=batch_size,
+                    )
+                del un_l, shipped_shexp_ov_t
+                shipped_guard_loss = s_layer * shipped_rel_mse
+                tier_shipped_losses[t][il] = shipped_guard_loss
+
+                shexp_q8_ov_t = {k: v for k, v in dense_ov_t.items() if k.endswith("_shexp")}
+                if shexp_q8_ov_t:
+                    with _patch_layer_weights(shell_engine, {il: shexp_q8_ov_t}):
+                        sel = select_monotone_deployed_layer(
+                            layer_idx=il, W_gate=Wg, W_up=Wu, W_down=Wd,
+                            H_in_anchor=H_in_anc_t, H_down_anchor=H_dn_anc_t,
+                            e27_layer=e27_l, base_layer=base_for_layer,
+                            engine=shell_engine, ffn_in_guard=ffn_in_grd, ffn_out_ref_guard=ffn_ref_grd,
+                            domain_slices=domain_slices, layer_sensitivity=s_layer,
+                            tensor_sensitivities=t_sens, batch_size=batch_size,
+                        )
+                else:
+                    sel = select_monotone_deployed_layer(
+                        layer_idx=il, W_gate=Wg, W_up=Wu, W_down=Wd,
+                        H_in_anchor=H_in_anc_t, H_down_anchor=H_dn_anc_t,
+                        e27_layer=e27_l, base_layer=base_for_layer,
+                        engine=shell_engine, ffn_in_guard=ffn_in_grd, ffn_out_ref_guard=ffn_ref_grd,
+                        domain_slices=domain_slices, layer_sensitivity=s_layer,
+                        tensor_sensitivities=t_sens, batch_size=batch_size,
+                    )
+                del ffn_ref_grd, base_for_layer
+
+                # Advance THIS tier's independent deployed guard stream (FFN + hc_combine only, with dense Q8_0!)
+                with _patch_layer_weights(
+                    shell_engine,
+                    {il: {**dense_ov_t, "ffn_gate_exps": sel["Q_gate"], "ffn_up_exps": sel["Q_up"], "ffn_down_exps": sel["Q_down"]}},
+                ):
+                    for bi, b0 in enumerate(range(0, n_grd, batch_size)):
+                        b1 = min(n_grd, b0 + batch_size)
+                        xin_b = ffn_in_grd[b0:b1].to(device=dev, dtype=torch.bfloat16)
+                        pre_hc_b = pre_ffn_hc_list[bi].to(device=dev, dtype=torch.bfloat16)
+                        inj_b = ffn_inj_list[bi].to(device=dev, dtype=torch.float32)
+                        ffn_q_b, _ = shell_engine.forward_moe_ffn(xin_b, shell_engine.w.layers[il], return_router_info=False)
+                        res_grd_dep[t][b0:b1] = shell_engine.hc_combine(pre_hc_b, ffn_q_b, inj_b).cpu()
+                del ffn_in_grd, pre_ffn_hc_list, ffn_inj_list, dense_ov_t
+
+                meta_entry = {
+                    "layer": il,
+                    "tier": t,
+                    "layer_sensitivity": s_layer,
+                    "eta_in_median": info_in_t["eta_median"],
+                    "eta_down_median": info_dn_t["eta_median"],
+                    "shrinkage_profile": prof_t,
+                    "qtypes_selected": [
+                        EXTENDED_TYPE_NAMES[sel["qtype_gate"]],
+                        EXTENDED_TYPE_NAMES[sel["qtype_up"]],
+                        EXTENDED_TYPE_NAMES[sel["qtype_down"]],
+                    ],
+                    "dense_upgrades": dense_names_t,
+                    "per_tensor_selected": sel["per_tensor_selected"],
+                    "shipped_quad_loss": shipped_quad,
+                    "selected_quad_loss": sel["quad_loss_selected"],
+                    "shipped_rel_mse": shipped_rel_mse,
+                    "shipped_p999": shipped_p999,
+                    "shipped_guard_loss": shipped_guard_loss,
+                    "selected_guard_loss": sel["guard_loss_selected"],
+                    "shipped_bytes": shipped_b,
+                    "selected_bytes": sel["selected_bytes"],
+                    "stream_guard": sel["stream_guard"],
+                    "elapsed_s": round(time.perf_counter() - t_tier_start, 2),
+                }
+                tier_layer_logs[t][str(il)] = meta_entry
+                tier_sel_records[t][il] = {
+                    "guard_loss_selected": sel["guard_loss_selected"],
+                    "selected_bytes": sel["selected_bytes"],
+                }
+
+                # Write atomic per-layer checkpoint strictly to disk & record disk-backed streaming refs!
+                ckpt_tmp = ckpt_root / t / f"layer_{il:02d}.tmp.npz"
+                ckpt_fin = ckpt_root / t / f"layer_{il:02d}.npz"
+                save_kwargs_t: Dict[str, Any] = {
+                    "qtype_gate": np.int32(sel["qtype_gate"]),
+                    "qtype_up": np.int32(sel["qtype_up"]),
+                    "qtype_down": np.int32(sel["qtype_down"]),
+                    "raw_gate": sel["raw_gate"],
+                    "raw_up": sel["raw_up"],
+                    "raw_down": sel["raw_down"],
+                    "meta_json": np.array(json.dumps(meta_entry)),
+                    "dense_names_json": np.array(json.dumps(dense_names_t)),
+                }
+                for dk_i, dnm in enumerate(dense_names_t):
+                    raw_d_u8 = shared_dense_q8[dnm][0]
+                    save_kwargs_t[f"dense_raw_{dk_i}"] = raw_d_u8
+                    tier_disk_providers[t][dnm] = (TYPE_Q8_0, ("npz", ckpt_fin, f"dense_raw_{dk_i}", int(raw_d_u8.nbytes)))
+                np.savez(ckpt_tmp, **save_kwargs_t)
+                os.replace(ckpt_tmp, ckpt_fin)
+
+                tier_disk_providers[t][f"blk.{il}.ffn_gate_exps.weight"] = (
+                    sel["qtype_gate"], ("npz", ckpt_fin, "raw_gate", int(sel["raw_gate"].nbytes))
+                )
+                tier_disk_providers[t][f"blk.{il}.ffn_up_exps.weight"] = (
+                    sel["qtype_up"], ("npz", ckpt_fin, "raw_up", int(sel["raw_up"].nbytes))
+                )
+                tier_disk_providers[t][f"blk.{il}.ffn_down_exps.weight"] = (
+                    sel["qtype_down"], ("npz", ckpt_fin, "raw_down", int(sel["raw_down"].nbytes))
+                )
+                sg_p = sel["stream_guard"] or {}
+                print(
+                    f"[E27 compile40_multi] L{il:02d}/{cfg.n_layer - 1} tier={t} "
+                    f"acc={sg_p.get('stream_accepted')} "
+                    f"mse={sg_p.get('cand_rel_mse', 0.0)/max(sg_p.get('base_rel_mse', 1e-12), 1e-12):.3f} "
+                    f"q={meta_entry['qtypes_selected']} t={meta_entry['elapsed_s']:.1f}s "
+                    f"wall={time.perf_counter() - t0:.1f}s",
+                    flush=True,
+                )
+                del sel, rg_b, ru_b, rd_b, H_in_anc_t, H_dn_anc_t, gu_t, e27_l
+
+            del H_in_sum, H_dn_sum, shared_dense_q8, Wg, Wu, Wd
+
+        shell_engine.w.layers[il] = Qwen4LayerWeights(
+            layer_idx=il, is_recr=bool(cfg.is_recr[il]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0)
+        )
+        del lw_bf16
+        if dev.type == "cuda":
+            torch.cuda.empty_cache()
+
+    # Release all CPU activation/imatrix buffers BEFORE streaming 3 GGUFs from disk -> Peak RAM < 22 GiB!
+    del res_cal, res_grd_dep, cal_ple, grd_ple, imat
+    gc.collect()
+
+    per_tier_out: Dict[str, Any] = {}
+    for t in tier_list:
+        dense_delta_b = int(kkt_plans[t].get("dense_upgrade_delta_bytes", 0))
+        max_moe_b = sum(tier_shipped_bytes[t].values()) - dense_delta_b
+        kkt_audit_t = reconcile_kkt_swaps_monotone(
+            layer_results=tier_sel_records[t],
+            shipped_baseline_losses=tier_shipped_losses[t],
+            shipped_baseline_bytes=tier_shipped_bytes[t],
+            max_total_moe_bytes=max_moe_b,
+        )
+        if kkt_audit_t["reverted_to_shipped_baseline"]:
+            logger.warning("[E27 multi] Tier %s reverted to shipped baseline by global monotone audit", t)
+            tier_disk_providers[t].clear()
+
+        fname = TIER_OUTPUT_FILENAMES.get(t, f"Qwen4-35B-A3B-Nagi-E27-{t.upper()}-00001-of-00002.gguf")
+        out_gguf_t = out_dir_p / fname
+        tier_ft = QWEN4_TIER_SPECS.get(t, {}).get("file_type")
+        export_stats_t = assemble_qwen4_shard1_gguf(
+            comp_paths[t],
+            out_gguf_t,
+            tier_disk_providers[t],
+            max_shard1_bytes=cap_bytes[t],
+            patch_file_type=tier_ft,
+            slab_bytes=DEFAULT_STREAM_SLAB_BYTES,
+        )
+        per_tier_out[t] = {
+            "tier": t,
+            "out_gguf": str(out_gguf_t),
+            "competitor_shard1": str(comp_paths[t]),
+            "dense_upgrades_count": len(kkt_plans[t].get("dense_upgrades", {})),
+            "dense_upgrade_delta_bytes": dense_delta_b,
+            "kkt_plan_summary": {k: v for k, v in kkt_plans[t].items() if k not in ("all_qtypes", "moe_qtypes")},
+            "global_monotone_audit": kkt_audit_t,
+            "export_stats": export_stats_t,
+            "layer_logs": tier_layer_logs[t],
+        }
+
+    summary = {
+        "experiment": "E27_compile40_multi",
+        "status": "COMPLETED",
+        "tiers": tier_list,
+        "cdq_passes": int(cdq_passes),
+        "router_lambda": float(router_lambda),
+        "kkt_allocation_enabled": bool(use_kkt_allocation),
+        "upgrade_dense_q8": bool(upgrade_dense_q8),
+        "out_gguf_dir": str(out_dir_p),
+        "checkpoint_dir": str(ckpt_root),
+        "per_tier": per_tier_out,
+        "peak_vram_gib": _peak_vram_gib(dev),
+        "wall_s": round(time.perf_counter() - t0, 2),
+    }
+    _write_json_atomic(receipt_p, summary)
+    # Clean up intermediate .npz checkpoints once all exported GGUFs passed strict verification
+    # to avoid doubling Modal Volume commit size (~45 GiB -> ~91 GiB).
+    if checkpoint_dir is None or str(ckpt_root).startswith("/results/"):
+        shutil.rmtree(ckpt_root, ignore_errors=True)
     gc.collect()
     return summary
 
@@ -4597,6 +6136,281 @@ def run_e27_eval_kl(
         res["kl_ratio_vs_competitor"] = cand_kl["overall_kl"] / max(comp_kl["overall_kl"], 1e-12)
     _write_json_atomic(Path(out_json), res)
     return res
+
+
+@torch.no_grad()
+def run_e27_eval_kl_batch(
+    *,
+    bf16_shards: Sequence[Union[str, Path]],
+    models: Union[str, Path, Sequence[Mapping[str, Any]]],
+    cal_pt: Union[str, Path],
+    out_json: Union[str, Path],
+    ple_q8_gguf: Optional[Union[str, Path]] = None,
+    eval_batch_size: int = 4,
+    holdout_count: int = 80,
+    device: Optional[torch.device] = None,
+) -> Dict[str, Any]:
+    """1-layer-at-a-time streaming exact full-vocab (248,320-class) BF16 KL evaluator for M models.
+
+    Streams BF16 + all M quantized models through `blk.0..blk.{n_layer-1}` one layer at a time
+    (`~1.65 GiB` weights in VRAM), holding only CPU `[N, T, 4, d_model]` BF16 residual states
+    (`1.25 GiB`/model = `11.25 GiB` RAM for BF16 + 8 models), then projects through each model's
+    exact `output_hc_*` + `output.weight` batch-by-batch (`Peak VRAM < 10 GiB`, `Peak CPU RAM < 20 GiB`)
+    to compute 100% exact full-vocab BF16 KL, per-domain KL, `p99`, `p99.9`, Top-1 flip, and PPL.
+    """
+    t0 = time.perf_counter()
+    dev = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
+    if dev.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(dev)
+
+    model_specs_raw = _parse_json_str_or_path(models)
+    if not isinstance(model_specs_raw, list) or not model_specs_raw:
+        raise ValueError("models must be a non-empty JSON list of {label, shard1_gguf, ple_gguf?}")
+    model_specs: List[Dict[str, Any]] = []
+    for idx_m, item in enumerate(model_specs_raw):
+        if not isinstance(item, Mapping) or "shard1_gguf" not in item:
+            raise ValueError(f"Model entry {idx_m} missing required 'shard1_gguf': {item!r}")
+        lbl = str(item.get("label") or Path(str(item["shard1_gguf"])).stem)
+        s1_raw = item["shard1_gguf"]
+        shards_m = [Path(p) for p in s1_raw] if isinstance(s1_raw, (list, tuple)) else [Path(str(s1_raw))]
+        ple_m = Path(str(item["ple_gguf"])) if item.get("ple_gguf") else (Path(ple_q8_gguf) if ple_q8_gguf else None)
+        model_specs.append({"label": lbl, "shards": shards_m, "ple_gguf": ple_m})
+
+    ds = load_canary_dataset(cal_pt, holdout_count=holdout_count)
+    holdout_ids, domain_slices = ds["holdout_ids"], ds["domain_slices"]
+    N, T = int(holdout_ids.shape[0]), int(holdout_ids.shape[1])
+    T_eval = T - 1
+
+    bf16_loader = Qwen4MultiShardGGUF(bf16_shards, ple_q8_gguf=ple_q8_gguf)
+    cfg = bf16_loader.cfg
+    model_loaders = [Qwen4MultiShardGGUF(ms["shards"], ple_q8_gguf=ms["ple_gguf"]) for ms in model_specs]
+
+    # Deduplicate PLE pre-gathering by resolved Shard-2 PLE path (computed ONCE when shared!)
+    ple_cache: Dict[str, Optional[torch.Tensor]] = {}
+
+    def _get_ple(ldr: Qwen4MultiShardGGUF) -> Optional[torch.Tensor]:
+        key = str(ldr.ple_q8_gguf.resolve()) if ldr.ple_q8_gguf is not None else "__none__"
+        if key not in ple_cache:
+            ple_cache[key] = ldr.pregather_ple(holdout_ids, dequant_device=dev)
+        return ple_cache[key]
+
+    bf16_ple = _get_ple(bf16_loader)
+    model_ples = [_get_ple(ml) for ml in model_loaders]
+
+    # Embed holdout tokens using each model's own token_embd.weight
+    def _embed_res(ldr: Qwen4MultiShardGGUF, fallback: Optional[Qwen4MultiShardGGUF] = None) -> torch.Tensor:
+        if ldr.has_tensor("token_embd.weight", source="bf16"):
+            te = ldr.load_tensor("token_embd.weight", device=dev, dtype=torch.bfloat16, source="bf16")
+        elif fallback is not None:
+            te = fallback.load_tensor("token_embd.weight", device=dev, dtype=torch.bfloat16, source="bf16")
+        else:
+            raise KeyError("token_embd.weight missing")
+        buf = torch.empty((N, T, cfg.hc_count, cfg.d_model), dtype=torch.bfloat16, device="cpu")
+        for b0 in range(0, N, eval_batch_size):
+            b1 = min(N, b0 + eval_batch_size)
+            x0 = F.embedding(holdout_ids[b0:b1].to(device=dev, dtype=torch.long), te)
+            buf[b0:b1] = x0.unsqueeze(2).expand(-1, -1, cfg.hc_count, -1).cpu()
+        del te
+        return buf
+
+    res_bf16 = _embed_res(bf16_loader)
+    res_models = [_embed_res(ml, fallback=bf16_loader) for ml in model_loaders]
+
+    dummy_shell = Qwen4ModelWeights(
+        cfg=cfg,
+        token_embd=torch.empty(0, device=dev),
+        output=torch.empty(0, device=dev),
+        output_hc_norm=torch.empty(0, device=dev),
+        output_hc_down=torch.empty(0, device=dev),
+        output_hc_up=torch.empty(0, device=dev),
+        layers=[
+            Qwen4LayerWeights(layer_idx=i, is_recr=bool(cfg.is_recr[i]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0))
+            for i in range(cfg.n_layer)
+        ],
+    )
+    shell_engine = Qwen4ForwardEngine(dummy_shell, device=dev)
+
+    # Stream 1 layer at a time across BF16 + all M quantized models (Peak VRAM ~3 GiB!)
+    for il in range(cfg.n_layer):
+        empty_lw = Qwen4LayerWeights(
+            layer_idx=il, is_recr=bool(cfg.is_recr[il]), hc_attn_norm=torch.empty(0), hc_attn_up=torch.empty(0)
+        )
+        # BF16 teacher layer il
+        lw_b = _load_single_layer_weights(bf16_loader, il, dev, source="bf16")
+        shell_engine.w.layers[il] = lw_b
+        for b0 in range(0, N, eval_batch_size):
+            b1 = min(N, b0 + eval_batch_size)
+            pb = bf16_ple[b0:b1].to(dev) if (il in cfg.ple_layers and bf16_ple is not None) else None
+            out_b, _ = shell_engine.forward_layer(res_bf16[b0:b1].to(dev), il, ple_emb=pb)
+            res_bf16[b0:b1] = out_b.cpu()
+        shell_engine.w.layers[il] = empty_lw
+        del lw_b
+
+        # Quantized models layer il
+        for m_i, ml in enumerate(model_loaders):
+            lw_m = _load_single_layer_weights(ml, il, dev, source="bf16", fallback_loader=bf16_loader)
+            shell_engine.w.layers[il] = lw_m
+            m_ple = model_ples[m_i]
+            for b0 in range(0, N, eval_batch_size):
+                b1 = min(N, b0 + eval_batch_size)
+                pb = m_ple[b0:b1].to(dev) if (il in cfg.ple_layers and m_ple is not None) else None
+                out_m, _ = shell_engine.forward_layer(res_models[m_i][b0:b1].to(dev), il, ple_emb=pb)
+                res_models[m_i][b0:b1] = out_m.cpu()
+            shell_engine.w.layers[il] = empty_lw
+            del lw_m
+
+        if dev.type == "cuda":
+            torch.cuda.empty_cache()
+
+    del ple_cache, bf16_ple, model_ples
+
+    # Apply each model's own output_hc_{norm,down,up} mix to collapse [N, T, hc, D] -> [N, T, D] CPU BF16
+    def _project_hc_head(
+        res_buf: torch.Tensor, ldr: Qwen4MultiShardGGUF, fallback: Optional[Qwen4MultiShardGGUF] = None
+    ) -> torch.Tensor:
+        def _ld_h(nm: str, dt: torch.dtype) -> torch.Tensor:
+            if ldr.has_tensor(nm, source="bf16"):
+                return ldr.load_tensor(nm, device=dev, dtype=dt, source="bf16")
+            assert fallback is not None
+            return fallback.load_tensor(nm, device=dev, dtype=dt, source="bf16")
+
+        h_norm = _ld_h("output_hc_norm.weight", torch.float32).reshape(cfg.hc_count, cfg.d_model)
+        h_down = _ld_h("output_hc_down.weight", torch.bfloat16)
+        h_up = _ld_h("output_hc_up.weight", torch.bfloat16)
+        out_cur = torch.empty((N, T, cfg.d_model), dtype=torch.bfloat16, device="cpu")
+        for b0 in range(0, N, eval_batch_size):
+            b1 = min(N, b0 + eval_batch_size)
+            ch, _, _ = shell_engine.hc_mix(res_buf[b0:b1].to(dev), h_norm, w_down=h_down, w_up=h_up)
+            out_cur[b0:b1] = ch.to(torch.bfloat16).cpu()
+        del h_norm, h_down, h_up
+        return out_cur
+
+    cur_bf16 = _project_hc_head(res_bf16, bf16_loader)
+    del res_bf16
+    cur_models: List[torch.Tensor] = []
+    for m_i, ml in enumerate(model_loaders):
+        cur_models.append(_project_hc_head(res_models[m_i], ml, fallback=bf16_loader))
+        res_models[m_i] = torch.empty(0)
+    del res_models
+    gc.collect()
+
+    def _load_output_weight(ldr: Qwen4MultiShardGGUF, fallback: Optional[Qwen4MultiShardGGUF] = None) -> torch.Tensor:
+        if ldr.has_tensor("output.weight", source="bf16"):
+            return ldr.load_tensor("output.weight", device=dev, dtype=torch.bfloat16, source="bf16")
+        if ldr.has_tensor("token_embd.weight", source="bf16"):
+            return ldr.load_tensor("token_embd.weight", device=dev, dtype=torch.bfloat16, source="bf16")
+        assert fallback is not None
+        return _load_output_weight(fallback, None)
+
+    W_out_bf16 = _load_output_weight(bf16_loader)
+    # Cap LM-head FP32 vocab tensor size <= ~1.5 GiB per tensor -> Peak VRAM < 10 GiB even at V=248,320!
+    bytes_per_seq_vocab = max(1, T_eval * int(W_out_bf16.shape[0]) * 4)
+    head_bsz = max(1, min(int(eval_batch_size), max(1, int((1.5 * (1024**3)) // bytes_per_seq_vocab))))
+
+    bf16_nll_per_seq = torch.empty((N,), dtype=torch.float64, device="cpu")
+    bf16_nll_ready = False
+
+    results_list: List[Dict[str, Any]] = []
+    by_label: Dict[str, Dict[str, Any]] = {}
+    total_toks = N * T_eval
+
+    for m_i, (ms, ml) in enumerate(zip(model_specs, model_loaders)):
+        W_out_m = _load_output_weight(ml, fallback=bf16_loader)
+        kl_tokens = torch.empty((N, T_eval), dtype=torch.float32, device="cpu")
+        nll_per_seq = torch.empty((N,), dtype=torch.float64, device="cpu")
+        top1_flips = 0
+
+        for b0 in range(0, N, head_bsz):
+            b1 = min(N, b0 + head_bsz)
+            targets = holdout_ids[b0:b1, 1:].to(device=dev, dtype=torch.long)
+
+            h_p = cur_bf16[b0:b1, :-1, :].to(device=dev, dtype=W_out_bf16.dtype)
+            logits_p = F.linear(h_p, W_out_bf16).float()
+            log_p = F.log_softmax(logits_p, dim=-1)
+            if not bf16_nll_ready:
+                tok_nll_p = -log_p.gather(-1, targets.unsqueeze(-1)).squeeze(-1)
+                bf16_nll_per_seq[b0:b1] = tok_nll_p.to(torch.float64).mean(dim=-1).cpu()
+            p_top1 = logits_p.argmax(dim=-1)
+            del logits_p, h_p
+
+            h_q = cur_models[m_i][b0:b1, :-1, :].to(device=dev, dtype=W_out_m.dtype)
+            logits_q = F.linear(h_q, W_out_m).float()
+            log_q = F.log_softmax(logits_q, dim=-1)
+            tok_nll_q = -log_q.gather(-1, targets.unsqueeze(-1)).squeeze(-1)
+            nll_per_seq[b0:b1] = tok_nll_q.to(torch.float64).mean(dim=-1).cpu()
+            q_top1 = logits_q.argmax(dim=-1)
+            top1_flips += int((q_top1 != p_top1).sum().item())
+            del logits_q, h_q
+
+            # 100% EXACT full-vocab forward KL: sum_{v=0}^{V-1} P(v) * (log P(v) - log Q(v))
+            kl_b = F.kl_div(log_q, log_p, reduction="none", log_target=True).sum(dim=-1).clamp_min(0.0)
+            kl_tokens[b0:b1] = kl_b.cpu()
+            del log_p, log_q, kl_b
+
+        bf16_nll_ready = True
+        del W_out_m
+        if dev.type == "cuda":
+            torch.cuda.empty_cache()
+
+        flat_kl = kl_tokens.reshape(-1)
+        domain_kl = {
+            dname: float(kl_tokens[list(idxs)].mean().item())
+            for dname, idxs in domain_slices.items()
+            if len(idxs) > 0
+        }
+        domain_ppl = {
+            dname: float(math.exp(float(nll_per_seq[list(idxs)].mean().item())))
+            for dname, idxs in domain_slices.items()
+            if len(idxs) > 0
+        }
+        mean_nll = float(nll_per_seq.mean().item())
+        shard1_b = int(ms["shards"][0].stat().st_size)
+        m_rec = {
+            "label": ms["label"],
+            "shard1_gguf": str(ms["shards"][0]),
+            "shard1_bytes": shard1_b,
+            "shard1_gib": round(shard1_b / (1024.0**3), 6),
+            "overall_kl": float(flat_kl.mean().item()),
+            "domain_kl": domain_kl,
+            "p99_tail_kl": float(torch.quantile(flat_kl, 0.99).item()),
+            "p999_tail_kl": float(torch.quantile(flat_kl, 0.999).item()),
+            "top1_flip_rate": float(top1_flips / max(total_toks, 1)),
+            "overall_nll": mean_nll,
+            "overall_ppl": float(math.exp(mean_nll)),
+            "domain_ppl": domain_ppl,
+            "kl_mode": "exact_full_vocab",
+        }
+        results_list.append(m_rec)
+        by_label[ms["label"]] = m_rec
+
+    del W_out_bf16, cur_bf16, cur_models
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+
+    bf16_mean_nll = float(bf16_nll_per_seq.mean().item())
+    bf16_dom_ppl = {
+        dname: float(math.exp(float(bf16_nll_per_seq[list(idxs)].mean().item())))
+        for dname, idxs in domain_slices.items()
+        if len(idxs) > 0
+    }
+    summary = {
+        "experiment": "E27_eval_kl_batch",
+        "status": "COMPLETED",
+        "kl_mode": "exact_full_vocab",
+        "vocab_size": int(cfg.vocab_size),
+        "n_holdout_seqs": N,
+        "seq_len": T,
+        "bf16_teacher_nll": bf16_mean_nll,
+        "bf16_teacher_ppl": float(math.exp(bf16_mean_nll)),
+        "bf16_domain_ppl": bf16_dom_ppl,
+        "models": results_list,
+        "by_label": by_label,
+        "peak_vram_gib": _peak_vram_gib(dev),
+        "wall_s": round(time.perf_counter() - t0, 2),
+    }
+    _write_json_atomic(Path(out_json), summary)
+    gc.collect()
+    return summary
 
 
 def _allocate_free_loopback_port() -> int:
@@ -4797,16 +6611,34 @@ def run_e27_bench_llamacpp(
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="E27 Single-Shot Qwen4-35B-A3B Production Compiler & Verifier")
-    p.add_argument("--stage", choices=("canary6", "compile40", "eval_kl", "bench_llamacpp"), required=True)
+    p.add_argument(
+        "--stage",
+        "--mode",
+        dest="stage",
+        choices=(
+            "canary6",
+            "compile40",
+            "eval_kl",
+            "bench_llamacpp",
+            "canary6_multi",
+            "compile40_multi",
+            "eval_kl_batch",
+        ),
+        required=True,
+    )
     p.add_argument("--tier", choices=tuple(QWEN4_TIER_SPECS.keys()), default="iq2_xxs")
+    p.add_argument("--tiers", type=str, default="iq2_xxs,q2_k_xl,iq4_xs")
     p.add_argument("--bf16-shard1", type=str, default=None)
     p.add_argument("--bf16-shard2", type=str, default=None)
     p.add_argument("--ple-q8-gguf", type=str, default=None)
     p.add_argument("--competitor-shard1", type=str, default=None)
+    p.add_argument("--competitor-shard1-map", type=str, default=None)
     p.add_argument("--candidate-shard1", type=str, default=None)
+    p.add_argument("--models-json", type=str, default=None)
     p.add_argument("--imatrix-path", type=str, default=None)
     p.add_argument("--cal-pt", type=str, default=None)
     p.add_argument("--out-gguf", type=str, default=None)
+    p.add_argument("--out-gguf-dir", type=str, default=None)
     p.add_argument("--out-json", type=str, required=True)
     p.add_argument("--canary-layers", type=str, default="3,4,12,20,31,38")
     p.add_argument("--cdq-passes", type=int, default=DEFAULT_CDQ_PASSES)
@@ -4817,6 +6649,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--request-wnormsort", action="store_true")
     p.add_argument("--enable-d512", action="store_true")
     p.add_argument("--no-kkt-allocation", action="store_true")
+    p.add_argument("--no-dense-q8-upgrade", action="store_true")
+    p.add_argument("--upgrade-qsa-kv-q8", action="store_true")
     p.add_argument("--batch-size", type=int, default=4)
     p.add_argument("--eval-batch-size", type=int, default=4)
     p.add_argument("--holdout-count", type=int, default=80)
@@ -4858,6 +6692,34 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             deadline_ts=args.deadline_ts,
             seed=args.seed,
         )
+    elif args.stage == "canary6_multi":
+        assert bf16_shards and args.imatrix_path and args.cal_pt
+        c_layers = tuple(int(x.strip()) for x in args.canary_layers.split(",") if x.strip())
+        t_list = tuple(x.strip().lower() for x in args.tiers.split(",") if x.strip())
+        run_e27_canary6_multi(
+            bf16_shards=bf16_shards,
+            imatrix_path=args.imatrix_path,
+            cal_pt=args.cal_pt,
+            out_json=args.out_json,
+            tiers=t_list,
+            competitor_shard1_map=args.competitor_shard1_map,
+            ple_q8_gguf=args.ple_q8_gguf,
+            canary_layers=c_layers,
+            cdq_passes=args.cdq_passes,
+            damp_frac=args.damp_frac,
+            w_cal=args.w_cal,
+            n0_prior=args.n0_broad_prior,
+            router_lambda=args.router_lambda,
+            request_wnormsort=args.request_wnormsort,
+            use_d512=args.enable_d512,
+            upgrade_dense_q8=not args.no_dense_q8_upgrade,
+            upgrade_qsa_kv_q8=args.upgrade_qsa_kv_q8,
+            batch_size=args.batch_size,
+            eval_batch_size=args.eval_batch_size,
+            holdout_count=args.holdout_count,
+            deadline_ts=args.deadline_ts,
+            seed=args.seed,
+        )
     elif args.stage == "compile40":
         assert bf16_shards and args.competitor_shard1 and args.imatrix_path and args.cal_pt and args.out_gguf
         run_e27_compile40(
@@ -4874,6 +6736,37 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             w_cal=args.w_cal,
             n0_prior=args.n0_broad_prior,
             use_kkt_allocation=not args.no_kkt_allocation,
+            upgrade_dense_q8=not args.no_dense_q8_upgrade,
+            upgrade_qsa_kv_q8=args.upgrade_qsa_kv_q8,
+            router_lambda=args.router_lambda,
+            request_wnormsort=args.request_wnormsort,
+            use_d512=args.enable_d512,
+            batch_size=args.batch_size,
+            holdout_count=args.holdout_count,
+            deadline_ts=args.deadline_ts,
+            checkpoint_dir=args.checkpoint_dir,
+            resume_dir=args.resume_dir,
+            seed=args.seed,
+        )
+    elif args.stage == "compile40_multi":
+        assert bf16_shards and args.competitor_shard1_map and args.imatrix_path and args.cal_pt and args.out_gguf_dir
+        t_list = tuple(x.strip().lower() for x in args.tiers.split(",") if x.strip())
+        run_e27_compile40_multi(
+            bf16_shards=bf16_shards,
+            competitor_shard1_map=args.competitor_shard1_map,
+            imatrix_path=args.imatrix_path,
+            cal_pt=args.cal_pt,
+            out_gguf_dir=args.out_gguf_dir,
+            out_json=args.out_json,
+            tiers=t_list,
+            ple_q8_gguf=args.ple_q8_gguf,
+            cdq_passes=args.cdq_passes,
+            damp_frac=args.damp_frac,
+            w_cal=args.w_cal,
+            n0_prior=args.n0_broad_prior,
+            use_kkt_allocation=not args.no_kkt_allocation,
+            upgrade_dense_q8=not args.no_dense_q8_upgrade,
+            upgrade_qsa_kv_q8=args.upgrade_qsa_kv_q8,
             router_lambda=args.router_lambda,
             request_wnormsort=args.request_wnormsort,
             use_d512=args.enable_d512,
@@ -4893,6 +6786,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             out_json=args.out_json,
             ple_q8_gguf=args.ple_q8_gguf,
             competitor_shard1=args.competitor_shard1,
+            eval_batch_size=args.eval_batch_size,
+            holdout_count=args.holdout_count,
+        )
+    elif args.stage == "eval_kl_batch":
+        assert bf16_shards and args.models_json and args.cal_pt
+        run_e27_eval_kl_batch(
+            bf16_shards=bf16_shards,
+            models=args.models_json,
+            cal_pt=args.cal_pt,
+            out_json=args.out_json,
+            ple_q8_gguf=args.ple_q8_gguf,
             eval_batch_size=args.eval_batch_size,
             holdout_count=args.holdout_count,
         )

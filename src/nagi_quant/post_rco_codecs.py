@@ -58,6 +58,7 @@ TYPE_IQ2_XXS = 16
 TYPE_IQ2_XS = 17
 TYPE_IQ3_XXS = 18
 TYPE_IQ1_S = 19
+TYPE_IQ4_NL = 20
 TYPE_IQ3_S = 21
 TYPE_IQ2_S = 22
 TYPE_IQ4_XS = 23
@@ -76,6 +77,7 @@ HOMOGENEOUS_SPECS: Dict[int, Tuple[int, int, Optional[int]]] = {
     TYPE_IQ2_S: (256, 82, 0),
     TYPE_IQ3_XXS: (256, 98, 0),
     TYPE_IQ3_S: (256, 110, 0),
+    TYPE_IQ4_NL: (32, 18, 0),
     TYPE_Q3_K: (256, 110, 108),
     TYPE_IQ4_XS: (256, 136, 0),
     TYPE_Q6_K: (256, 210, 208),
@@ -114,6 +116,7 @@ TYPE_NAMES: Dict[int, str] = {
     TYPE_IQ2_S: "IQ2_S",
     TYPE_IQ3_XXS: "IQ3_XXS",
     TYPE_IQ3_S: "IQ3_S",
+    TYPE_IQ4_NL: "IQ4_NL",
     TYPE_IQ4_XS: "IQ4_XS",
 }
 
@@ -503,6 +506,10 @@ def _dequant_chunk_torch(b: torch.Tensor, qtype_id: int, tbl: Dict[str, Any]) ->
         idx = (qs | (qh_sh << 8)).long()
         grid = tbl["grids"][TYPE_IQ3_S][idx].reshape(n, 8, 4, 8)
         return (db * grid * signs).reshape(n, 256)
+    if qtype_id == TYPE_IQ4_NL:
+        d = _fp16_le(b[:, :2])
+        qs = ((b[:, 2:18].to(torch.int32).unsqueeze(1) >> tbl["s04"].reshape(1, 2, 1)) & 0x0F).reshape(n, 32).long()
+        return d * tbl["kvalues_iq4nl"][qs]
     if qtype_id == TYPE_IQ4_XS:
         d = _fp16_le(b[:, :2])
         sh = _u16_le(b[:, 2:4])  # (n, 1)

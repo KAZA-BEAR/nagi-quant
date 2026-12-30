@@ -1,0 +1,163 @@
+---
+base_model:
+- Qwen/Qwen4-35B-A3B
+base_model_relation: quantized
+quantized_by: nagisanzeninz
+tags:
+- gguf
+- llama.cpp
+- quantization
+- moe
+- qwen4
+- 2-bit
+- iq2_xxs
+- q2_k_xl
+- iq4_xs
+- nagi-quant
+- nagi-e27
+- coding
+- reasoning
+license: apache-2.0
+---
+
+[![GitHub · NAGI-QUANT](https://img.shields.io/badge/GitHub-NAGI--QUANT-1647AA?logo=github&logoColor=white&labelColor=101F39&style=flat-square)](https://github.com/nagisanzenin/nagi-quant) [![Zenodo](https://img.shields.io/badge/Zenodo-263D66?style=flat-square)](https://doi.org/10.5281/zenodo.25729028) [![Report v3 PDF](https://img.shields.io/badge/Report%20v3%20PDF-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/paper/nagi_quant_theory_v3.pdf) [![Experiments](https://img.shields.io/badge/Experiments-263D66?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/blob/main/experiments/INDEX.md) [![Lean 4 · 24 Pillars](https://img.shields.io/badge/Lean%204-24%20Pillars%20%C2%B7%20315%20Thms-1647AA?style=flat-square)](https://github.com/nagisanzenin/nagi-quant/tree/main/formal)
+
+**[Cite NAGI](https://doi.org/10.5281/zenodo.25729028)** · [Research repo](https://github.com/nagisanzenin/nagi-quant) · [Pillar XXIV Lean 4 proof](https://github.com/nagisanzenin/nagi-quant/blob/main/formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean) · [GGUF Tier Forensics](https://github.com/nagisanzenin/nagi-quant/blob/main/docs/GGUF_MARKET_META_AND_HARDWARE_TIERS.md)
+
+![NAGI E27 • Qwen4-35B-A3B • Three stock-GGUF MoE tiers sharing one 10.73 GiB Q4 PLE shard: 11.55 GiB IQ2_XXS (−4.43% WT2 PPL, +6.43 pp IFEval p=.029, −26.2% tokens), 15.05 GiB Q2_K_XL (7.5509 PPL — beats Unsloth 19.11 GiB IQ4_XS in 4.06 GiB less VRAM), and 19.11 GiB IQ4_XS](assets/cover.png)
+
+## Choose your build
+
+This repository ships **three** pure weight-space stock-GGUF builds of [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (`256`-expert MoE + Gated DeltaNet + Hyper-Connections + Per-Layer Embeddings) compiled with **NAGI E27** (Imatrix-Anchored Correlation-Transport Schur-CDQ, Exact 40-Layer KKT Bit Allocation, and `Boundary Law #35` Bitrate-Adaptive Shrinkage) for unmodified `llama.cpp` — zero custom kernels, zero distillation, and bit-identical compatibility with `mmproj-BF16.gguf`.
+
+Every tier pairs a quantized **Shard-1 GPU Core (`911` tensors)** with the exact **shared `10.73 GiB` Q4 Per-Layer Embedding Shard-2** (`-00002-of-00002.gguf`, automatically loaded by `llama.cpp` when placed in the same directory).
+
+![Three-tier lineup comparing Nagi-E27-IQ2_XXS (11.55 GiB, WT2 PPL 7.8577 vs 8.2221 Unsloth, IFEval loose 87.15% vs 80.72% p=.029, EvalPlus+ 87.28% with −22.7% tokens), Nagi-E27-Q2_K_XL (15.05 GiB, WT2 PPL 7.5509 vs 7.6569 Unsloth and 7.6934 Unsloth 19.11G IQ4_XS), and Nagi-E27-IQ4_XS (19.11 GiB, WT2 PPL 7.7014 vs 7.6934 tie, 40/40 layers accepted)](assets/lineup.png)
+
+- **[Download Nagi-E27-IQ2_XXS · 11.55 GiB GPU Core (+ 10.73 GiB PLE) ↓](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-IQ2_XXS)** — **Extreme 2-Bit Flagship (`12 GB VRAM` + RAM offload / `24 GB` Mac).** Exact **`+0 B`** match to `Unsloth UD-IQ2_XXS`. Cuts full WikiText-2 PPL **`−0.3644` (`−4.43%`, `>4.5σ`)**, closing **`64.5%`** of the gap to `15.05 GiB` Unsloth (`−3.50 GiB` VRAM). Sweeps **4/4 Google `IFEval`** metrics (**`+6.43 pp` prompt loose [`p = 0.029`]**, **`+5.62 pp` strict [`31–17`]**, **`+38.3%`** more completed prompts, **`−26.2%`** fewer tokens, **`0` loops**), and edges **`EvalPlus+`** (`87.28% vs 86.90%`) with **`−22.7%`** fewer tokens and **`−33.9%`** fewer errors.
+- **[Download Nagi-E27-Q2_K_XL · 15.05 GiB GPU Core (+ 10.73 GiB PLE) ↓](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-Q2_K_XL)** — **Daily-Driver Sweet Spot (`16 GB VRAM` / `24–32 GB` Mac).** **`1.00 MiB` smaller** than `Unsloth UD-Q2_K_XL`, upgrades all `120` shared-expert (`shexp`) tensors to `Q8_0`, and hits **`7.5509` WT2 PPL** (`−0.1060` / `−1.38%` vs `Unsloth UD-Q2_K_XL` `7.6569`) — **beating Unsloth's `19.11 GiB` `UD-IQ4_XS` (`7.6934`) by `−0.1425 PPL` in `4.06 GiB` less VRAM**.
+- **[Download Nagi-E27-IQ4_XS · 19.11 GiB GPU Core (+ 10.73 GiB PLE) ↓](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-IQ4_XS)** — **4-Bit Archival Tier (`24 GB VRAM` / `32 GB` Mac).** **`1.25 MiB` smaller** than `Unsloth UD-IQ4_XS`, `40/40 (100%)` layers accepted with `80 hc_up → Q8_0` (`−13.35%` 40L guard loss). Full WT2 PPL is a statistical tie (`7.7014 vs 7.6934`, `0.1σ`) — **for most 16–32 GB users we recommend `Nagi-E27-Q2_K_XL` (`15.05 GiB`, `7.5509` PPL) above**.
+- **[Download Vision Projector · `mmproj-BF16.gguf` (861 MiB) ↓](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/resolve/main/mmproj-BF16.gguf)** — Optional multimodal vision projector (bit-identical compatibility across all 3 tiers).
+
+[Quick start](#quick-start) · [Tier 1: IQ2_XXS (11.55 GiB)](#tier-1-extreme-2-bit-flagship-1155-gib-nagi-e27-iq2_xxs) · [Tier 2 & 3: Q2_K_XL & IQ4_XS](#tier-2--3-daily-driver-1505-gib--4-bit-1911-gib) · [Method & Boundary Law #35](#quantization-method) · [Verification](#research-and-verification)
+
+---
+
+## Quick start
+
+Install [llama.cpp](https://github.com/ggml-org/llama.cpp) and the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli), download ONE tier folder (includes both Shard-1 and the auto-loaded `10.73 GiB` PLE Shard-2), then launch `llama-server`:
+
+```bash
+# Pick ONE tier (recommended: Nagi-E27-IQ2_XXS for 12GB VRAM / 24GB Mac, or Nagi-E27-Q2_K_XL for 16GB VRAM):
+TIER=Nagi-E27-IQ2_XXS   # 11.55 GiB GPU core + 10.73 GiB PLE (Flagship 2-bit: 7.8577 PPL, +6.43 pp IFEval)
+# TIER=Nagi-E27-Q2_K_XL # 15.05 GiB GPU core + 10.73 GiB PLE (Best overall PPL: 7.5509, beats Unsloth 19.1G IQ4_XS)
+# TIER=Nagi-E27-IQ4_XS  # 19.11 GiB GPU core + 10.73 GiB PLE (4-bit archival tier)
+
+hf download nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF --include "${TIER}/*" --local-dir .
+
+llama-server -m "${TIER}/Qwen4-35B-A3B-${TIER}-00001-of-00002.gguf" \
+  -ngl 99 -fa on --jinja \
+  -c 16384 --cache-type-k q8_0 --cache-type-v q8_0 \
+  --temp 0.6 --top-p 0.95 --top-k 20 \
+  --chat-template-kwargs '{"reasoning_effort": "low"}'
+```
+
+Open [localhost:8080](http://localhost:8080) once the server starts. Add `--mmproj mmproj-BF16.gguf` for vision input. If GPU VRAM is `12–16 GB`, offload the `10.73 GiB` Per-Layer Embedding table to CPU RAM with `-ot "per_layer_token_embd=CPU"` while keeping all 40 MoE layers on GPU!
+
+---
+
+## Tier 1 · Extreme 2-Bit Flagship · 11.55 GiB (Nagi-E27-IQ2_XXS)
+
+Paired evaluation on unmodified `llama.cpp` against `Unsloth UD-IQ2_XXS` (`12,396,617,824 B`, exact `+0 B` match, identical `10.73 GiB` Q4 PLE). Across 40 MoE layers, `39/40 (97.5%)` pass strict 5-domain held-out guards (`−29.10%` 40L guard loss), delivering a **`>4.5σ` WikiText-2 PPL cut (`−4.43%`)**, a **statistically significant `+6.43 pp` Google `IFEval` prompt-loose win (`p = 0.029`)**, **`−22.7%` to `−26.2%` shorter responses**, and **`0` loops on `IFEval`**.
+
+{{iq2xxs_paired}}
+
+<details>
+<summary>Full 11.55 GiB paired benchmarks: Google IFEval, EvalPlus & 6-layer 5-domain BF16 KL (3 figures)</summary>
+
+**Paired 95% confidence intervals** (pp, `Nagi-E27-IQ2_XXS` minus `Unsloth UD-IQ2_XXS`, same H200 dual-packed container, same wall-clock budget):
+- **Google `IFEval` prompt loose (`249` paired)** · **`+1.20` to `+12.05 pp`** (`32–16`, McNemar `p = 0.0293`, perm `p = 0.0283`)
+- **Google `IFEval` prompt strict (`249` paired)** · **`+0.40` to `+11.24 pp`** (`31–17`, McNemar `p = 0.0595`, perm `p = 0.0588`)
+- **Google `IFEval` inst. loose / strict (`249` paired)** · `−0.60` to `+5.56` (`33–18`) / `−1.20` to `+5.29` (`32–19`)
+- **`EvalPlus` Overall+ `pass@2` (`519` paired, `1,008` samples)** · `−1.73` to `+2.31 pp` (`16–14`, `p = 0.856`)
+- **`EvalPlus` Overall Base `pass@2` (`519` paired)** · `−2.31` to `+0.77 pp` (`6–10`, `p = 0.454` — honest disclosure)
+
+### Google IFEval instruction following (`11.55 GiB`)
+
+{{iq2xxs_ifeval}}
+
+Inside an identical `706s` dual-packed H200 window (`-np 48`, `temp=0.0`, `reasoning_effort=low`), `Nagi-E27-IQ2_XXS` completed **`350/541` (`0` loops, `641.6` tok/reply)** while `Unsloth UD-IQ2_XXS` completed **`253/541` (`1` loop, `869.5` tok/reply)** — **`+38.3%` more completed prompts** and **`−26.2%` fewer rambling tokens**. Across all **`249` common paired prompts**, `Nagi-E27` swept **4/4** strict and loose metrics, reaching statistical significance on prompt-level loose (`87.15% vs 80.72%`, **`+6.43 pp`**, `32–16`, `p = 0.029`) and full CI above zero on prompt-level strict (`81.93% vs 76.31%`, **`+5.62 pp`**, `31–17`). On all completed prompts (`n = 350 vs 253`), the margin widens to **`84.00% vs 75.89%` (`+8.11 pp` strict)** and **`88.57% vs 80.24%` (`+8.33 pp` loose)**.
+
+### EvalPlus code generation (`11.55 GiB`)
+
+{{iq2xxs_evalplus}}
+
+Inside an identical `1,316s` dual-packed H200 budget (`542 × 2 = 1,084` attempts each, `temp=0.6`, `top_p=0.95`), `Nagi-E27-IQ2_XXS` completed **`1,045/1,084` (`39` errors, `1` loop = `99.90%` zero-loop, `290.1` tok/reply)** vs **`1,025/1,084` (`59` errors, `2` loops = `99.80%`, `375.5` tok/reply)** for Unsloth (**`−22.7%` fewer tokens**, **`−33.9%` fewer runtime errors**). On `519` paired problems (`1,008` samples), `Nagi-E27` edged **`Overall+ pass@2` (`87.28% vs 86.90%`, `+0.39 pp`, `16–14`)** and **`MBPP+ pass@2` (`85.15% vs 84.59%`, `+0.56 pp`)**, tied **`HumanEval+ pass@2` (`91.98% vs 91.98%`; all graded `n=163`: `92.02% vs 91.41%`)**, and trailed slightly on saturated **`Overall Base pass@2` (`97.11% vs 97.88%`, `p = 0.454`)**.
+
+### 5-domain BF16 KL canary (`11.55 GiB`, 6 layers only, zero KKT)
+
+{{iq2xxs_canary_kl}}
+
+Before compiling all 40 layers, replacing **only 5 of 40 layers (`12.5%` of the model, zero KKT reallocation)** on `e26_cal_v1` holdout (`80 × 1024` tokens across 5 zero-leak domains including cross-dataset OOD `agentic`) cut full 40-layer BF16 KL by **`−6.85%` (`0.04303 → 0.04008`)** — winning **5/5 domains** (`Code −20.89%`, `IFEval −8.47%`, `FineWeb −5.01%`, cross-dataset OOD `Agentic −4.34%`, `Math −3.68%`) while reducing both **`p99` (`−11.33%`)** and **`p99.9` (`−0.96%`)** tails.
+
+</details>
+
+---
+
+## Tier 2 & 3 · Daily Driver (15.05 GiB) & 4-Bit (19.11 GiB)
+
+Full WikiText-2 perplexity evaluated sequentially on stock `/app/llama-perplexity -c 512 -ngl 99 -fa on -b 512` across all **6 Nagi-E27 and Unsloth builds** using their exact shipped `10.73 GiB` Q4 PLE Shard-2:
+
+{{ppl_ladder_all3}}
+
+- **Why `Nagi-E27-Q2_K_XL` (`15.05 GiB`) beats `Unsloth UD-IQ4_XS` (`19.11 GiB`):** `Unsloth UD-Q2_K_XL` (`7.6569`) benefits from Unsloth's newer recipe over their older Dec-7 `UD-IQ4_XS` (`7.6934`). By upgrading all **`120` shared-expert (`shexp`)** tensors to `Q8_0`, running exact 40-layer KKT allocation (`−1.00 MiB` net smaller), and applying `Boundary Law #35` (`η_floor = 0.50`) Schur-CDQ (`29/40` layers accepted, `−12.62%` guard loss), **`Nagi-E27-Q2_K_XL` reaches `7.5509 ± 0.0528` PPL** — beating `UD-Q2_K_XL` by `−0.1060` (`−1.38%`) **and beating `19.11 GiB` `UD-IQ4_XS` by `−0.1425` (`−1.85%`) in `4.06 GiB` less VRAM**.
+- **Honest empirical scaling law (`IQ4_XS` `19.11 GiB`):** At 4.53 bpw, `Nagi-E27-IQ4_XS` achieves `40/40 (100%)` layer acceptance (`−13.35%` 40L guard loss) and upgrades `80 hc_up` tensors to `Q8_0` in `1.25 MiB` less space, yet full WikiText-2 PPL ties Unsloth (`7.7014 vs 7.6934`, `+0.0080` = `0.1σ`). Because `IQ4_XS`'s WikiText-2 floor is dominated by Unsloth's legacy dense/output quant layout, **`Nagi-E27`'s largest user-facing wins live at 2-bit (`11.55 GiB`) and 3.5-bit (`15.05 GiB`)**.
+
+---
+
+## Quantization method
+
+All three builds are compiled directly from `Qwen/Qwen4-35B-A3B` BF16 into stock `911`-tensor GGUF Shard-1 files (`alignment = 32`, `0` custom kernels, `0` distillation steps) under **Lean 4 Pillar XXIV (`315` machine-checked theorems, `24/24` pillars, `0 sorry`)**:
+
+1. **Imatrix-Anchored Correlation-Transport Hessian (`T24a`).** Combines Unsloth's broad `380,928`-token imatrix sufficient statistics (`D_broad`, rescuing `count = 1` cold experts via Empirical-Bayes layer-mean shrinkage `N_0 = 64`) with in-VRAM full-covariance correlation transport `H_anchor = D_broad^{1/2} R_shrunk D_broad^{1/2}` (`0.0` diagonal drift).
+2. **`Boundary Law #35` — Bitrate-Dependent OOD Correlation Shrinkage.** Discovered live during Qwen4 canary validation and proved via GGML OOD simulation: uniform aggressive shrinkage (`η_floor = 0.12`, `η_med = 0.18`) wins `30/30` domain cells at 2-bit (`IQ2_XXS`) but overfits narrow calibration off-diagonals onto cross-dataset OOD `agentic` and deep `fineweb` at 3-bit/4-bit where base MSE is `5×–20×` smaller. Setting tier-adaptive shrinkage **`η_floor = 0.30` (`IQ2_XXS`) / `0.50` (`Q2_K_XL`) / `0.62` (`IQ4_XS`)** + calibrated `p999_tol = 1.25` flipped the hardest semantic layer `L20` from `0/3 → 3/3` and raised 40-layer acceptance to **`97.5%` / `72.5%` / `100.0%`**.
+3. **Exact 40-Layer KKT Dynamic Programming + Dense `Q8_0` Arbitrage.** Allocates per-layer MoE bitwidths subject to strict `≤ competitor_bytes` caps while funding high-ROI `Q8_0` dense upgrades (`120 shexp` on `Q2_K_XL`, `80 hc_up` on `IQ4_XS`).
+4. **Hard Boundary Laws `#33` & `#34` + `T24b` Monotone Deployed-Stream Guard.** Disables router-coupled bias (`router_lambda = 0.0`, Law #33) and `WNormSort` (`CV < 0.15`, Law #34), and checks every single layer on held-out 5-domain deployed activations before acceptance (`0.0` guard regression).
+
+{{law35_ablation}}
+
+## Research and verification
+
+**[GitHub · nagisanzenin/nagi-quant](https://github.com/nagisanzenin/nagi-quant)** hosts the full E27 compiler, Lean 4 formal proofs (**24/24 pillars, 315 machine-checked theorems, 0 `sorry`**), **35 Empirical Boundary Laws**, and raw JSON receipts.
+
+- **Lean 4 Pillar XXIV:** [`formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean`](https://github.com/nagisanzenin/nagi-quant/blob/main/formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean)
+- **Compiler & Orchestrator:** [`src/nagi_quant/qwen4_e27_compiler.py`](https://github.com/nagisanzenin/nagi-quant/blob/main/src/nagi_quant/qwen4_e27_compiler.py) · [`scripts/modal_e27_qwen4.py`](https://github.com/nagisanzenin/nagi-quant/blob/main/scripts/modal_e27_qwen4.py) · [`scripts/modal_e27_promo_bench.py`](https://github.com/nagisanzenin/nagi-quant/blob/main/scripts/modal_e27_promo_bench.py)
+- **Raw Receipts:** [`experiments/receipts/e27_qwen4_3tier/`](https://github.com/nagisanzenin/nagi-quant/tree/main/experiments/receipts/e27_qwen4_3tier)
+
+### Limitations & honest disclosures
+
+- **Downstream coverage:** Paired `EvalPlus` (`n=519`) and Google `IFEval` (`n=249` paired / `350 vs 253` completed) were run on our flagship `11.55 GiB` `IQ2_XXS` tier inside our strict $22 cloud campaign cap; `Q2_K_XL` and `IQ4_XS` are verified via full 40-layer deployed-stream guards and full stock-`llama-perplexity` WikiText-2 PPL (both paired identically against Unsloth). LiveCodeBench v6 and `ISTA-DASLab` PPL hit container time bounds inside the same budget cap and are omitted rather than estimated.
+- **Partial `IFEval` window:** Both `IQ2_XXS` models ran simultaneously for an identical `706s` on one H200 (`Nagi` completed `350/541`, `Unsloth` completed `253/541`); paired accuracy is reported strictly on the `249` common completed prompts (and all-completed counts disclosed alongside).
+- **`IQ4_XS` tie:** At `19.11 GiB`, WT2 PPL ties Unsloth (`7.7014 vs 7.6934`); choose **`Nagi-E27-Q2_K_XL` (`15.05 GiB`, `7.5509`)** or **`Nagi-E27-IQ2_XXS` (`11.55 GiB`, `7.8577`)** for the clearest gains.
+
+<details>
+<summary>File sizes, exact byte specs & citation</summary>
+
+- **`Nagi-E27-IQ2_XXS`** · `12,396,617,824` bytes (`11.5453 GiB`, `+0 B` vs Unsloth) · `911` tensors · `file_type = 19`
+- **`Nagi-E27-Q2_K_XL`** · `16,160,489,568` bytes (`15.0506 GiB`, `−1,048,576 B` vs Unsloth) · `911` tensors · `file_type = 10`
+- **`Nagi-E27-IQ4_XS`** · `20,514,971,744` bytes (`19.1061 GiB`, `−1,310,720 B` vs Unsloth) · `911` tensors · `file_type = 30`
+- **Shared Shard-2 PLE (`-00002-of-00002.gguf`)** · `11,520,258,240` bytes (`10.7291 GiB`, Q4 PLE)
+- **Vision Projector (`mmproj-BF16.gguf`)** · `902,822,144` bytes (`861.0 MiB`)
+
+```bibtex
+@techreport{duong2026nagi,
+  author = {Duong, Quan},
+  title = {{Why Low-Bit Stock-GGUF Quantization Fails—and How to Reach Near-Lossless Fidelity: Empirical Boundary Laws, Machine-Checked Lean 4 Theorems, and Pure Weight-Space Compilation (Nagi-Quant)}},
+  institution = {Independent Researcher},
+  year = {2026},
+  doi = {10.5281/zenodo.25729028},
+  url = {https://doi.org/10.5281/zenodo.25729028}
+}
+```
+
+</details>

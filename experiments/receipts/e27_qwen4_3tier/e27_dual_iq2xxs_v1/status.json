@@ -1,0 +1,102 @@
+{
+  "status": "partial_deadline",
+  "pair_name": "iq2_xxs_vs_unsloth",
+  "canary": false,
+  "prompts_dir": "/results/cache/qwen4_35b/e27_promo_prompts",
+  "reasoning_effort": "low",
+  "chat_template_kwargs": {
+    "reasoning_effort": "low"
+  },
+  "seed_base": 202627,
+  "kv_config": {
+    "parallel": 48,
+    "total_ctx": 589824,
+    "effective_ctx_per_slot": 12288,
+    "ctx_sizing_mode": "slot_ctx_x_parallel",
+    "est_kv_q8_gib_per_server": 5.98,
+    "est_deltanet_ssm_gib_per_server": 2.81,
+    "est_both_servers_kv_plus_ssm_gib": 17.58,
+    "warn_low_per_slot_ctx": false
+  },
+  "boot_s": {
+    "model_a": 93.18,
+    "model_b": 93.11
+  },
+  "models": {
+    "model_a": {
+      "label": "nagi_e27_iq2_xxs",
+      "shard1": "/results/e27_compile40_multi_v2/ggufs/Qwen4-35B-A3B-Nagi-E27-IQ2_XXS-00001-of-00002.gguf",
+      "shard1_bytes": 12396617824,
+      "shard2": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+      "result": {
+        "model_label": "nagi_e27_iq2_xxs",
+        "port": 8081,
+        "out_dir": "/results/e27_dual_iq2xxs_v1/nagi_e27_iq2_xxs",
+        "suites": {
+          "evalplus": {
+            "suite": "evalplus",
+            "completed": 1045,
+            "total": 1084,
+            "resumed": 0,
+            "written_this_run": 1084,
+            "ok_written_this_run": 1045,
+            "errors": 39,
+            "loops": 1,
+            "truncations": 0,
+            "completion_tokens": 303149,
+            "zero_loop_rate": 0.999043,
+            "elapsed_s": 1315.7,
+            "status": "partial"
+          },
+          "livecodebench": {
+            "suite": "livecodebench",
+            "status": "skipped_deadline"
+          },
+          "ifeval": {
+            "suite": "ifeval",
+            "status": "skipped_deadline"
+          }
+        },
+        "all_complete": false
+      }
+    },
+    "model_b": {
+      "label": "unsloth_ud_iq2_xxs",
+      "shard1": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+      "shard1_bytes": 12396617824,
+      "shard2": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+      "result": {
+        "model_label": "unsloth_ud_iq2_xxs",
+        "port": 8082,
+        "out_dir": "/results/e27_dual_iq2xxs_v1/unsloth_ud_iq2_xxs",
+        "suites": {
+          "evalplus": {
+            "suite": "evalplus",
+            "completed": 1025,
+            "total": 1084,
+            "resumed": 0,
+            "written_this_run": 1084,
+            "ok_written_this_run": 1025,
+            "errors": 59,
+            "loops": 2,
+            "truncations": 0,
+            "completion_tokens": 384902,
+            "zero_loop_rate": 0.998049,
+            "elapsed_s": 1317.5,
+            "status": "partial"
+          },
+          "livecodebench": {
+            "suite": "livecodebench",
+            "status": "skipped_deadline"
+          },
+          "ifeval": {
+            "suite": "ifeval",
+            "status": "skipped_deadline"
+          }
+        },
+        "all_complete": false
+      }
+    }
+  },
+  "wall_s": 1411.81
+}

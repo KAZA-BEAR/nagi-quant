@@ -82,35 +82,46 @@ from nagi_quant.qwen4_e27_compiler import (
     DEFAULT_TAU_POOL,
     DEFAULT_W_CAL,
     E27_SUPPORTED_QTYPES,
+    GGML_REL_DISTORTION_CURVE,
     LAW33_DEFAULT_ROUTER_LAMBDA,
     LAW34_WNORMSORT_MIN_CV,
     QWEN4_EXPECTED_SHARD1_TENSORS,
     QWEN4_QSA_LAYERS,
     QWEN4_TIER_SPECS,
+    TIER_OUTPUT_FILENAMES,
     _choose_monotone_layer_baseline,
     _effective_imatrix_stats_for_pooling,
     _select_canary_hessian_device,
     _select_stratified_guard_subset,
     assemble_qwen4_shard1_gguf,
+    build_arg_parser,
     build_imatrix_anchored_hessian,
     build_qwen4_911_shard1_manifest,
+    build_qwen4_shard1_manifest,
     check_law34_wnormsort_gate,
     compute_expert_quadratic_loss,
     load_unsloth_imatrix,
+    main as e27_cli_main,
     pool_broad_diagonal_sufficient_stats,
     project_e27_timing_and_memory,
     qtype_nbytes,
+    quantize_dense_q8_0_ggml,
     quantize_e27_expert_banks_shared_h,
     quantize_e27_expert_layer,
     reconcile_kkt_swaps_monotone,
     resolve_qtype_id,
     run_e27_bench_llamacpp,
     run_e27_canary6,
+    run_e27_canary6_multi,
     run_e27_compile40,
+    run_e27_compile40_multi,
+    run_e27_eval_kl_batch,
     select_monotone_deployed_layer,
+    select_tier_dense_q8_upgrades,
     solve_qwen4_40l_kkt_plan,
 )
 from nagi_quant.qwen4_moe_canary import (
+    Qwen4ForwardEngine,
     Qwen4MultiShardGGUF,
     eb_shrink_expert_hessians,
 )
@@ -1409,3 +1420,614 @@ def test_audit_p1_4_and_5_tier_filetypes_modal_cache_headroom_and_legacy_wcal(tm
         n0_prior=64.0,
     )
     assert float(d_pooled_leg.mean().item()) < 2.35
+
+
+# ---------------------------------------------------------------------------
+# 11. E27 3-Tier Shared-Harvest Upgrades (1–6): Curve, 5 Tiers, Q8_0 Dense,
+#     `canary6_multi`, `compile40_multi` Disk-Backed Streaming, `eval_kl_batch`
+# ---------------------------------------------------------------------------
+
+def _build_mini_qwen4_tiered_shard1_gguf(
+    path: Path,
+    *,
+    n_experts: int = 16,
+    expert_qtypes: Tuple[int, int, int] = (TYPE_F32, TYPE_F32, TYPE_F32),
+    shexp_qtype: int = TYPE_F32,
+    hc_up_qtype: int = TYPE_F32,
+    qkv_gate_qtype: int = TYPE_F32,
+    attn_kv_qtype: int = TYPE_F32,
+    file_type: int = 1,
+    seed: int = 202711,
+) -> Dict[str, np.ndarray]:
+    """Create a realistic miniature 2-layer + `blk.40` MTP Qwen4 Shard-1 GGUF with configurable dense & MoE qtypes."""
+    rng = np.random.default_rng(seed)
+    E, d_m, d_ff, vocab = int(n_experts), 256, 256, 512
+    hc, low = 4, 256  # low=256 so hc_up (hc*d_m, low)=(1024, 256) is QK_K=256 aligned!
+    n_h, n_kv, hd = 4, 2, 64
+    n_kh, n_vh, d_st = 2, 4, 64
+    ple_n_heads, ple_hd = 4, 32
+
+    u64_mults = [0x9E3779B97F4A7C15, 0xBF58476D1CE4E5B9, 0x94D049BB133111EB]
+    u64_vsz = [64, 64, 64, 64]
+    u64_off = [0, 64, 128, 192]
+
+    w = gguf.GGUFWriter(str(path), arch="qwen4exp")
+    w.add_uint32("general.file_type", int(file_type))
+    w.add_uint16("split.no", 0)
+    w.add_uint16("split.count", 2)
+    w.add_int32("split.tensors.count", 60)
+    w.add_uint32("qwen4exp.block_count", 3)
+    w.add_uint32("qwen4exp.nextn_predict_layers", 1)
+    w.add_uint32("qwen4exp.embedding_length", d_m)
+    w.add_uint32("qwen4exp.vocab_size", vocab)
+    w.add_uint32("qwen4exp.hyper_connection.count", hc)
+    w.add_uint32("qwen4exp.hyper_connection.low_rank", low)
+    w.add_uint32("qwen4exp.expert_count", E)
+    w.add_uint32("qwen4exp.expert_used_count", 4)
+    w.add_uint32("qwen4exp.expert_feed_forward_length", d_ff)
+    w.add_uint32("qwen4exp.expert_shared_feed_forward_length", d_ff)
+    w.add_float32("qwen4exp.attention.layer_norm_rms_epsilon", 1e-6)
+    w.add_uint32("qwen4exp.attention.head_count", n_h)
+    w.add_uint32("qwen4exp.attention.head_count_kv", n_kv)
+    w.add_uint32("qwen4exp.attention.key_length", hd)
+    w.add_uint32("qwen4exp.attention.indexer.top_k", 2048)
+    w.add_uint32("qwen4exp.rope.dimension_count", 32)
+    w.add_float32("qwen4exp.rope.freq_base", 10000.0)
+    w.add_uint32("qwen4exp.full_attention_interval", 2)
+    w.add_array("qwen4exp.attention.recurrent_layers", [True, False])
+    w.add_uint32("qwen4exp.ssm.conv_kernel", 4)
+    w.add_uint32("qwen4exp.ssm.inner_size", n_vh * d_st)
+    w.add_uint32("qwen4exp.ssm.state_size", d_st)
+    w.add_uint32("qwen4exp.ssm.time_step_rank", n_vh)
+    w.add_uint32("qwen4exp.ssm.group_count", n_kh)
+    w.add_array("qwen4exp.ple.layers", [1])
+    w.add_uint32("qwen4exp.ple.ngram_size", 3)
+    w.add_uint32("qwen4exp.ple.heads_per_ngram", 2)
+    w.add_uint32("qwen4exp.ple.conv_kernel", 4)
+    w.add_uint32("qwen4exp.ple.eos_token_id", 500)
+    w.add_uint32("qwen4exp.embedding_length_per_layer_input", ple_hd)
+    w.add_key_value("qwen4exp.ple.layer_multipliers", u64_mults, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT64)
+    w.add_key_value("qwen4exp.ple.head_offsets", u64_off, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT64)
+    w.add_key_value("qwen4exp.ple.head_vocab_sizes", u64_vsz, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT64)
+
+    saved: Dict[str, np.ndarray] = {}
+
+    def _add_tensor_q(nm: str, shape_py: Tuple[int, ...], qid: int, scale: float = 0.08, ones: bool = False) -> None:
+        arr = np.ones(shape_py, dtype=np.float32) if ones else (rng.standard_normal(shape_py).astype(np.float32) * scale)
+        saved[nm] = arr
+        if qid == TYPE_F32:
+            w.add_tensor(nm, arr)
+        elif qid == TYPE_BF16:
+            bf_u16 = torch.from_numpy(arr).to(torch.bfloat16).view(torch.uint16).numpy()
+            w.add_tensor(nm, bf_u16, raw_dtype=gguf.GGMLQuantizationType.BF16)
+        elif qid == TYPE_Q8_0:
+            raw_q8, _ = quantize_dense_q8_0_ggml(torch.from_numpy(arr))
+            w.add_tensor(nm, raw_q8.reshape(*shape_py[:-1], (shape_py[-1] // 32) * 34), raw_dtype=gguf.GGMLQuantizationType.Q8_0)
+        else:
+            # QK_K=256 quantized 2D or 3D tensor
+            W_t = torch.from_numpy(arr)
+            if W_t.ndim == 2:
+                W_3d = W_t.unsqueeze(0)
+                H_d = torch.ones((1, shape_py[-1]), dtype=torch.float32)
+            else:
+                W_3d = W_t
+                H_d = torch.ones((shape_py[0], shape_py[-1]), dtype=torch.float32)
+            _, raw_q = quantize_e27_expert_banks_shared_h([(W_3d, qid, True)], H_d, cdq_passes=0, diagonal_only=True)[0]
+            assert raw_q is not None
+            _, bb = BLOCK_SPECS_ALL[qid]
+            w.add_tensor(
+                nm,
+                raw_q.reshape(*shape_py[:-1], (shape_py[-1] // 256) * bb),
+                raw_dtype=gguf.GGMLQuantizationType(qid),
+            )
+
+    _add_tensor_q("token_embd.weight", (vocab, d_m), TYPE_F32)
+    _add_tensor_q("output.weight", (vocab, d_m), TYPE_F32)
+    _add_tensor_q("output_hc_norm.weight", (hc * d_m,), TYPE_F32, ones=True)
+    _add_tensor_q("output_hc_down.weight", (low, hc * d_m), TYPE_F32)
+    _add_tensor_q("output_hc_up.weight", (hc * d_m, low), TYPE_F32)
+
+    qg_e, qu_e, qd_e = expert_qtypes
+    for il, is_recr in ((0, True), (1, False), (40, False)):
+        p = f"blk.{il}."
+        _add_tensor_q(p + "hc_attn_norm.weight", (hc * d_m,), TYPE_F32, ones=True)
+        _add_tensor_q(p + "hc_attn_down_inject.weight", (low + hc, hc * d_m), TYPE_F32)
+        _add_tensor_q(p + "hc_attn_up.weight", (hc * d_m, low), hc_up_qtype if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "hc_ffn_norm.weight", (hc * d_m,), TYPE_F32, ones=True)
+        _add_tensor_q(p + "hc_ffn_down_inject.weight", (low + hc, hc * d_m), TYPE_F32)
+        _add_tensor_q(p + "hc_ffn_up.weight", (hc * d_m, low), hc_up_qtype if il < 40 else TYPE_F32)
+
+        if is_recr:
+            _add_tensor_q(p + "attn_qkv_gate.weight", (2 * n_kh * d_st + 2 * n_vh * d_st, d_m), qkv_gate_qtype)
+            _add_tensor_q(p + "ssm_beta_alpha.weight", (2 * n_vh, d_m), TYPE_F32)
+            _add_tensor_q(p + "ssm_conv1d.weight", (2 * n_kh * d_st + n_vh * d_st, 4), TYPE_F32)
+            _add_tensor_q(p + "ssm_dt.bias", (n_vh,), TYPE_F32, scale=0.1)
+            saved[p + "ssm_a"] = -np.ones((n_vh,), dtype=np.float32) * 0.5
+            w.add_tensor(p + "ssm_a", saved[p + "ssm_a"])
+            _add_tensor_q(p + "ssm_norm.weight", (d_st,), TYPE_F32, ones=True)
+            _add_tensor_q(p + "ssm_out.weight", (d_m, n_vh * d_st), TYPE_F32)
+        else:
+            _add_tensor_q(p + "attn_q.weight", (n_h * 2 * hd, d_m), TYPE_F32)
+            _add_tensor_q(p + "attn_k.weight", (n_kv * hd, d_m), attn_kv_qtype if il < 40 else TYPE_F32)
+            _add_tensor_q(p + "attn_v.weight", (n_kv * hd, d_m), attn_kv_qtype if il < 40 else TYPE_F32)
+            _add_tensor_q(p + "attn_output.weight", (d_m, n_h * hd), TYPE_F32)
+            _add_tensor_q(p + "attn_q_norm.weight", (hd,), TYPE_F32, ones=True)
+            _add_tensor_q(p + "attn_k_norm.weight", (hd,), TYPE_F32, ones=True)
+
+        if il == 1:
+            _add_tensor_q(p + "ple_key.weight", (hc * d_m, ple_n_heads * ple_hd), TYPE_F32)
+            _add_tensor_q(p + "ple_value.weight", (d_m, ple_n_heads * ple_hd), TYPE_F32)
+            _add_tensor_q(p + "ple_norm_key.weight", (hc * d_m,), TYPE_F32, ones=True)
+            _add_tensor_q(p + "ple_norm_query.weight", (hc * d_m,), TYPE_F32, ones=True)
+            _add_tensor_q(p + "ple_norm_conv.weight", (hc * d_m,), TYPE_F32, ones=True)
+            _add_tensor_q(p + "ple_conv1d.weight", (hc * d_m, 4), TYPE_F32)
+
+        _add_tensor_q(p + "ffn_gate_inp.weight", (E, d_m), TYPE_F32)
+        _add_tensor_q(p + "ffn_gate_exps.weight", (E, d_ff, d_m), qg_e if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "ffn_up_exps.weight", (E, d_ff, d_m), qu_e if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "ffn_down_exps.weight", (E, d_m, d_ff), qd_e if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "ffn_gate_inp_shexp.weight", (d_m,), TYPE_F32)
+        _add_tensor_q(p + "ffn_gate_shexp.weight", (d_ff, d_m), shexp_qtype if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "ffn_up_shexp.weight", (d_ff, d_m), shexp_qtype if il < 40 else TYPE_F32)
+        _add_tensor_q(p + "ffn_down_shexp.weight", (d_m, d_ff), shexp_qtype if il < 40 else TYPE_F32)
+
+        if il == 40:
+            _add_tensor_q(p + "nextn.eh_proj.weight", (d_m, 2 * d_m), TYPE_F32)
+            _add_tensor_q(p + "nextn.enorm.weight", (d_m,), TYPE_F32, ones=True)
+
+    w.write_header_to_file()
+    w.write_kv_data_to_file()
+    w.write_tensors_to_file()
+    w.close()
+    return saved
+
+
+def _make_mini_3tier_fixture(tmp_path: Path, *, n_experts: int = 16, seed: int = 202711) -> Dict[str, Path]:
+    """Create matched BF16 + 3 competitor tiers (iq2_xxs, q2_k_xl, iq4_xs) + PLE + imatrix + cal_pt."""
+    bf16_p = tmp_path / "mini_bf16-00001-of-00002.gguf"
+    c_iq2 = tmp_path / "mini_comp_iq2_xxs-00001-of-00002.gguf"
+    c_q2xl = tmp_path / "mini_comp_q2_k_xl-00001-of-00002.gguf"
+    c_iq4 = tmp_path / "mini_comp_iq4_xs-00001-of-00002.gguf"
+
+    _build_mini_qwen4_tiered_shard1_gguf(bf16_p, n_experts=n_experts, seed=seed)
+    _build_mini_qwen4_tiered_shard1_gguf(
+        c_iq2,
+        n_experts=n_experts,
+        expert_qtypes=(TYPE_IQ2_XXS, TYPE_IQ2_XS, TYPE_IQ2_XS),
+        shexp_qtype=TYPE_Q8_0,
+        hc_up_qtype=TYPE_Q8_0,
+        qkv_gate_qtype=TYPE_Q4_K,
+        attn_kv_qtype=TYPE_Q6_K,
+        file_type=int(gguf.LlamaFileType.MOSTLY_IQ2_XXS),
+        seed=seed,
+    )
+    _build_mini_qwen4_tiered_shard1_gguf(
+        c_q2xl,
+        n_experts=n_experts,
+        expert_qtypes=(TYPE_IQ3_XXS, TYPE_IQ3_XXS, TYPE_IQ3_S),
+        shexp_qtype=TYPE_Q5_K,
+        hc_up_qtype=TYPE_Q8_0,
+        qkv_gate_qtype=TYPE_Q5_K,
+        attn_kv_qtype=TYPE_Q8_0,
+        file_type=int(gguf.LlamaFileType.MOSTLY_Q2_K),
+        seed=seed,
+    )
+    _build_mini_qwen4_tiered_shard1_gguf(
+        c_iq4,
+        n_experts=n_experts,
+        expert_qtypes=(TYPE_IQ4_XS, TYPE_IQ4_XS, TYPE_Q4_K),
+        shexp_qtype=TYPE_Q8_0,
+        hc_up_qtype=TYPE_Q6_K,
+        qkv_gate_qtype=TYPE_Q5_K,
+        attn_kv_qtype=TYPE_Q8_0,
+        file_type=int(gguf.LlamaFileType.MOSTLY_IQ4_XS),
+        seed=seed,
+    )
+
+    ple_p = tmp_path / "mini_ple-00002-of-00002.gguf"
+    rng = np.random.default_rng(seed)
+    raw_q8 = pack_q8_0_bytes(
+        rng.uniform(0.01, 0.1, size=(256,)).astype(np.float32),
+        rng.integers(-64, 64, size=(256, 32), dtype=np.int16),
+    )
+    w_ple = gguf.GGUFWriter(str(ple_p), arch="qwen4exp")
+    w_ple.add_tensor("per_layer_token_embd.weight", raw_q8.reshape(256, 34), raw_dtype=gguf.GGMLQuantizationType.Q8_0)
+    w_ple.write_header_to_file()
+    w_ple.write_kv_data_to_file()
+    w_ple.write_tensors_to_file()
+    w_ple.close()
+
+    imat_p = tmp_path / "mini_imatrix.gguf"
+    cnt = rng.integers(50, 300, size=(n_experts,)).astype(np.float32)
+    cnt[-1] = 1.0
+    imat_entries = {}
+    for il in (0, 1):
+        for role in ("ffn_gate_exps", "ffn_up_exps", "ffn_down_exps"):
+            s2 = rng.uniform(0.05, 1.2, size=(n_experts, 256)).astype(np.float32) * cnt[:, None]
+            imat_entries[f"blk.{il}.{role}.weight"] = (s2, cnt, None, None)
+    _write_gguf_imatrix_file(imat_p, imat_entries)
+
+    cal_pt = tmp_path / "mini_cal.pt"
+    torch.save(
+        {
+            "cal_ids": torch.arange(0, 6 * 16, dtype=torch.int32).reshape(6, 16) % 480 + 1,
+            "val_ids": torch.arange(200, 200 + 5 * 16, dtype=torch.int32).reshape(5, 16) % 480 + 1,
+            "val_dom": torch.tensor([0, 1, 2, 3, 4], dtype=torch.int64),
+            "domains": ["fineweb", "code", "math", "agentic", "ifeval"],
+        },
+        cal_pt,
+    )
+    return {
+        "bf16": bf16_p,
+        "iq2_xxs": c_iq2,
+        "q2_k_xl": c_q2xl,
+        "iq4_xs": c_iq4,
+        "ple": ple_p,
+        "imat": imat_p,
+        "cal_pt": cal_pt,
+    }
+
+
+def test_upgrade_1_and_2_distortion_curve_and_5_tier_manifests() -> None:
+    # Upgrade 1: Exact newly measured 12-format 2-pass Schur-CDQ distortion curve on blk.3 D_broad
+    expected_curve = {
+        TYPE_IQ1_S: 2.3939,
+        TYPE_IQ2_XXS: 1.2890,
+        TYPE_IQ2_XS: 1.0000,
+        TYPE_IQ2_S: 0.7517,
+        TYPE_Q2_K: 0.9257,
+        TYPE_IQ3_XXS: 0.3841,
+        TYPE_IQ3_S: 0.2353,
+        TYPE_Q3_K: 0.3580,
+        TYPE_IQ4_XS: 0.0832,
+        TYPE_Q4_K: 0.0696,
+        TYPE_Q5_K: 0.0179,
+        TYPE_Q6_K: 0.00446,
+    }
+    assert set(GGML_REL_DISTORTION_CURVE.keys()) == set(expected_curve.keys())
+    for qid, val in expected_curve.items():
+        assert abs(GGML_REL_DISTORTION_CURVE[qid] - val) < 1e-12
+
+    # Upgrade 2: Exact 0-byte 911-tensor manifests for q2_k_xl & iq4_xs (plus existing 3 tiers)
+    m_q2xl = build_qwen4_shard1_manifest("q2_k_xl")
+    m_iq4 = build_qwen4_shard1_manifest("iq4_xs")
+    assert m_q2xl["n_tensors"] == 911 and m_q2xl["exact_shard1_bytes"] == 16_161_538_144
+    assert m_q2xl["total_raw_tensor_bytes"] == 16_150_531_584
+    assert QWEN4_TIER_SPECS["q2_k_xl"]["file_type"] == int(gguf.LlamaFileType.MOSTLY_Q2_K) == 10
+    assert m_iq4["n_tensors"] == 911 and m_iq4["exact_shard1_bytes"] == 20_516_282_464
+    assert m_iq4["total_raw_tensor_bytes"] == 20_505_275_904
+    assert QWEN4_TIER_SPECS["iq4_xs"]["file_type"] == int(gguf.LlamaFileType.MOSTLY_IQ4_XS) == 30
+
+    # Upgrade 3 KKT budget deduction: dense upgrades strictly funded inside target_shard1_bytes (0 extra bytes!)
+    plan_q2xl = solve_qwen4_40l_kkt_plan(tier="q2_k_xl", upgrade_dense_q8=True)
+    assert len(plan_q2xl["dense_upgrades"]) == 120  # 120 shexp (high-ROI +45.00 MiB; attn_qkv_gate opt-in)
+    assert sum(1 for k in plan_q2xl["dense_upgrades"] if "_shexp.weight" in k) == 120
+    assert plan_q2xl["dense_upgrade_delta_bytes"] == 47_185_920  # 45.00 MiB
+    assert plan_q2xl["total_shard1_bytes"] <= 16_161_538_144
+    assert plan_q2xl["extra_bytes_vs_target"] <= 0
+    assert plan_q2xl["total_aligned_raw_tensor_bytes"] <= plan_q2xl["max_raw_tensor_budget_bytes"]
+    assert plan_q2xl["distortion_ratio_vs_flat"] < 0.93
+
+    plan_q2xl_nodense = solve_qwen4_40l_kkt_plan(tier="q2_k_xl", upgrade_dense_q8=False)
+    assert plan_q2xl_nodense["dense_upgrades"] == {}
+    assert plan_q2xl_nodense["dense_upgrade_delta_bytes"] == 0
+    assert plan_q2xl_nodense["extra_bytes_vs_target"] <= 0
+
+    plan_iq4 = solve_qwen4_40l_kkt_plan(tier="iq4_xs", upgrade_dense_q8=True)
+    assert len(plan_iq4["dense_upgrades"]) == 80  # 80 hc_{attn,ffn}_up (high-ROI +38.75 MiB; attn_qkv_gate opt-in)
+    assert sum(1 for k in plan_iq4["dense_upgrades"] if "_up.weight" in k) == 80
+    assert plan_iq4["dense_upgrade_delta_bytes"] == 40_632_320  # 38.75 MiB
+    assert plan_iq4["total_shard1_bytes"] <= 20_516_282_464
+    assert plan_iq4["extra_bytes_vs_target"] <= 0
+    assert plan_iq4["distortion_ratio_vs_flat"] < 0.98
+
+    plan_iq2_def = solve_qwen4_40l_kkt_plan(tier="iq2_xxs", upgrade_dense_q8=True)
+    assert plan_iq2_def["dense_upgrades"] == {}
+    plan_iq2_kv = solve_qwen4_40l_kkt_plan(tier="iq2_xxs", upgrade_dense_q8=True, upgrade_qsa_kv_q8=True)
+    assert len(plan_iq2_kv["dense_upgrades"]) == 20  # 20 QSA attn_{k,v}
+    assert plan_iq2_kv["total_shard1_bytes"] <= 12_396_617_824
+    assert plan_iq2_kv["extra_bytes_vs_target"] <= 0
+
+
+def test_upgrade_3_quantize_dense_q8_0_ggml_bit_exact() -> None:
+    torch.manual_seed(2027031)
+    # Mix random, zero block, extreme values, and subnormal values
+    W = torch.randn(32, 256, dtype=torch.float32) * 0.4
+    W[0, :32] = 0.0
+    W[1, 0:32] = torch.linspace(-15.0, 15.0, 32)
+    W[2, 0:32] = 1e-12  # underflows FP16 scale -> exact 0.0 block
+    W[3, 0:32] = 5000.0
+
+    raw, Q_deq = quantize_dense_q8_0_ggml(W)
+    assert raw.dtype == np.uint8 and raw.ndim == 1
+    assert raw.nbytes == (W.numel() // 32) * 34
+    assert Q_deq.shape == W.shape and Q_deq.dtype == torch.float32
+
+    # 0.000e+00 exact parity vs upstream gguf.quants.dequantize AND dequantize_blocks_torch!
+    Q_gguf = gguf.quants.dequantize(raw, gguf.GGMLQuantizationType.Q8_0).reshape(W.shape)
+    Q_torch = dequantize_blocks_torch(raw, TYPE_Q8_0, device=torch.device("cpu"), out_dtype=torch.float32).reshape(W.shape)
+    assert float(np.max(np.abs(Q_deq.numpy() - Q_gguf))) == 0.0
+    assert float((Q_deq - Q_torch).abs().max().item()) == 0.0
+    # Relative quantization RMS error on Gaussian Q8_0 blocks (theoretical ~0.00545) must be < 0.6%
+    rel_err = float((Q_deq[4:] - W[4:]).norm() / W[4:].norm())
+    assert rel_err < 0.006
+
+    # Reject non-divisible-by-32 and NaN tensors
+    with pytest.raises(ValueError, match="divisible by 32"):
+        quantize_dense_q8_0_ggml(torch.ones(10, 3))
+    W_nan = torch.ones(4, 32)
+    W_nan[0, 0] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        quantize_dense_q8_0_ggml(W_nan)
+
+
+def test_upgrade_4_canary6_multi_shared_harvest_and_gate(tmp_path: Path) -> None:
+    fx = _make_mini_3tier_fixture(tmp_path, n_experts=8, seed=2027041)
+    comp_map = {"iq2_xxs": str(fx["iq2_xxs"]), "q2_k_xl": str(fx["q2_k_xl"]), "iq4_xs": str(fx["iq4_xs"])}
+    out_json = tmp_path / "canary6_multi.json"
+
+    # Exercise CLI `--mode canary6_multi` with inline JSON `--competitor-shard1-map`!
+    e27_cli_main(
+        [
+            "--mode",
+            "canary6_multi",
+            "--tiers",
+            "iq2_xxs,q2_k_xl,iq4_xs",
+            "--bf16-shard1",
+            str(fx["bf16"]),
+            "--ple-q8-gguf",
+            str(fx["ple"]),
+            "--competitor-shard1-map",
+            json.dumps(comp_map),
+            "--imatrix-path",
+            str(fx["imat"]),
+            "--cal-pt",
+            str(fx["cal_pt"]),
+            "--canary-layers",
+            "0,1",
+            "--cdq-passes",
+            "1",
+            "--batch-size",
+            "2",
+            "--eval-batch-size",
+            "2",
+            "--holdout-count",
+            "5",
+            "--out-json",
+            str(out_json),
+        ]
+    )
+    assert out_json.exists()
+    rep = json.loads(out_json.read_text(encoding="utf-8"))
+    assert rep["experiment"] == "E27_canary6_multi"
+    assert rep["status"] == "COMPLETED"
+    assert rep["tiers"] == ["iq2_xxs", "q2_k_xl", "iq4_xs"]
+    assert len(rep["guard_domain_counts"]) == 5
+
+    for t in ("iq2_xxs", "q2_k_xl", "iq4_xs"):
+        tr = rep["per_tier"][t]
+        assert tr["layers_completed"] == [0, 1]
+        for dom in ("fineweb", "code", "math", "agentic", "ifeval"):
+            assert dom in tr["baseline_6L"]["domain_kl"]
+            assert dom in tr["e27_6L"]["domain_kl"]
+        assert "p99_tail_kl" in tr["e27_6L"] and "p999_tail_kl" in tr["e27_6L"] and "top1_flip_rate" in tr["e27_6L"]
+        # Verify exact independent pass_gate formula
+        expected_gate = bool(
+            (tr["kl_delta_pct"] <= -5.0)
+            and (tr["agentic_delta_pct"] <= 1.0)
+            and (tr["p999_ratio"] <= 1.02)
+        )
+        assert tr["pass_gate"] is expected_gate
+
+    # Verify dense Q8_0 upgrades were applied on q2_k_xl (shexp only) & iq4_xs (hc_up only; attn_qkv_gate excluded)
+    assert rep["per_tier"]["iq2_xxs"]["dense_upgrades_applied"] == []
+    assert "blk.0.attn_qkv_gate.weight" not in rep["per_tier"]["q2_k_xl"]["dense_upgrades_applied"]
+    assert "blk.0.ffn_gate_shexp.weight" in rep["per_tier"]["q2_k_xl"]["dense_upgrades_applied"]
+    assert "blk.0.hc_attn_up.weight" in rep["per_tier"]["iq4_xs"]["dense_upgrades_applied"]
+    assert "blk.0.attn_qkv_gate.weight" not in rep["per_tier"]["iq4_xs"]["dense_upgrades_applied"]
+
+
+def test_upgrade_5_compile40_multi_disk_streaming_dense_q8_and_resume(tmp_path: Path) -> None:
+    fx = _make_mini_3tier_fixture(tmp_path, n_experts=16, seed=2027051)
+    comp_map = {"iq2_xxs": str(fx["iq2_xxs"]), "q2_k_xl": str(fx["q2_k_xl"]), "iq4_xs": str(fx["iq4_xs"])}
+    comp_map_file = tmp_path / "comp_map.json"
+    comp_map_file.write_text(json.dumps(comp_map), encoding="utf-8")
+
+    # (a) Deadline checkpointing graceful exit
+    ckpt_dir = tmp_path / "ckpts_multi"
+    partial = run_e27_compile40_multi(
+        bf16_shards=[fx["bf16"]],
+        competitor_shard1_map=comp_map_file,
+        imatrix_path=fx["imat"],
+        cal_pt=fx["cal_pt"],
+        out_gguf_dir=tmp_path / "out_partial",
+        out_json=tmp_path / "partial_multi.json",
+        tiers=("iq2_xxs", "q2_k_xl", "iq4_xs"),
+        ple_q8_gguf=fx["ple"],
+        cdq_passes=1,
+        batch_size=2,
+        holdout_count=5,
+        deadline_ts=1.0,
+        checkpoint_dir=ckpt_dir,
+    )
+    assert partial["status"] == "DEADLINE_CHECKPOINTED"
+
+    # (b) Full 3-tier shared-harvest compile via CLI `--mode compile40_multi` with disk-backed .npz streaming!
+    out_dir = tmp_path / "out_ggufs"
+    out_json = tmp_path / "compile40_multi.json"
+    e27_cli_main(
+        [
+            "--mode",
+            "compile40_multi",
+            "--tiers",
+            "iq2_xxs,q2_k_xl,iq4_xs",
+            "--bf16-shard1",
+            str(fx["bf16"]),
+            "--ple-q8-gguf",
+            str(fx["ple"]),
+            "--competitor-shard1-map",
+            str(comp_map_file),
+            "--imatrix-path",
+            str(fx["imat"]),
+            "--cal-pt",
+            str(fx["cal_pt"]),
+            "--out-gguf-dir",
+            str(out_dir),
+            "--out-json",
+            str(out_json),
+            "--checkpoint-dir",
+            str(ckpt_dir),
+            "--cdq-passes",
+            "1",
+            "--batch-size",
+            "2",
+            "--holdout-count",
+            "5",
+        ]
+    )
+    rep = json.loads(out_json.read_text(encoding="utf-8"))
+    assert rep["experiment"] == "E27_compile40_multi"
+    assert rep["status"] == "COMPLETED"
+
+    bf16_loader = Qwen4MultiShardGGUF([fx["bf16"]])
+    exported_paths: Dict[str, Path] = {}
+    for t in ("iq2_xxs", "q2_k_xl", "iq4_xs"):
+        p_out = out_dir / TIER_OUTPUT_FILENAMES[t]
+        assert p_out.exists(), f"Missing exported Shard-1 for {t}: {p_out}"
+        exported_paths[t] = p_out
+        assert int(p_out.stat().st_size) <= int(fx[t].stat().st_size)
+        assert rep["per_tier"][t]["export_stats"]["extra_bytes_vs_cap"] <= 0
+        # Verify atomic per-layer checkpoints exist on disk for every tier
+        assert (ckpt_dir / t / "layer_00.npz").exists()
+        assert (ckpt_dir / t / "layer_01.npz").exists()
+        kv_t, idx_t = read_gguf_index(p_out)
+        assert kv_t["general.file_type"] == QWEN4_TIER_SPECS[t]["file_type"]
+        # Verify dense Q8_0 upgrades landed inside the exported GGUF and decode bit-exactly!
+        if not rep["per_tier"][t]["global_monotone_audit"]["reverted_to_shipped_baseline"]:
+            if t == "q2_k_xl":
+                assert idx_t["blk.0.ffn_gate_shexp.weight"].qtype_id == TYPE_Q8_0
+                assert idx_t["blk.0.attn_qkv_gate.weight"].qtype_id != TYPE_Q8_0
+                w_ref = bf16_loader.load_tensor("blk.0.ffn_gate_shexp.weight", torch.device("cpu"), torch.float32)
+                _, q_exp = quantize_dense_q8_0_ggml(w_ref)
+                q_got = Qwen4MultiShardGGUF([p_out]).load_tensor("blk.0.ffn_gate_shexp.weight", torch.device("cpu"), torch.float32)
+                assert float((q_got - q_exp).abs().max().item()) == 0.0
+            elif t == "iq4_xs":
+                assert idx_t["blk.0.hc_attn_up.weight"].qtype_id == TYPE_Q8_0
+                assert idx_t["blk.0.attn_qkv_gate.weight"].qtype_id != TYPE_Q8_0
+
+    # (c) Resume from saved multi-tier checkpoints -> byte-for-byte identical Shard-1 GGUFs for all 3 tiers!
+    out_dir_res = tmp_path / "out_ggufs_resumed"
+    rep_res = run_e27_compile40_multi(
+        bf16_shards=[fx["bf16"]],
+        competitor_shard1_map=comp_map,
+        imatrix_path=fx["imat"],
+        cal_pt=fx["cal_pt"],
+        out_gguf_dir=out_dir_res,
+        out_json=tmp_path / "compile40_multi_resumed.json",
+        tiers=("iq2_xxs", "q2_k_xl", "iq4_xs"),
+        ple_q8_gguf=fx["ple"],
+        cdq_passes=1,
+        batch_size=2,
+        holdout_count=5,
+        checkpoint_dir=tmp_path / "ckpts_multi_resumed",
+        resume_dir=ckpt_dir,
+    )
+    assert rep_res["status"] == "COMPLETED"
+    for t in ("iq2_xxs", "q2_k_xl", "iq4_xs"):
+        assert rep_res["per_tier"][t]["layer_logs"]["0"]["resumed"] is True
+        assert rep_res["per_tier"][t]["layer_logs"]["1"]["resumed"] is True
+        p_res = out_dir_res / TIER_OUTPUT_FILENAMES[t]
+        assert p_res.read_bytes() == exported_paths[t].read_bytes()
+
+
+def test_upgrade_6_eval_kl_batch_streaming_exact_full_vocab_parity_and_cli(tmp_path: Path) -> None:
+    fx = _make_mini_3tier_fixture(tmp_path, n_experts=8, seed=2027061)
+    models_list = [
+        {"label": "bf16_self", "shard1_gguf": str(fx["bf16"])},
+        {"label": "unsloth_iq2_xxs", "shard1_gguf": str(fx["iq2_xxs"]), "ple_gguf": str(fx["ple"])},
+        {"label": "unsloth_q2_k_xl", "shard1_gguf": str(fx["q2_k_xl"])},
+        {"label": "unsloth_iq4_xs", "shard1_gguf": str(fx["iq4_xs"])},
+    ]
+    models_json_p = tmp_path / "models_eval.json"
+    models_json_p.write_text(json.dumps(models_list), encoding="utf-8")
+    out_json = tmp_path / "eval_kl_batch.json"
+
+    # Exercise CLI `--mode eval_kl_batch --models-json <path>`
+    e27_cli_main(
+        [
+            "--mode",
+            "eval_kl_batch",
+            "--bf16-shard1",
+            str(fx["bf16"]),
+            "--ple-q8-gguf",
+            str(fx["ple"]),
+            "--models-json",
+            str(models_json_p),
+            "--cal-pt",
+            str(fx["cal_pt"]),
+            "--eval-batch-size",
+            "2",
+            "--holdout-count",
+            "5",
+            "--out-json",
+            str(out_json),
+        ]
+    )
+    rep = json.loads(out_json.read_text(encoding="utf-8"))
+    assert rep["experiment"] == "E27_eval_kl_batch"
+    assert rep["status"] == "COMPLETED"
+    assert rep["kl_mode"] == "exact_full_vocab"
+    assert len(rep["models"]) == 4
+
+    # 1. Self-evaluation against BF16 teacher MUST be bit-exact 0.0 KL & 0.0 top-1 flip!
+    self_m = rep["by_label"]["bf16_self"]
+    assert self_m["overall_kl"] == 0.0
+    assert self_m["p99_tail_kl"] == 0.0
+    assert self_m["p999_tail_kl"] == 0.0
+    assert self_m["top1_flip_rate"] == 0.0
+    assert abs(self_m["overall_ppl"] - rep["bf16_teacher_ppl"]) < 1e-6
+
+    # 2. Exact full-vocab parity check vs full-model Qwen4ForwardEngine.forward reference!
+    from nagi_quant.qwen4_moe_canary import load_canary_dataset
+
+    ds = load_canary_dataset(fx["cal_pt"], holdout_count=5)
+    holdout_ids, domain_slices = ds["holdout_ids"], ds["domain_slices"]
+    dev = torch.device("cpu")
+    bf16_ldr = Qwen4MultiShardGGUF([fx["bf16"]], ple_q8_gguf=fx["ple"])
+    hold_ple = bf16_ldr.pregather_ple(holdout_ids, dequant_device=dev)
+    bf16_eng = Qwen4ForwardEngine(bf16_ldr.load_model_weights(dev), device=dev)
+    logits_p, _ = bf16_eng.forward(holdout_ids, hold_ple, return_logits=True)
+    assert logits_p is not None
+    log_p = torch.nn.functional.log_softmax(logits_p[:, :-1, :].float(), dim=-1)
+    p_prob = torch.exp(log_p)
+    p_top1 = logits_p[:, :-1, :].argmax(dim=-1)
+    targets = holdout_ids[:, 1:].long()
+
+    for lbl, key in (("unsloth_iq2_xxs", "iq2_xxs"), ("unsloth_q2_k_xl", "q2_k_xl"), ("unsloth_iq4_xs", "iq4_xs")):
+        m_ldr = Qwen4MultiShardGGUF([fx[key]], ple_q8_gguf=fx["ple"])
+        m_eng = Qwen4ForwardEngine(m_ldr.load_model_weights(dev), device=dev)
+        logits_q, _ = m_eng.forward(holdout_ids, hold_ple, return_logits=True)
+        assert logits_q is not None
+        log_q = torch.nn.functional.log_softmax(logits_q[:, :-1, :].float(), dim=-1)
+        kl_ref = (p_prob * (log_p - log_q)).sum(dim=-1).clamp_min(0.0)
+        q_top1 = logits_q[:, :-1, :].argmax(dim=-1)
+        ref_nll = float((-log_q.gather(-1, targets.unsqueeze(-1)).squeeze(-1)).to(torch.float64).mean().item())
+
+        got = rep["by_label"][lbl]
+        assert abs(got["overall_kl"] - float(kl_ref.mean().item())) < 1e-5
+        assert abs(got["p99_tail_kl"] - float(torch.quantile(kl_ref.reshape(-1), 0.99).item())) < 1e-5
+        assert abs(got["p999_tail_kl"] - float(torch.quantile(kl_ref.reshape(-1), 0.999).item())) < 1e-5
+        assert abs(got["top1_flip_rate"] - float((q_top1 != p_top1).float().mean().item())) < 1e-7
+        assert abs(got["overall_ppl"] - float(np.exp(ref_nll))) < 1e-4
+        for dname, idxs in domain_slices.items():
+            assert abs(got["domain_kl"][dname] - float(kl_ref[list(idxs)].mean().item())) < 1e-5
+
+    # 3. Verify timing/memory budget projections for all new multi-tier & batch stages
+    for stg in ("canary6_multi", "compile40_multi", "eval_kl_batch"):
+        proj = project_e27_timing_and_memory(stage=stg)
+        assert proj["fits_vram_cap_115_gib"] is True
+        assert proj["fits_cpu_ram_cap_45_gib"] is True
+    assert project_e27_timing_and_memory(stage="compile40_multi")["peak_vram_gib"] < 25.0
+    assert project_e27_timing_and_memory(stage="compile40_multi")["peak_cpu_ram_gib"] < 22.0
+    assert project_e27_timing_and_memory(stage="eval_kl_batch")["peak_vram_gib"] < 10.0
+    assert project_e27_timing_and_memory(stage="eval_kl_batch")["peak_cpu_ram_gib"] < 20.0
