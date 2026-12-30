@@ -255,7 +255,7 @@ src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauge
 tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Nagi-VCQ datamine & Q2 sink-isolation, Qwen4 E26/E27 24/24 tests, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)
 experiments/     Master ledger (INDEX.md, E01–E27), experiment plans, and raw JSON receipts (incl. e27_qwen4_single_shot_phase0/, e26_nagi_moe_qwen4_canary/, e26_nagi_moe_qwen4_phase0/, e25_nagi_vcq_2p38/, sbdwr_e24/, omega_v3/, crown5_suite/, e22_nagi_v2/)
 paper/           Standalone Nagi-VCQ Paper (12 pp., arXiv PDF + submission tarball), Technical Report v3.0 (10 pp., arXiv v3 PDF + tarball), v2.0 & Crown-Jewel Master v2 PDF + LaTeX sources
-docs/            Reproducible HF Model Card generator (docs/model-card/) & publication benchmark figures (docs/figures/)
+docs/            Reproducible HF Model Card generator (docs/model-card/), GGUF market meta & consumer hardware tier forensics (docs/GGUF_MARKET_META_AND_HARDWARE_TIERS.md), & publication benchmark figures (docs/figures/)
 ```
 
 ### Community Acknowledgments
