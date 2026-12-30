@@ -1,0 +1,136 @@
+{
+  "status": "ok",
+  "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+  "cache_dir": "/results/cache/qwen4_35b",
+  "files": [
+    {
+      "file": "imatrix_unsloth.gguf_file",
+      "path": "/results/cache/qwen4_35b/imatrix_unsloth.gguf_file",
+      "expected_bytes": 389173984,
+      "actual_bytes": 389173984,
+      "action": "downloaded",
+      "elapsed_s": 9.22,
+      "dl_s": 8.7,
+      "vol_copy_s": 0.52,
+      "throughput_mb_s": 42.2
+    },
+    {
+      "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+      "path": "/results/cache/qwen4_35b/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+      "expected_bytes": 12396617824,
+      "actual_bytes": 12396617824,
+      "action": "downloaded",
+      "elapsed_s": 78.99,
+      "dl_s": 58.98,
+      "vol_copy_s": 20.0,
+      "throughput_mb_s": 156.9
+    },
+    {
+      "file": "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+      "path": "/results/cache/qwen4_35b/Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+      "expected_bytes": 21760487616,
+      "actual_bytes": 21760487616,
+      "action": "downloaded",
+      "elapsed_s": 117.89,
+      "dl_s": 88.84,
+      "vol_copy_s": 29.05,
+      "throughput_mb_s": 184.6
+    },
+    {
+      "file": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+      "path": "/results/cache/qwen4_35b/BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+      "expected_bytes": 35736365888,
+      "actual_bytes": 35736365888,
+      "action": "downloaded",
+      "elapsed_s": 189.28,
+      "dl_s": 139.27,
+      "vol_copy_s": 50.01,
+      "throughput_mb_s": 188.8
+    },
+    {
+      "file": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+      "path": "/results/cache/qwen4_35b/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+      "expected_bytes": 36113704416,
+      "actual_bytes": 36113704416,
+      "action": "downloaded",
+      "elapsed_s": 195.67,
+      "dl_s": 141.08,
+      "vol_copy_s": 54.58,
+      "throughput_mb_s": 184.6
+    }
+  ],
+  "total_cached_bytes": 106396349728,
+  "calibration": {
+    "action": "skipped_valid",
+    "path": "/results/cache/qwen4_35b/e26_cal_v1.pt",
+    "validation": {
+      "status": "valid",
+      "bytes": 1384729,
+      "tokenizer_backend": "tokenizers_direct",
+      "eos_token_id": 248044,
+      "procedural_docs_used": 0,
+      "zero_leak_audit": {
+        "ngram_n": 8,
+        "n_cal_seqs": 256,
+        "n_val_seqs": 80,
+        "unique_val_ngrams": 77466,
+        "indexed_eval_ngrams": 900700,
+        "cal_val_8gram_overlaps": 0,
+        "cal_val_colliding_seqs": 0,
+        "cal_eval_8gram_overlaps": 0,
+        "cal_eval_colliding_seqs": 0,
+        "val_eval_8gram_overlaps": 0,
+        "val_eval_colliding_seqs": 0,
+        "zero_leak_verified": true
+      }
+    }
+  },
+  "llama_cpp_probe": {
+    "llama_perplexity_path": "/app/llama-perplexity",
+    "llama_perplexity_exists": true,
+    "version_rc": 0,
+    "version_stdout": "",
+    "version_stderr": "version: 1.2.0-dev (build 13597, commit cbaade73f)\nbuilt with GNU 14.2.0 for Linux x86_64",
+    "qwen4exp_supported": true,
+    "binary_markers": {
+      "/app/llama-perplexity": {
+        "size_bytes": 15968,
+        "has_qwen4exp": false,
+        "has_per_layer_token_embd": false,
+        "has_qwen4": false
+      },
+      "/app/llama-server": {
+        "size_bytes": 26664,
+        "has_qwen4exp": false,
+        "has_per_layer_token_embd": false,
+        "has_qwen4": false
+      },
+      "/app/llama-cli": {
+        "size_bytes": 1388656,
+        "has_qwen4exp": false,
+        "has_per_layer_token_embd": false,
+        "has_qwen4": false
+      },
+      "/app/libllama.so": {
+        "size_bytes": 6642848,
+        "has_qwen4exp": true,
+        "has_per_layer_token_embd": true,
+        "has_qwen4": true
+      },
+      "/app/libllama.so.1": {
+        "size_bytes": 6642848,
+        "has_qwen4exp": true,
+        "has_per_layer_token_embd": true,
+        "has_qwen4": true
+      },
+      "/app/libllama.so.1.2.0": {
+        "size_bytes": 6642848,
+        "has_qwen4exp": true,
+        "has_per_layer_token_embd": true,
+        "has_qwen4": true
+      }
+    }
+  },
+  "wall_s": 591.7,
+  "created_utc": "2026-12-30T04:32:33Z"
+}

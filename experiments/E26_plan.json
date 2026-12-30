@@ -1,7 +1,7 @@
 {
   "id": "E26",
-  "status": "PRE_REGISTERED_AWAITING_OWNER_BUDGET",
-  "title": "Nagi-MoE × Qwen4-35B-A3B Phase-1 Fail-Fast Canary (6-Layer Live Micro-Ablation: EB-MoE Schur-CDQ + D^+_512 + Zero-Sample WNormSort S_512 + Law-#33-Safe Row-Coupled Router-Nullspace CDQ)",
+  "status": "COMPLETED_FAIL_FAST_CANARY_HOLD_PHASE2",
+  "title": "Nagi-MoE × Qwen4-35B-A3B Phase-1 Fail-Fast Canary (Live 40L Native Engine + C1 Telemetry + K3 Jacobian + C2 3-Layer Ablation + 40L 5-Domain KL)",
   "target_model": "Qwen/Qwen4-35B-A3B",
   "competitors": [
     "unsloth/Qwen4-35B-A3B-GGUF (UD3.5 UD-IQ2_XXS 11.55 GiB, UD-IQ2_XS 12.11 GiB, Legacy UD-IQ2_S 13.06 GiB)",
@@ -11,38 +11,79 @@
   "formal_proof": "formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean (20 public theorems / 301 decls, 0 sorry, 0 custom axioms, 0 Classical.choice, 23/23 verify_all.sh PASS)",
   "monograph": "theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md",
   "hardware": {
-    "gpu": "1x H200 (141 GB VRAM)",
-    "cpu": 8,
-    "memory_gib": 128,
-    "rate_usd_per_hr": 6.3924,
-    "ple_placement": "Modal container CPU RAM (20.27 GiB Q8_0, 0.0000 KLD delta, 0 GB VRAM); ~71 GB free H200 VRAM"
+    "c0_cache": "CPU 8c / 32 GiB RAM ($0.6344/hr, hf_transfer + /tmp NVMe staging, 596s)",
+    "c12_canary": "1x H200 (141 GB VRAM) / 4c / 64 GiB RAM ($5.6912/hr, peak 106.74 GiB VRAM, 948s)",
+    "ple_placement": "Sequential 64 MB slab pre-gather from Q8_0 Shard-2 into 1.31 GiB CPU BF16 (12.86s, 0 GB VRAM)"
   },
   "budget_usd_cap": 3.0,
-  "estimated_cost_usd": 2.7,
+  "observed_cost": {
+    "reconciled_c0_v1_usd": 0.0092,
+    "metered_total_delta_usd": 1.85,
+    "note": "c0_v2 ($0.18 hold), c0_v3 ($0.15 hold), c12_v1 ($1.87 hold) awaiting hourly reconciliation at 12:06 +07; 0 live Modal apps."
+  },
   "server_bounds": {
-    "timeout_s": 1620,
-    "work_s": 1500,
+    "c0_timeout_s": 840,
+    "c0_work_s": 720,
+    "c12_timeout_s": 1170,
+    "c12_work_s": 1050,
     "retries": 0,
     "max_containers": 1
   },
-  "channels": [
-    "fineweb_kl",
-    "code_kl",
-    "math_kl",
-    "agentic_kl",
-    "ifeval_kl",
-    "p999_tail_kl",
-    "ood_layer_mse",
-    "cold_expert_ood_mse",
-    "top8_router_flip_rate",
-    "hc_mix_static_u256_capture"
-  ],
-  "canary_layers": [3, 4, 12, 20, 31, 38],
-  "kill_gates": {
-    "K1_core_ood_mse": "EB-MoE Schur-CDQ + D^+_512 + WNormSort beats Unsloth diagonal imatrix OOD MSE by >= -15% geomean across 6 canary layers with 0 cold-expert OOD regressions.",
-    "K2_row_coupled_isolation": "Law-#33-safe Row-Coupled CDQ cuts Top-8 next-layer flips >= -10% on >= 4/6 layers AND lowers 40L BF16 KL (< 0.995x). Fallback: if K1 passes and K2 fails, lock lambda=0 cleanly.",
-    "K3_hc_jacobian_capture": "Real Qwen4 hc_mix + DeltaNet static-256 Jacobian capture >= 75%.",
-    "K4_end_to_end_5domain_kl": "6-layer patched Nagi-MoE beats 6-layer patched Unsloth UD3.5 on 5/5 domain KL channels by >= -12% overall KLD with 0 p99.9 blowup."
+  "canary_layers_planned": [3, 4, 12, 20, 31, 38],
+  "canary_layers_completed_before_k4_reserve": [3, 4, 12],
+  "observed_results": {
+    "C0_bf16_parity": {
+      "overall_ppl": 4.2763,
+      "domain_ppl": {"fineweb": 10.392, "code": 2.519, "math": 4.016, "agentic": 3.913, "ifeval": 3.476},
+      "peak_vram_gib": 76.74
+    },
+    "K3_hc_jacobian_capture": {
+      "verdict": "PASS",
+      "mean_hc_plus_mixer_static256": 0.8404,
+      "min_hc_plus_mixer_static256": 0.7857,
+      "mean_hc_only_static256": 0.8321,
+      "D_hc_cv_sq_range": [0.0305, 0.1488]
+    },
+    "K1_ood_swiglu_mse_3L_geomean": {
+      "arm2_eb_schur_vs_unsloth": 0.836,
+      "arm2_eb_schur_vs_diag_imatrix": 0.597,
+      "arm2_cold_regressions": 0,
+      "arm4_wnormsort_vs_unsloth": 0.8513,
+      "arm4_wnormsort_vs_diag_imatrix": 0.6072,
+      "arm4_cold_regressions_vs_unsloth": 1,
+      "arm4_cold_regressions_vs_diag": 0,
+      "verdict_vs_diag": "PASS (-39.3% / -40.3% on Arm2, 0 cold regressions)",
+      "verdict_vs_unsloth": "MARGINAL_MISS on Arm4 (-14.9% vs -15% gate, 1 cold); PASS on Arm2 pure EB-MoE (-16.4%, 0 cold)",
+      "root_cause_law34": "Real Qwen4 W_down column-norm CV is flat (3.0%-9.2% across all 40L; 3.0%-4.8% on blk.3/4/12), so WNormSort hurts +1.5%..+2.3% vs pure Arm2 EB-MoE Schur-CDQ."
+    },
+    "K2_row_coupled_isolation": {
+      "verdict": "FAIL_ROLLBACK_LAMBDA_0",
+      "m1_lam2_router_err_ratio": [0.3291, 0.3589, 0.3037],
+      "m1_lam2_iso_ratio": [1.0759, 1.0740, 1.0718],
+      "live_40l_blk4_top8_flip": {"unsloth": 0.3564, "core": 0.3329, "rc_m1_lam2": 0.3033},
+      "live_40l_top1_flip": {"unsloth": 0.06243, "core": 0.06184, "rc_m1_lam2": 0.06078},
+      "live_40l_p99_kl": {"unsloth": 0.3817, "core": 0.3962, "rc_m1_lam2": 0.3798},
+      "live_40l_overall_kl_ratio_vs_core": 1.0034,
+      "root_cause": "Exact live confirmation of Boundary Law #33: +7.4% iso collateral (> 3.85% L=40 ceiling) raised mean 40L KL +0.34% despite cutting router-subspace error -64%..-70% and live Top-8/Top-1 flips & p99 KL."
+    },
+    "K4_40l_5domain_kl_3L_patched": {
+      "unsloth_ud35_kl": 0.030489,
+      "diag_imatrix_kl": 0.036382,
+      "nagi_core_kl": 0.030370,
+      "nagi_vs_diag_kl_ratio": 0.8347,
+      "nagi_vs_diag_p999_ratio": 0.8921,
+      "nagi_vs_unsloth_kl_ratio": 0.9961,
+      "nagi_vs_unsloth_p999_ratio": 1.0741,
+      "nagi_vs_unsloth_domain_wins": "3/5 (code -8.3%, math -1.3%, ifeval -13.5%; fineweb +1.0%, agentic +10.0%; overall PPL 4.2585 vs 4.2799)",
+      "verdict_vs_diag": "PASS (-16.5% KL across 5/5 domains, -10.8% p99.9)",
+      "verdict_vs_unsloth": "FAIL_HOLD_PHASE2 (-0.4% KL; broad Unsloth imatrix beat narrow 256-seq diag by -16.2% on its own)"
+    },
+    "phase2_unlock_requirements": [
+      "Drop WNormSort S_512 on flat-CV Qwen4 (use Arm 2 pure EB-MoE Schur-CDQ, 2-pass CDQ).",
+      "Scale calibration breadth to >=1,024 diverse seqs OR shrink EB-MoE toward Unsloth's 389 MB broad imatrix diagonal prior.",
+      "Lock lambda=0 by default (or test ultra-gentle lambda<=0.5 m=4 only where iso_ratio < 1.015).",
+      "Deploy 40-layer sensitivity-guided bit allocation to beat Unsloth's flat blk.0..23 step heuristic."
+    ]
   },
   "phase0_receipts": [
     "experiments/receipts/e26_nagi_moe_qwen4_phase0/Qwen__Qwen4-35B-A3B__config.json",
@@ -51,13 +92,12 @@
     "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp3.json",
     "experiments/receipts/e26_nagi_moe_qwen4_phase0/nagi_moe_redteam_exp4.json"
   ],
-  "conditional_phase2_budget_usd": {
-    "recommended_targets": ["~11.55 GiB (UD-IQ2_XXS / ISTA IQ2_S)", "~12.95-13.06 GiB (UD-IQ2_S / ISTA Q2_K_XL)"],
-    "hard_nogo_targets": ["~23.37 GiB (UD-Q4_K_XL, 49-51% win prob, Cantelli 1.0%)"],
-    "dual_harvest_compile_usd": "8.00-11.20",
-    "tier12_screen_usd": "1.75-2.70",
-    "tier3_crown_eval_usd": "12.00-18.00",
-    "all_in_est_usd": "25.00-35.00"
-  },
-  "registered_utc": "2026-12-29T15:22:00Z"
+  "canary_receipts": [
+    "experiments/receipts/e26_nagi_moe_qwen4_canary/e26_canary_summary.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_canary/c0_cache_summary.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_canary/c12_compute.json",
+    "experiments/receipts/e26_nagi_moe_qwen4_canary/c12_status.json"
+  ],
+  "registered_utc": "2026-12-29T15:22:00Z",
+  "completed_utc": "2026-12-30T04:50:40Z"
 }

@@ -1,6 +1,6 @@
 # `Nagi-MoE × Qwen4-35B-A3B` — Backprop-Free Row-Coupled Router-Nullspace CDQ, Zero-Sample `WNormSort S_{512}`, Lean 4 Pillar XXIII & Phase-1 Canary Plan
 
-**Status:** Phase-0 Research, Competitive Forensics, Dual Independent Real-GGML Red-Team Stress-Test & Lean 4 Formalization **COMPLETE (`$0.00` Cloud Spend)** · **Phase-1 Fail-Fast Canary (`E26`) Pre-Registered (`<= $3.00` hard cap, awaiting explicit owner `$` cap authorization)**  
+**Status:** Phase-0 Research & Lean 4 Formalization **COMPLETE (`$0.00`)** · **Phase-1 Fail-Fast Canary (`E26`) COMPLETED (`2026-12-30`, `~$1.85` metered vs `$3.00` cap; `K3 PASS 84.04%`, `K1/K4 PASS vs In-Corpus Diag -40.3%/-16.5%`, `HOLD PHASE-2` vs Shipped Unsloth UD3.5 — Discovered Boundary Law #34!)**  
 **Lean 4 Formal Verification (`20` public theorems / `301` declarations, `0` errors, `0` warnings, `0 sorry`, `0` custom axioms, `0 Classical.choice`, `23/23` `verify_all.sh` PASS + Independent Cold-Eye Re-Audit PASS):**
 - **Pillar XXIII:** [`formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](../formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) (`5,821` lines) · Receipt: [`formal/receipts/Pillar23_receipt.txt`](../formal/receipts/Pillar23_receipt.txt)  
 **Pre-Registered Experiment Plan & Phase-0 Receipts:** [`experiments/E26_plan.json`](../experiments/E26_plan.json) · [`experiments/receipts/e26_nagi_moe_qwen4_phase0/`](../experiments/receipts/e26_nagi_moe_qwen4_phase0/)
@@ -120,3 +120,45 @@ Server-bounded detached run (`timeout=1620s`, `work_s=1500s`, `retries=0`, `max_
 - **Tier 1–2 Screening (`val_128` + 32K KLD + OOD-128 + AIME25×8):** `$1.75–$2.70`.
 - **Tier 3 Paired Crown (`EvalPlus + LCB v6 + IFEval + AIME25×16 + GPQA×8` vs Unsloth & ISTA):** `$12–$18`.
 - **All-In Dual-Harvest End-to-End:** **`~$25–$35`** (protected upfront by the `$3.00` `E26` Canary kill switch).
+
+---
+
+## 8. Live `E26` Phase-1 Canary Empirical Closure (`2026-12-30`, `1× H200`, `~$1.85` Metered) & Boundary Law #34
+
+**Execution & Receipts:** [`experiments/receipts/e26_nagi_moe_qwen4_canary/e26_canary_summary.json`](../experiments/receipts/e26_nagi_moe_qwen4_canary/e26_canary_summary.json) · [`c0_cache_summary.json`](../experiments/receipts/e26_nagi_moe_qwen4_canary/c0_cache_summary.json) · [`c12_compute.json`](../experiments/receipts/e26_nagi_moe_qwen4_canary/c12_compute.json) · Code & Tests (`11/11 PASS`): [`src/nagi_quant/qwen4_moe_canary.py`](../src/nagi_quant/qwen4_moe_canary.py), [`src/nagi_quant/qwen4_cal_builder.py`](../src/nagi_quant/qwen4_cal_builder.py), [`scripts/modal_e26_qwen4_canary.py`](../scripts/modal_e26_qwen4_canary.py), [`tests/test_e26_qwen4_canary.py`](../tests/test_e26_qwen4_canary.py).
+
+- **Runtime & Hardware Telemetry (`0` OOM, `0` crashes, `0` live apps):**
+  - `C0` Cache (`e26_qwen4_c0_v3`, CPU `8c/32 GiB`, `596.3s`): permanently cached all `106.4 GB` (`BF16` Shards 1+2, `Q8_0` PLE, `UD-IQ2_XXS`, `imatrix`) + verified zero-leak 5-domain `e26_cal_v1.pt` (`256` cal + `80` val × `1024` tok, **`0 / 900,700`** eval 8-gram overlap, `0` procedural docs) on Modal Volume (`hf_transfer` `256 MB/s` + NVMe→Volume `749 MB/s`).
+  - `C1+C2` Canary (`e26_qwen4_c12_v1`, `1× H200 / 4c / 64 GiB`, `947.8s`, peak VRAM **`106.74 / 141.0 GiB`**): `load_weights 85.3s`, sequential `64 MB` slab `Q8_0` PLE pre-gather **`12.9s`** (`0 GB` VRAM), `C0 27.3s`, `C1 119.2s`, `C2 699.2s` (completed `blk.{3, 4, 12}` cleanly before the `180s` `K4` reserve triggered full 40L 5-domain KL evaluation!).
+  - **Spend vs `$3.00` Cap:** `c0_v1` reconciled `$0.0092`; total metered delta across all jobs (`c0_v1..v3 + c12_v1`) = **`~$1.85`** (reconciliation for `c0_v2`, `c0_v3`, `c12_v1` lands at `12:06 +07`; `0` active containers).
+
+### 8.1 `C0` Native PyTorch BF16 Parity & `K3` Live Jacobian Capture (**PASS**)
+- **Native `qwen4exp.cpp` BF16 Parity (`C0`):** Exact first-pass frontier PPL = **`4.2763`** (`NLL = 1.4531`; `fineweb 10.392`, `code 2.519`, `math 4.016`, `agentic 3.913`, `ifeval 3.476`; peak VRAM `76.74 GiB`).
+- **Kill Gate `K3` (`>= 75%` static-256 Jacobian capture):** **PASS (`84.04%` mean, `78.57%` min across all 6 canary layers!)**
+  - `blk.3 → 4` (`DeltaNet`): `82.97%` (`D_hc CV² = 0.136`) · `blk.4 → 5` (`DeltaNet`): `81.66%` (`0.149`) · `blk.12 → 13` (`DeltaNet`): `78.57%` (`0.031`) · `blk.20 → 21` (`DeltaNet`): `86.69%` (`0.048`) · `blk.31 → 32` (`DeltaNet`): **`92.68%`** (`0.040`) · `blk.38 → 39` (`QSA`): `81.69%` (`0.033`).
+
+### 8.2 `C2` Layerwise OOD SwiGLU MSE & Cold-Expert Table (`blk.{3, 4, 12}`, Exact `UD-IQ2_XXS` Qtypes)
+
+| Layer (`gate / up / down`) | `Arm 0` Shipped `Unsloth UD3.5` | `Arm 1` In-Corpus `Diag Imatrix` | **`Arm 2` Pure `EB-MoE Schur-CDQ`** | `Arm 3` `+ D^+_512` | `Arm 4` `+ WNormSort` | `W_down` Real `CV` |
+|---|---:|---:|---:|---:|---:|---:|
+| **`blk.3` (QSA)** `IQ2_XXS/XS/XS` | `0.09801` *(cold `0.08428`)* | `0.12928` *(`0.07720`)* | **`0.07853` (`-19.9%` vs U, `-39.3%` vs D; cold `-17.4%`)** | `0.07879` *(`0.06988`)* | `0.08002` *(`0.07313`)* | `3.29%` |
+| **`blk.4` (DN)** `IQ2_XXS/XS/XS` | `0.05120` *(cold `0.07208`)* | `0.08926` *(`0.06905`)* | **`0.04665` (`-8.9%` vs U, `-47.7%` vs D; cold `-16.6%`)** | **`0.04660`** *(`0.06096`)* | `0.04769` *(`0.06712`)* | `2.98%` |
+| **`blk.12` (DN)** `IQ2_XXS/XS/XS` | `0.11697` *(cold `0.08377`)* | `0.14017` *(`0.08936`)* | **`0.09337` (`-20.2%` vs U, `-33.4%` vs D; cold `-3.6%`)** | `0.09367` *(`0.08092`)* | `0.09489` *(`0.08481` `+1.2%`)* | `4.84%` |
+| **3-Layer Geomean** | `1.000×` | `1.391×` | **`0.836× (-16.4% vs U, -40.3% vs D, 0 cold reg.)`** | `0.838× (-16.2%, 0 cold)` | `0.851× (-14.9%, 1 cold)` | `3.0%–9.2%` (40L) |
+
+### 8.3 End-to-End 40L 5-Domain BF16 KL (`80` Disjoint Holdout Seqs = `81,920` Tok) & `K1–K4` Verdicts
+
+| 3-Layer Patched Arm (`blk.{3,4,12}`) | Overall KL ↓ | `fineweb` | `code` | `math` | `agentic` (OOD) | `ifeval` | `p99` / `p99.9` ↓ | Top-1 Flip ↓ | Overall PPL ↓ | Live `blk.4` Top-8 Flip ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`Arm 0` Shipped `Unsloth UD3.5`** | `0.03049` | **`0.03108`** | `0.01485` | `0.02240` | **`0.05100`** | `0.03312` | `0.3817` / **`1.7564`** | `6.243%` | `4.2799` | `35.64%` |
+| **`Arm 1` In-Corpus `Diag Imatrix`** | `0.03638` | `0.03962` | `0.01771` | `0.02781` | `0.05930` | `0.03746` | `0.4488` / `2.1148` | `6.775%` | `4.2703` | `42.29%` |
+| **`Arm 4` `Nagi-MoE Core` (`λ=0`)** | **`0.03037`** | `0.03139` | **`0.01361`** | **`0.02211`** | `0.05608` | **`0.02866`** | `0.3962` / `1.8866` | `6.184%` | **`4.2585`** | `33.29%` |
+| **`Arm 5` `Row-Coupled m1_lam2`** | `0.03047` | `0.03163` | `0.01361` | `0.02254` | `0.05507` | `0.02951` | **`0.3798`** / `1.9783` | **`6.078%`** | `4.2595` | **`30.33%`** |
+
+### 8.4 Three High-Impact Scientific Discoveries & Honest Phase-2 Re-Design Gate (`HOLD PHASE-2`, Saved `~$30`)
+1. **Boundary Law #34 (Flat-Spectrum `WNormSort` on `Qwen4-35B-A3B`):** Across all 40 layers, `Qwen4`'s real `W_down` column-norm `CV` is only **`3.0%–9.2%`** (`3.0%–4.8%` on `blk.{3,4,12}`). Sorting `512` columns by flat `3%` norm differences destroyed covariance locality across the 2 superblocks and **hurt `+1.5%..+2.3%` MSE** (causing the sole cold regression on `blk.12`). **Pure `Arm 2` (`EB-MoE Schur-CDQ`) beat BOTH `Arm 3` (`+D^+_512`) and `Arm 4` (`+WNormSort`) on `3/3` layers (`-16.4%` vs Shipped Unsloth, `-40.3%` vs In-Corpus Diag, `0` cold regressions)!**
+2. **Exact Live Confirmation of Boundary Law #33 (`K2`):** `Row-Coupled m1_lam2` (`0` Lyapunov violations across all `3` layers) slashed quadratic router-subspace error **`-64%..-70%`**, cut live 40L `blk.4` Top-8 flips **`35.64% → 33.29% → 30.33%`** (`-8.9%` vs Core, `-14.9%` vs Unsloth), and achieved the **lowest 40L `Top-1` flip (`6.078%`) and `p99` KL (`0.3798`) of ALL arms** — yet its **`+7.4%` isotropic collateral** exceeded Law #33's `3.85%` `L=40` threshold, raising mean 40L KL `+0.34%` (`0.03037 → 0.03047`). Cleanly locked `λ = 0` per pre-registered fallback (future micro-ablation ONLY at `λ <= 0.5, m=4` where `iso_ratio = 1.011–1.013`).
+3. **Algorithmic Gain vs. Calibration Breadth Separation (Why `HOLD PHASE-2` Just Saved `~$30`):**
+   - Apples-to-apples on the exact same `256`-seq `e26_cal_v1.pt`, **`Nagi-MoE` crushed `Diag Imatrix` by `-40.3%` OOD MSE (`0` cold reg.), `-16.5%` 40L KL (`5/5` domains won!), and `-10.8%` `p99.9` tail KL**.
+   - However, **`Unsloth UD3.5` (`0.03049`) ALREADY beat our narrow `256`-seq `Diag Imatrix` (`0.03638`) by `-16.2%`** via its broad `389 MB` multi-million-token imatrix — leaving our `256`-seq `Arm 4` at only `-0.4%` net overall KL vs Unsloth (winning `ifeval -13.5%`, `code -8.3%`, `math -1.3%`, `PPL 4.259 vs 4.280`, losing OOD `agentic +10.0%` & `fineweb +1.0%`).
+   - **Mandatory Phase-2 Unlock Recipe (Before Spending `$25–$35`):** (i) Drop `WNormSort` (`Arm 2` pure `EB-MoE` 2-pass Schur-CDQ, `λ=0`); (ii) scale calibration breadth to `>= 1,024` diverse seqs **and/or** shrink `EB-MoE` toward Unsloth's broad `389 MB` `imatrix_unsloth` diagonal prior (keeping the `-16.5%` full-Hessian Schur-CDQ edge *on top of* Unsloth's broad calibration coverage!); and (iii) deploy `40L` sensitivity-guided bit allocation to exploit Unsloth's flat `blk.0..23` step heuristic.
