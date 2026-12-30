@@ -293,11 +293,11 @@ Released under the [Apache-2.0 License](LICENSE). If you build on the Lean 4 the
 
 ### Research funding
 
-I work on Nagi independently. The question I keep coming back to is how much of a model I can fit on the hardware people already own before they start to notice what’s missing.
+I started Nagi to push the limits of extreme quantization so more people can run large language models on their own hardware.
 
-That’s why I publish the benchmarks alongside the weights, including the cases where I pushed compression too far.
+I publish my research because I want the open-source community to build on it. If someone takes a method from Nagi and pushes it further than I did, that’s a win for me.
 
-If you’d like to help, contributions go toward GPU time to test these ideas on more models. Thanks for making those experiments possible.
+Contributions help cover GPU time for experiments and model releases.
 
 <details>
 <summary>Funding addresses</summary>
