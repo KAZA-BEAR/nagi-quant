@@ -293,9 +293,11 @@ Released under the [Apache-2.0 License](LICENSE). If you build on the Lean 4 the
 
 ### Research funding
 
-Nagi is an independent research project focusing on low-bit quantization, weight-space compilation, and efficient local inference.
+I work on Nagi independently. The question I keep coming back to is how much of a model I can fit on the hardware people already own before they start to notice what’s missing.
 
-Research funding goes toward GPU compute, cross-architecture validation, and future open-weight releases.
+That’s why I publish the benchmarks alongside the weights, including the cases where I pushed compression too far.
+
+If you’d like to help, contributions go toward GPU time to test these ideas on more models. Thanks for making those experiments possible.
 
 <details>
 <summary>Funding addresses</summary>
