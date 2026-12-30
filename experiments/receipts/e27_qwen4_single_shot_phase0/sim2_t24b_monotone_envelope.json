@@ -1,0 +1,88 @@
+{
+  "experiment": "E27_sim2_T24b_monotone_deployed_stream_fallback_envelope",
+  "cloud_gpu_spend_usd": 0.0,
+  "e26_empirical_anchor": {
+    "e26_3layer_schur_vs_matched_diag_kl_cut_pct": 16.525,
+    "unsloth_6L_kl": 0.030488688498735428,
+    "diag_6L_kl": 0.036382418125867844,
+    "nagi_core_6L_kl": 0.030370181426405907
+  },
+  "monte_carlo_10k_non_iid_ood_drift_40l_verification": {
+    "n_trials": 10000,
+    "adversarial_guard_corrupted_layer_rate": 0.15,
+    "guard_to_deploy_ood_drift_mean_rel": 0.035,
+    "guard_to_deploy_ood_drift_sd_rel": 0.085,
+    "unseen_deploy_only_shock_rate": 0.05,
+    "guard_kl_regressions": 0,
+    "guard_p999_tail_regressions": 0,
+    "deterministic_zero_guard_regression_prob": 1.0,
+    "mean_layers_accepted_of_40": 30.84,
+    "true_deploy_ood_win_rate_with_t24b_guard": 1.0,
+    "true_deploy_ood_win_rate_unguarded": 0.9997,
+    "mean_deploy_ood_kl_cut_pct_with_t24b_guard": 13.88,
+    "mean_deploy_ood_kl_cut_pct_unguarded": 11.05
+  },
+  "finite_N_guard_out_of_sample_dominance_bounds": {
+    "assumptions": {
+      "expected_40l_kl_drop_delta_pop": 0.038,
+      "uniform_gen_threshold_eps_gen_half_delta": 0.019,
+      "calibrated_paired_per_seq_std_sigma": 0.04,
+      "bounded_range_R_tight": 0.08,
+      "bounded_range_R_wide": 0.1,
+      "two_sided_40layer_union_factor": 80
+    },
+    "by_guard_sample_size": {
+      "N_seq_80_tok_81920": {
+        "paired_se_kl": 0.004472,
+        "snr_z": 8.497,
+        "cantelli_minimax_holdout_win_prob": 0.986339,
+        "hoeffding_disjoint_holdout_single_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p08_win_prob": 0.990371,
+        "hoeffding_40gate_2sided_union80_R0p10_win_prob": 0.751912,
+        "bernstein_40gate_2sided_union80_sig0p04_R0p10_win_prob": 0.875524,
+        "gaussian_clt_holdout_win_prob": 1.0
+      },
+      "N_seq_128_tok_131072": {
+        "paired_se_kl": 0.003536,
+        "snr_z": 10.748,
+        "cantelli_minimax_holdout_win_prob": 0.991418,
+        "hoeffding_disjoint_holdout_single_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p08_win_prob": 0.999957,
+        "hoeffding_40gate_2sided_union80_R0p10_win_prob": 0.992246,
+        "bernstein_40gate_2sided_union80_sig0p04_R0p10_win_prob": 0.997428,
+        "gaussian_clt_holdout_win_prob": 1.0
+      },
+      "N_seq_160_tok_163840": {
+        "paired_se_kl": 0.003162,
+        "snr_z": 12.017,
+        "cantelli_minimax_holdout_win_prob": 0.993122,
+        "hoeffding_disjoint_holdout_single_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p08_win_prob": 0.999999,
+        "hoeffding_40gate_2sided_union80_R0p10_win_prob": 0.999231,
+        "bernstein_40gate_2sided_union80_sig0p04_R0p10_win_prob": 0.999806,
+        "gaussian_clt_holdout_win_prob": 1.0
+      },
+      "N_seq_256_tok_262144": {
+        "paired_se_kl": 0.0025,
+        "snr_z": 15.2,
+        "cantelli_minimax_holdout_win_prob": 0.99569,
+        "hoeffding_disjoint_holdout_single_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p08_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p10_win_prob": 0.999999,
+        "bernstein_40gate_2sided_union80_sig0p04_R0p10_win_prob": 1.0,
+        "gaussian_clt_holdout_win_prob": 1.0
+      },
+      "N_seq_512_tok_524288": {
+        "paired_se_kl": 0.001768,
+        "snr_z": 21.496,
+        "cantelli_minimax_holdout_win_prob": 0.997841,
+        "hoeffding_disjoint_holdout_single_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p08_win_prob": 1.0,
+        "hoeffding_40gate_2sided_union80_R0p10_win_prob": 1.0,
+        "bernstein_40gate_2sided_union80_sig0p04_R0p10_win_prob": 1.0,
+        "gaussian_clt_holdout_win_prob": 1.0
+      }
+    }
+  },
+  "elapsed_s": 0.618
+}

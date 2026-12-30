@@ -1,0 +1,319 @@
+{
+  "benchmark_battery_two_level_variance_audit": {
+    "per_benchmark": [
+      {
+        "bench": "EvalPlus",
+        "N": 542,
+        "K": 3,
+        "paired_se_pp": 0.81,
+        "unpaired_se_1x_pp": 2.45
+      },
+      {
+        "bench": "LiveCodeBench_v6",
+        "N": 175,
+        "K": 3,
+        "paired_se_pp": 1.63,
+        "unpaired_se_1x_pp": 4.78
+      },
+      {
+        "bench": "IFEval",
+        "N": 541,
+        "K": 1,
+        "paired_se_pp": 1.07,
+        "unpaired_se_1x_pp": 2.65
+      },
+      {
+        "bench": "AIME25",
+        "N": 30,
+        "K": 16,
+        "paired_se_pp": 3.02,
+        "unpaired_se_1x_pp": 7.8
+      },
+      {
+        "bench": "GPQA_Diamond",
+        "N": 198,
+        "K": 8,
+        "paired_se_pp": 1.46,
+        "unpaired_se_1x_pp": 4.6
+      }
+    ],
+    "macro5_paired_se_pp": 0.7927,
+    "aime25_share_of_macro5_variance_pct": 58.06,
+    "macro5_unpaired_1x_se_pp": 2.1714,
+    "pairing_and_multisample_variance_reduction_factor": 7.5,
+    "macro4_excl_aime25_paired_se_pp": 0.6418,
+    "honest_finite_N_explanation": "Even when true distributional superiority is >99% certain on continuous 40L KLD, discrete pass/fail benchmarks draw finite N prompts \u2014 led by AIME25 (N=30, SE=3.02 pp, irreducible prompt floor 2.74 pp even as K->inf), which contributes 58.1% of 5-Bench Macro variance! Unpaired 1x evaluation has Macro SE = 2.17 pp (capping +1.55..+2.95 pp fixed-Delta sampling power at 76.2%..91.3%), whereas seed-matched prompt pairing + multi-sample K=(3,3,1,16,8) slashes Macro variance by 7.50x (SE = 0.79 pp; 0.64 pp on 4-Bench excl. AIME25). This yields 97.47%\u201399.99% Conditional Fixed-Delta Paired Gaussian Power (79.27%\u201393.27% 2-point adversarial Cantelli floor), 90.19%\u201398.37% Post-Canary Predictive Win% (integrating tau_post), and an honest 80.07%\u201392.29% Pre-Canary Unconditional Win% prior to H200 6L verification."
+  },
+  "continuous_fidelity_win_probabilities": {
+    "40L_5domain_KLD_11p55GiB_vs_Un35_IQ2_XXS": {
+      "e26_sigma_calibration_note": "Calibrated from E26 3L between-domain delta SD=0.00344 (implied 3L per-seq SD floor=0.01375).",
+      "tau_epistemic": 0.0125,
+      "power_floor_receipt": {
+        "command": "power-floor",
+        "inputs": {
+          "delta": 0.038,
+          "variance": 0.0016,
+          "sample_size": 160,
+          "target_confidence": 0.99,
+          "confidence_odds_r": 0.010101
+        },
+        "metrics": {
+          "paired_se": 0.003162,
+          "snr_delta_over_se": 12.0167,
+          "delta_sq_times_n_times_r": 0.002334,
+          "cantelli_fail_upper_bound": 0.006878,
+          "cantelli_win_lower_bound": 0.993122,
+          "saturation_delta_min": 0.031464,
+          "min_sample_size_n_required": 110
+        },
+        "status": "RESOLVABLE",
+        "interpretation": "Delta=0.0380 CLEARS the finite-N Cantelli floor (Delta_min=0.0315 at N=160, cantelli_win>=0.9931)."
+      },
+      "cantelli_win_lower_pct": 99.312,
+      "conditional_paired_gaussian_win_pct": 100.0,
+      "predictive_win_pct_with_model_unc": 99.84
+    },
+    "40L_5domain_KLD_12p11GiB_vs_Un35_IQ2_XS": {
+      "e26_sigma_calibration_note": "Calibrated from E26 3L between-domain delta SD=0.00344 (implied 3L per-seq SD floor=0.01375).",
+      "tau_epistemic": 0.01,
+      "power_floor_receipt": {
+        "command": "power-floor",
+        "inputs": {
+          "delta": 0.028,
+          "variance": 0.001024,
+          "sample_size": 160,
+          "target_confidence": 0.99,
+          "confidence_odds_r": 0.010101
+        },
+        "metrics": {
+          "paired_se": 0.00253,
+          "snr_delta_over_se": 11.068,
+          "delta_sq_times_n_times_r": 0.001267,
+          "cantelli_fail_upper_bound": 0.008097,
+          "cantelli_win_lower_bound": 0.991903,
+          "saturation_delta_min": 0.025171,
+          "min_sample_size_n_required": 130
+        },
+        "status": "RESOLVABLE",
+        "interpretation": "Delta=0.0280 CLEARS the finite-N Cantelli floor (Delta_min=0.0252 at N=160, cantelli_win>=0.9919)."
+      },
+      "cantelli_win_lower_pct": 99.19,
+      "conditional_paired_gaussian_win_pct": 100.0,
+      "predictive_win_pct_with_model_unc": 99.67
+    },
+    "32K_WikiText2_C4_KLD_PPL_vs_Un35_IQ2_XS": {
+      "e26_sigma_calibration_note": "Calibrated from E26 3L between-domain delta SD=0.00344 (implied 3L per-seq SD floor=0.01375).",
+      "tau_epistemic": 0.005,
+      "power_floor_receipt": {
+        "command": "power-floor",
+        "inputs": {
+          "delta": 0.0135,
+          "variance": 0.000121,
+          "sample_size": 64,
+          "target_confidence": 0.98,
+          "confidence_odds_r": 0.020408
+        },
+        "metrics": {
+          "paired_se": 0.001375,
+          "snr_delta_over_se": 9.8182,
+          "delta_sq_times_n_times_r": 0.000238,
+          "cantelli_fail_upper_bound": 0.010267,
+          "cantelli_win_lower_bound": 0.989733,
+          "saturation_delta_min": 0.009625,
+          "min_sample_size_n_required": 33
+        },
+        "status": "RESOLVABLE",
+        "interpretation": "Delta=0.0135 CLEARS the finite-N Cantelli floor (Delta_min=0.0096 at N=64, cantelli_win>=0.9897)."
+      },
+      "cantelli_win_lower_pct": 98.973,
+      "conditional_paired_gaussian_win_pct": 100.0,
+      "predictive_win_pct_with_model_unc": 99.54
+    },
+    "Zero_Loop_CoT_Survival_vs_Un35_IQ2_XXS_no_pp": {
+      "e26_sigma_calibration_note": "Calibrated from E26 3L between-domain delta SD=0.00344 (implied 3L per-seq SD floor=0.01375).",
+      "tau_epistemic": 0.038,
+      "power_floor_receipt": {
+        "command": "power-floor",
+        "inputs": {
+          "delta": 0.1,
+          "variance": 0.11,
+          "sample_size": 256,
+          "target_confidence": 0.95,
+          "confidence_odds_r": 0.052632
+        },
+        "metrics": {
+          "paired_se": 0.020729,
+          "snr_delta_over_se": 4.8242,
+          "delta_sq_times_n_times_r": 0.134737,
+          "cantelli_fail_upper_bound": 0.041199,
+          "cantelli_win_lower_bound": 0.958801,
+          "saturation_delta_min": 0.090355,
+          "min_sample_size_n_required": 209
+        },
+        "status": "RESOLVABLE",
+        "interpretation": "Delta=0.1000 CLEARS the finite-N Cantelli floor (Delta_min=0.0904 at N=256, cantelli_win>=0.9588)."
+      },
+      "cantelli_win_lower_pct": 95.88,
+      "conditional_paired_gaussian_win_pct": 99.9999,
+      "predictive_win_pct_with_model_unc": 98.96
+    }
+  },
+  "discrete_paired_5bench_battlefronts": {
+    "bf1_11p55GiB_vs_Un35_UD_IQ2_XXS": {
+      "tier": "11.55 GiB Shard-1 (11.61 GB GPU, 2.69 bpw)",
+      "competitor": "Unsloth Dynamic v3.5 UD-IQ2_XXS (loops w/o pp=1.5)",
+      "expected_40l_kl_cut": "-22% / -28% / -34%",
+      "cons_cent_opt_5bench_pp": [
+        1.5,
+        2.95,
+        4.4
+      ],
+      "expected_5bench_gain_pp": 2.95,
+      "pre_canary_discounted_mean_5bench_pp": 2.48,
+      "tau_post_canary_pp": 1.13,
+      "tau_pre_canary_pp": 1.55,
+      "snr_5bench_z": 3.721,
+      "conditional_paired_gaussian_5bench_power_pct": 99.99,
+      "conditional_unpaired_1x_gaussian_power_pct": 91.29,
+      "cantelli_distribution_free_5bench_lower_pct": 93.27,
+      "post_canary_predictive_5bench_win_pct": 98.37,
+      "pre_canary_unconditional_5bench_win_pct": 92.29,
+      "conditional_paired_gaussian_4bench_excl_aime_power_pct": 100.0,
+      "cantelli_4bench_excl_aime_lower_pct": 94.84,
+      "agentic_code_conditional_paired_power_pct": 99.76,
+      "agentic_code_post_canary_predictive_win_pct": 97.87,
+      "agentic_code_cantelli_lower_pct": 88.79,
+      "power_floor_5bench_status": "RESOLVABLE",
+      "power_floor_receipts": {
+        "macro5": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf1_11p55GiB_vs_Un35_UD_IQ2_XXS_5bench.json",
+        "macro4_excl_aime": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf1_11p55GiB_vs_Un35_UD_IQ2_XXS_4bench_no_aime.json",
+        "agentic_code500": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf1_11p55GiB_vs_Un35_UD_IQ2_XXS_agentic_code500.json"
+      }
+    },
+    "bf2_11p55GiB_vs_ISTA_GSQ_RCO_IQ2_S": {
+      "tier": "11.55 GiB Shard-1 (11.61 vs 11.87 GB GPU, -258 MB smaller GPU!)",
+      "competitor": "ISTA-DASLab GSQ-RCO IQ2_S (crushed IQ4_XS QSA/DN, LCB -5.82 pp)",
+      "expected_40l_kl_cut": "-24% / -31% / -38%",
+      "cons_cent_opt_5bench_pp": [
+        1.35,
+        2.8,
+        4.2
+      ],
+      "expected_5bench_gain_pp": 2.8,
+      "pre_canary_discounted_mean_5bench_pp": 2.35,
+      "tau_post_canary_pp": 1.13,
+      "tau_pre_canary_pp": 1.55,
+      "snr_5bench_z": 3.532,
+      "conditional_paired_gaussian_5bench_power_pct": 99.98,
+      "conditional_unpaired_1x_gaussian_power_pct": 90.14,
+      "cantelli_distribution_free_5bench_lower_pct": 92.58,
+      "post_canary_predictive_5bench_win_pct": 97.87,
+      "pre_canary_unconditional_5bench_win_pct": 91.15,
+      "conditional_paired_gaussian_4bench_excl_aime_power_pct": 100.0,
+      "cantelli_4bench_excl_aime_lower_pct": 95.17,
+      "agentic_code_conditional_paired_power_pct": 99.41,
+      "agentic_code_post_canary_predictive_win_pct": 96.52,
+      "agentic_code_cantelli_lower_pct": 86.38,
+      "power_floor_5bench_status": "RESOLVABLE",
+      "power_floor_receipts": {
+        "macro5": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf2_11p55GiB_vs_ISTA_GSQ_RCO_IQ2_S_5bench.json",
+        "macro4_excl_aime": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf2_11p55GiB_vs_ISTA_GSQ_RCO_IQ2_S_4bench_no_aime.json",
+        "agentic_code500": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf2_11p55GiB_vs_ISTA_GSQ_RCO_IQ2_S_agentic_code500.json"
+      }
+    },
+    "bf3_12p11GiB_vs_Un35_UD_IQ2_XS": {
+      "tier": "12.11 GiB Shard-1 (12.22 GB GPU, 2.83 bpw)",
+      "competitor": "Unsloth Dynamic v3.5 UD-IQ2_XS (Dec-28 flagship; DeepSWE -6.64 pp)",
+      "expected_40l_kl_cut": "-18% / -24% / -30%",
+      "cons_cent_opt_5bench_pp": [
+        0.4,
+        1.55,
+        2.65
+      ],
+      "expected_5bench_gain_pp": 1.55,
+      "pre_canary_discounted_mean_5bench_pp": 1.3,
+      "tau_post_canary_pp": 0.9,
+      "tau_pre_canary_pp": 1.32,
+      "snr_5bench_z": 1.955,
+      "conditional_paired_gaussian_5bench_power_pct": 97.47,
+      "conditional_unpaired_1x_gaussian_power_pct": 76.23,
+      "cantelli_distribution_free_5bench_lower_pct": 79.27,
+      "post_canary_predictive_5bench_win_pct": 90.19,
+      "pre_canary_unconditional_5bench_win_pct": 80.07,
+      "conditional_paired_gaussian_4bench_excl_aime_power_pct": 98.81,
+      "cantelli_4bench_excl_aime_lower_pct": 83.62,
+      "agentic_code_conditional_paired_power_pct": 98.41,
+      "agentic_code_post_canary_predictive_win_pct": 95.59,
+      "agentic_code_cantelli_lower_pct": 82.19,
+      "power_floor_5bench_status": "RESOLVABLE",
+      "power_floor_receipts": {
+        "macro5": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf3_12p11GiB_vs_Un35_UD_IQ2_XS_5bench.json",
+        "macro4_excl_aime": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf3_12p11GiB_vs_Un35_UD_IQ2_XS_4bench_no_aime.json",
+        "agentic_code500": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf3_12p11GiB_vs_Un35_UD_IQ2_XS_agentic_code500.json"
+      }
+    },
+    "bf4_13p06GiB_vs_UnLeg_UD_IQ2_S": {
+      "tier": "13.06 GiB Shard-1 (13.24 GB GPU, 3.07 bpw)",
+      "competitor": "Unsloth Legacy Dec-7 UD-IQ2_S (Q5_K shexp + flat blk.0..23)",
+      "expected_40l_kl_cut": "-24% / -31% / -38%",
+      "cons_cent_opt_5bench_pp": [
+        1.2,
+        2.55,
+        3.85
+      ],
+      "expected_5bench_gain_pp": 2.55,
+      "pre_canary_discounted_mean_5bench_pp": 2.15,
+      "tau_post_canary_pp": 1.05,
+      "tau_pre_canary_pp": 1.45,
+      "snr_5bench_z": 3.217,
+      "conditional_paired_gaussian_5bench_power_pct": 99.94,
+      "conditional_unpaired_1x_gaussian_power_pct": 87.99,
+      "cantelli_distribution_free_5bench_lower_pct": 91.19,
+      "post_canary_predictive_5bench_win_pct": 97.37,
+      "pre_canary_unconditional_5bench_win_pct": 90.34,
+      "conditional_paired_gaussian_4bench_excl_aime_power_pct": 99.99,
+      "cantelli_4bench_excl_aime_lower_pct": 93.58,
+      "agentic_code_conditional_paired_power_pct": 99.11,
+      "agentic_code_post_canary_predictive_win_pct": 96.14,
+      "agentic_code_cantelli_lower_pct": 84.89,
+      "power_floor_5bench_status": "RESOLVABLE",
+      "power_floor_receipts": {
+        "macro5": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf4_13p06GiB_vs_UnLeg_UD_IQ2_S_5bench.json",
+        "macro4_excl_aime": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf4_13p06GiB_vs_UnLeg_UD_IQ2_S_4bench_no_aime.json",
+        "agentic_code500": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf4_13p06GiB_vs_UnLeg_UD_IQ2_S_agentic_code500.json"
+      }
+    },
+    "bf5_13p06GiB_vs_ISTA_GSQ_RCO_Q2_K_XL": {
+      "tier": "13.06 GiB Shard-1 (vs 12.95 GB GPU / 13.47 GiB file)",
+      "competitor": "ISTA-DASLab GSQ-RCO Q2_K_XL (blk.12=IQ1_S cliff, TB4.1 11.83%!)",
+      "expected_40l_kl_cut": "-22% / -29% / -36%",
+      "cons_cent_opt_5bench_pp": [
+        1.05,
+        2.4,
+        3.65
+      ],
+      "expected_5bench_gain_pp": 2.4,
+      "pre_canary_discounted_mean_5bench_pp": 2.02,
+      "tau_post_canary_pp": 1.05,
+      "tau_pre_canary_pp": 1.45,
+      "snr_5bench_z": 3.028,
+      "conditional_paired_gaussian_5bench_power_pct": 99.88,
+      "conditional_unpaired_1x_gaussian_power_pct": 86.55,
+      "cantelli_distribution_free_5bench_lower_pct": 90.16,
+      "post_canary_predictive_5bench_win_pct": 96.59,
+      "pre_canary_unconditional_5bench_win_pct": 88.92,
+      "conditional_paired_gaussian_4bench_excl_aime_power_pct": 99.99,
+      "cantelli_4bench_excl_aime_lower_pct": 93.06,
+      "agentic_code_conditional_paired_power_pct": 99.52,
+      "agentic_code_post_canary_predictive_win_pct": 97.33,
+      "agentic_code_cantelli_lower_pct": 87.05,
+      "power_floor_5bench_status": "RESOLVABLE",
+      "power_floor_receipts": {
+        "macro5": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf5_13p06GiB_vs_ISTA_GSQ_RCO_Q2_K_XL_5bench.json",
+        "macro4_excl_aime": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf5_13p06GiB_vs_ISTA_GSQ_RCO_Q2_K_XL_4bench_no_aime.json",
+        "agentic_code500": "/Users/quanduong/.gemini/antigravity/brain/02e71841-bd38-45b8-bf35-e4fd281b77aa/scratch/e27_sim/power_floor/pf_bf5_13p06GiB_vs_ISTA_GSQ_RCO_Q2_K_XL_agentic_code500.json"
+      }
+    }
+  },
+  "elapsed_s": 1.269
+}

@@ -1,0 +1,87 @@
+{
+  "qwen4_40l_real_wdown_cv_summary": {
+    "min_cv_blk4": 0.02983,
+    "blk3_cv": 0.03286,
+    "blk12_cv": 0.04844,
+    "max_cv_blk39": 0.09239,
+    "n_layers_ge_0p15_gate": 0
+  },
+  "e26_live_observed_wnormsort_penalty_ratios": {
+    "blk3_swiglu_arm4_over_arm3": 1.01566,
+    "blk4_swiglu_arm4_over_arm3": 1.02349,
+    "blk12_swiglu_arm4_over_arm3": 1.01304,
+    "blk3_wdown_arm4_over_arm3": 1.04013,
+    "blk4_wdown_arm4_over_arm3": 1.04302,
+    "blk12_wdown_arm4_over_arm3": 1.02191
+  },
+  "e26_pipeline_sorted_over_unsorted_mse_ratio_IQ2_XS": {
+    "rho_0.00": {
+      "cv_0.020": 1.15521,
+      "cv_0.030": 1.17305,
+      "cv_0.033": 1.1604,
+      "cv_0.048": 1.15967,
+      "cv_0.092": 1.13338,
+      "cv_0.150": 0.99219,
+      "cv_0.250": 0.94453,
+      "cv_0.350": 0.88434,
+      "cv_0.450": 0.79213
+    },
+    "rho_0.24": {
+      "cv_0.020": 1.12865,
+      "cv_0.030": 1.14878,
+      "cv_0.033": 1.13718,
+      "cv_0.048": 1.13251,
+      "cv_0.092": 1.1063,
+      "cv_0.150": 0.97482,
+      "cv_0.250": 0.92565,
+      "cv_0.350": 0.868,
+      "cv_0.450": 0.77561
+    },
+    "rho_0.48": {
+      "cv_0.020": 1.06505,
+      "cv_0.030": 1.092,
+      "cv_0.033": 1.07672,
+      "cv_0.048": 1.07358,
+      "cv_0.092": 1.04702,
+      "cv_0.150": 0.93821,
+      "cv_0.250": 0.89396,
+      "cv_0.350": 0.83635,
+      "cv_0.450": 0.74833
+    }
+  },
+  "pure_no_d512_real_dbroad_r0_mse_ratio_IQ2_XS": {
+    "cv_0.020": 1.00412,
+    "cv_0.030": 1.00528,
+    "cv_0.033": 1.00634,
+    "cv_0.048": 1.00896,
+    "cv_0.092": 0.99175,
+    "cv_0.150": 0.9354,
+    "cv_0.250": 0.85963,
+    "cv_0.350": 0.76625,
+    "cv_0.450": 0.66322
+  },
+  "multi_qtype_verification_at_rho_0p48": {
+    "cv_0.033": {
+      "IQ2_XS": 1.07672,
+      "IQ2_XXS": 1.0524,
+      "IQ2_S": 1.03207
+    },
+    "cv_0.048": {
+      "IQ2_XS": 1.07358,
+      "IQ2_XXS": 1.05617,
+      "IQ2_S": 1.0329
+    },
+    "cv_0.150": {
+      "IQ2_XS": 0.93821,
+      "IQ2_XXS": 0.93138,
+      "IQ2_S": 0.91866
+    },
+    "cv_0.350": {
+      "IQ2_XS": 0.83635,
+      "IQ2_XXS": 0.83847,
+      "IQ2_S": 0.7792
+    }
+  },
+  "crossover_conclusion": "Programmatically verified crossover on real blk.3 D_broad: across Qwen4's flat CV=0.020..0.092, WNormSort degrades W_down MSE to 1.0767x..1.0470x (matching live E26 W_down +2.19%..+4.30% / SwiGLU +1.30%..+2.35%!), crosses strictly below 1.0 at CV=0.150 (0.9382x), and wins 0.8940x..0.7483x at CV=0.25..0.45. Hard gate `CV >= 0.15` (0/40 layers active on Qwen4) verified!",
+  "elapsed_s": 147.874
+}

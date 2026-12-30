@@ -1,10 +1,10 @@
 # `nagi-quant`
 
-**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), Sub-8 GiB `Nagi-VCQ` (`7.72 GiB` / `2.38 bpw`), & `Nagi-MoE` (`Pillar XXIII` / `E26`) — 23 Lean 4 Proof Pillars (`302` Theorems, `0 sorry`) & 34 Empirical Boundary Laws**
+**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), Sub-8 GiB `Nagi-VCQ` (`7.72 GiB` / `2.38 bpw`), & `Nagi-MoE` (`Pillars XXIII–XXIV` / `E26–E27`) — 24 Lean 4 Proof Pillars (`315` Theorems, `0 sorry`) & 34 Empirical Boundary Laws**
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25729028.svg)](https://doi.org/10.5281/zenodo.25729028)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-302%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
+[![Lean 4.37.1](https://img.shields.io/badge/Lean%204.37.1-315%20Theorems%20%7C%200%20sorry-1D4ED8.svg)](formal/verify_all.sh)
 [![Tests](https://img.shields.io/badge/pytest-PASS-1D4ED8.svg)](tests/)
 
 **[Cite NAGI v3](https://doi.org/10.5281/zenodo.25729028)** · [Research paper](https://nagisanzenin.github.io/research/nagi-quant/) · [BibTeX](https://nagisanzenin.github.io/research/nagi-quant/citation.bib) · [Indexed in OpenAlex](https://openalex.org/W7254317737)
@@ -18,7 +18,7 @@
 
 ![NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL Paired Overview](docs/figures/omega45_paired.png)
 
-> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **23 self-contained pure Lean 4.37.1 proof pillars (`302` axiom-audited headline theorems / `3,067` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 28 experiment suites (`E01–E26`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, the sub-8 GiB `30B` stock-GGUF flagship `E25`, and the live `E26` `Nagi-MoE × Qwen4-35B-A3B` Phase-1 Canary) and `34` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` + `Nagi-MoE` compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
+> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **24 self-contained pure Lean 4.37.1 proof pillars (`315` axiom-audited headline theorems / `3,158` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 29 experiment suites (`E01–E27`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, the sub-8 GiB `30B` stock-GGUF flagship `E25`, the live `E26` `Nagi-MoE × Qwen4-35B-A3B` Phase-1 Canary, and the `E27` Imatrix-Anchored Correlation-Transport + 40L KKT Single-Shot Stack) and `34` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` + `Nagi-MoE` (`E26/E27`) compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
 
 ---
 
@@ -155,7 +155,7 @@ Evaluated identically on **100% unmodified stock `llama.cpp` (`llama-perplexity`
 
 ---
 
-## 3. Twenty-Two-Pillar Pure Lean 4 Proof Canon (`282` Theorems, `0 sorry`)
+## 3. Twenty-Four-Pillar Pure Lean 4 Proof Canon (`315` Theorems, `0 sorry`)
 
 > **Standalone `Nagi-VCQ` Paper (`E24–E25`, Pillars XXI–XXII):** [`paper/vcq_virtual_constant_paper.pdf`](paper/vcq_virtual_constant_paper.pdf) ([arXiv VCQ tarball](paper/arxiv_vcq_submission.tar.gz)) · **Full Technical Report `v3.0` (`10 pp.`, `E01–E23`, `20` Pillars):** [`paper/nagi_quant_theory_v3.pdf`](paper/nagi_quant_theory_v3.pdf) ([arXiv `v3` tarball](paper/arxiv_v3_submission.tar.gz)) · **Crown-Jewel Master `v2`:** [`paper/crown_jewel_master_v2.pdf`](paper/crown_jewel_master_v2.pdf) · **Complete 22-Pillar Theory:** [`theory/00_UNIFIED_THEORY.md`](theory/00_UNIFIED_THEORY.md) · **Pillar XVIII Monograph:** [`theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md`](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md) · **`E23` Empirical Closure (`Pillars XIX–XX`):** [`theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md`](theory/06_NAGI_V3_OMEGA_EMPIRICAL_CLOSURE.md) · **`E24–E25` VCQ Monograph (`Pillars XXI–XXII`):** [`theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md`](theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md)
 
@@ -198,11 +198,12 @@ Every Lean 4 module is pure zero-dependency Lean 4.37.1 (`0` Mathlib, computable
 | **XXI** | [`Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean`](formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean) | 16 | **VCQ Variance Decomposition, Zero-Bias Sink Projection & Tail Safety (`T21a–T21f`, `0 Classical.choice`):** Exact centered-vs-uncentered Loewner dominance (`T21a`), conditional Schur redundancy & bias-free collaborative virtual-constant projection (`T21b`), mean-vs-median $O(L^2\delta^2)$ horizon compounding & sparse specialist catastrophe (`T21c`, Law #28), minimax multi-domain variance & kurtosis tail guard (`T21d`), centered bit-reallocation optimality (`T21e`), `QField` & numerical witnesses (`T21f`) | [`Pillar21`](formal/receipts/Pillar21_receipt.txt) |
 | **XXII** | [`Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean`](formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean) | 13 | **VCQ Sherman–Morrison MMSE Shrinkage, Block-Schur Sink-Last Quantization & Anti-PermPack (`T22a–T22e`, `0 Classical.choice`):** Closed-form finite-sample MMSE zero-bias absorber $c_S^* = H_{SS}^{-1}\mu_S$ with unconditional risk reduction $b^2/(1+\alpha) \le b^2$ (`T22a`), exact Block-Schur sink-last completion (`T22b`), Stock Re-Quantization Activation Boundary Law (`T22c`, Law #30), Anti-PermPack Superblock Range Blowup Law (`T22d`, Law #29), `QField` & Glimmer-30B `decide` witnesses (`T22e`) | [`Pillar22`](formal/receipts/Pillar22_receipt.txt) |
 | **XXIII** | [`Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean`](formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) | 20 | **`Nagi-MoE × Qwen4-35B-A3B` Row-Coupled Router-Nullspace CDQ, `hc=4` Cascade & Zero-Sample `WNormSort` (`T23a–T23h`, `0 Classical.choice`):** Exact non-isotropic row-$i$ completion, $O(r\cdot n)$ Gauss-Seidel Row-Nash, Jacobi blowup & damped-GS (`T23a`), universal discrete collateral ceiling & consistent `R_fp` (`T23b`), global `S=1` RMSNorm invariance vs `Qwen4 hc=4` obstruction, signed-flip dichotomy & Boundary Law #33 residual-highway crossover (`T23c`), HHI dilution, `32×` shared-router pooling & `1/B` `Q3c` barrier (`T23d`), `P_res=I` & zero-sample `WNormSort S_{512}` (`T23e`), 4-way 2026 prior-art separation (`T23f`), `QField` & `Qwen4-35B-A3B` witnesses (`T23g–h`) | [`Pillar23`](formal/receipts/Pillar23_receipt.txt) |
-| **Total** | **23 modules (`3,067` declarations)** | **302** | **Machine-checked end-to-end (`0 sorry`, core axioms only)** | [`verify_all.sh`](formal/verify_all.sh) |
+| **XXIV** | [`Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean`](formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean) | 13 | **`E27` Imatrix-Anchored Correlation-Transport Shrinkage, Monotone Deployed-Stream Envelope, 40L Zero-Byte KKT & Law #34 Crossover (`T24a–T24f`, `0 Classical.choice`):** Exact diagonal invariance $\operatorname{diag}(H_{\mathrm{anchor}}(\eta))=D_{\mathrm{broad}}$, SPD guarantee, 2D LDLQ/Schur covariate-shift separation & closed-form optimal shrinkage $\eta^*=(B-A)/B\in(0,1)$ (`T24a`), deterministic `0.0` guard regression & paired $N_{\mathrm{guard}}$ Cantelli out-of-sample dominance (`T24b`), 40-layer zero-byte KKT heterogeneous sensitivity reallocation & lower-convex-hull global integer optimality (`T24c`), Boundary Law #34 flat-spectrum `WNormSort` locality-destruction crossover (`T24d`), `QField` & `E26/E27` rational `decide` witnesses (`T24e–T24f`) | [`Pillar24`](formal/receipts/Pillar24_receipt.txt) |
+| **Total** | **24 modules (`3,158` declarations)** | **315** | **Machine-checked end-to-end (`0 sorry`, core axioms only)** | [`verify_all.sh`](formal/verify_all.sh) |
 
 ---
 
-## 4. Thirty-Three Empirical Boundary Laws (`#1–#33`: What Breaks at 2-Bit, 4-Bit, MoE & Pruning & Why)
+## 4. Thirty-Four Empirical Boundary Laws (`#1–#34`: What Breaks at 2-Bit, 4-Bit, MoE & Pruning & Why)
 
 Every failed or mixed branch was isolated to its mathematical root cause instead of buried — complete receipt-exact tables in [`theory/01_EMPIRICAL_SYNTHESIS.md`](theory/01_EMPIRICAL_SYNTHESIS.md) and [`experiments/INDEX.md`](experiments/INDEX.md):
 
@@ -248,11 +249,11 @@ Every failed or mixed branch was isolated to its mathematical root cause instead
 ## 5. Repository Map, Acknowledgments & Reproducibility
 
 ```text
-theory/          Unified 23-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure (06_), E24–E25 Nagi-VCQ monograph (07_), Nagi-MoE × Qwen4-35B-A3B monograph & live E26 Canary closure (08_), empirical synthesis (34 Boundary Laws), open problems (P1–P19)
-formal/          23 pure Lean 4.37.1 proof pillars (302 axiom-audited headline theorems / 3,067 decls, 0 sorry) + verify_all.sh + axiom receipts
-src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauges, Softcap-Fisher Schur-CDQ (`Nagi-v3-Omega`), Nagi-VCQ (`sbdwr_*.py`), Nagi-MoE Qwen4 engine (`qwen4_moe_canary.py`, `qwen4_cal_builder.py`), Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge
-tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Nagi-VCQ datamine & Q2 sink-isolation, Qwen4 Nagi-MoE Canary 11/11 tests, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)
-experiments/     Master ledger (INDEX.md, E01–E26), experiment plans, and raw JSON receipts (incl. e26_nagi_moe_qwen4_canary/, e26_nagi_moe_qwen4_phase0/, e25_nagi_vcq_2p38/, sbdwr_e24/, omega_v3/, crown5_suite/, e22_nagi_v2/)
+theory/          Unified 24-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure (06_), E24–E25 Nagi-VCQ monograph (07_), Nagi-MoE × Qwen4-35B-A3B monograph & E26–E27 Single-Shot Plan (08_), empirical synthesis (34 Boundary Laws), open problems (P1–P19)
+formal/          24 pure Lean 4.37.1 proof pillars (315 axiom-audited headline theorems / 3,158 decls, 0 sorry) + verify_all.sh + axiom receipts
+src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauges, Softcap-Fisher Schur-CDQ (`Nagi-v3-Omega`), Nagi-VCQ (`sbdwr_*.py`), Nagi-MoE Qwen4 engine & E27 Single-Shot Compiler (`qwen4_moe_canary.py`, `qwen4_cal_builder.py`, `qwen4_e27_compiler.py`), Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge
+tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Nagi-VCQ datamine & Q2 sink-isolation, Qwen4 E26/E27 24/24 tests, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)
+experiments/     Master ledger (INDEX.md, E01–E27), experiment plans, and raw JSON receipts (incl. e27_qwen4_single_shot_phase0/, e26_nagi_moe_qwen4_canary/, e26_nagi_moe_qwen4_phase0/, e25_nagi_vcq_2p38/, sbdwr_e24/, omega_v3/, crown5_suite/, e22_nagi_v2/)
 paper/           Standalone Nagi-VCQ Paper (12 pp., arXiv PDF + submission tarball), Technical Report v3.0 (10 pp., arXiv v3 PDF + tarball), v2.0 & Crown-Jewel Master v2 PDF + LaTeX sources
 docs/            Reproducible HF Model Card generator (docs/model-card/) & publication benchmark figures (docs/figures/)
 ```
@@ -267,7 +268,7 @@ PYTHONPATH=src uv run --with torch --with numpy --with gguf --with jsonschema --
 uv run --with pytest pytest -q tests/test_predictive_bridge.py
 ```
 
-### Re-Verify All 302 Lean 4 Theorems (`23` Pillars, `0 sorry`, Core Axioms Only)
+### Re-Verify All 315 Lean 4 Theorems (`24` Pillars, `0 sorry`, Core Axioms Only)
 ```bash
 ./formal/verify_all.sh
 ```

@@ -1,0 +1,21 @@
+{
+  "command": "power-floor",
+  "inputs": {
+    "delta": 0.1,
+    "variance": 0.11,
+    "sample_size": 256,
+    "target_confidence": 0.95,
+    "confidence_odds_r": 0.052632
+  },
+  "metrics": {
+    "paired_se": 0.020729,
+    "snr_delta_over_se": 4.8242,
+    "delta_sq_times_n_times_r": 0.134737,
+    "cantelli_fail_upper_bound": 0.041199,
+    "cantelli_win_lower_bound": 0.958801,
+    "saturation_delta_min": 0.090355,
+    "min_sample_size_n_required": 209
+  },
+  "status": "RESOLVABLE",
+  "interpretation": "Delta=0.1000 CLEARS the finite-N Cantelli floor (Delta_min=0.0904 at N=256, cantelli_win>=0.9588)."
+}
