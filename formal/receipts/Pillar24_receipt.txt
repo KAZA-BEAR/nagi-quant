@@ -7,13 +7,16 @@ formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean
 'Pillar24.theorem24b_monotone_deployed_stream_envelope_and_generalization' does not depend on any axioms
 'Pillar24.theorem24c_kkt_heterogeneous_sensitivity_reallocation' does not depend on any axioms
 'Pillar24.theorem24d_boundary_law34_flat_spectrum_wnormsort_crossover' does not depend on any axioms
+'Pillar24.theorem24g_boundary_law35_bitrate_adaptive_ood_shrinkage' does not depend on any axioms
 'Pillar24.theorem24e_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
 'Pillar24.witness24a_qfield' depends on axioms: [propext, Quot.sound]
 'Pillar24.witness24b_qfield' depends on axioms: [propext, Quot.sound]
 'Pillar24.witness24c_qfield' depends on axioms: [propext, Quot.sound]
 'Pillar24.witness24d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar24.witness24g_qfield' depends on axioms: [propext, Quot.sound]
 'Pillar24.witness24f_e26_anchored_schur_and_shrinkage' does not depend on any axioms
 'Pillar24.witness24f_monotone_guard_and_cantelli_power' does not depend on any axioms
 'Pillar24.witness24f_40l_kkt_zero_byte_reallocation' does not depend on any axioms
 'Pillar24.witness24f_boundary_law34_cv_crossover' does not depend on any axioms
+'Pillar24.witness24g_e27_live_receipts' does not depend on any axioms
 === EXIT CODE: 0 ===

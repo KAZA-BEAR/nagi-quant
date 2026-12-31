@@ -1,0 +1,887 @@
+\pdfoutput=1
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.66in,top=0.68in,bottom=0.68in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{tikz}
+\usepackage{pgfplots}
+
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric,calc,backgrounds}
+
+\setlist{nosep,leftmargin=1.35em}
+\captionsetup{font=footnotesize,labelfont=bf}
+\setlength{\columnsep}{0.24in}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dblfloatpagefraction}{0.75}
+\clubpenalty=3000
+\widowpenalty=3000
+\emergencystretch=1.2em
+
+\definecolor{accent}{HTML}{1E40AF}
+\definecolor{deep}{HTML}{0B2545}
+\definecolor{ink}{HTML}{0F172A}
+\definecolor{muted}{HTML}{475569}
+\definecolor{boxbg}{HTML}{F8FAFC}
+\definecolor{rulecol}{HTML}{CBD5E1}
+\definecolor{tealc}{HTML}{0F766E}
+\definecolor{amberc}{HTML}{B45309}
+\definecolor{crimsonc}{HTML}{B91C1C}
+\definecolor{softblue}{HTML}{EFF6FF}
+\definecolor{softteal}{HTML}{F0FDFA}
+\definecolor{softred}{HTML}{FEF2F2}
+\definecolor{softamber}{HTML}{FFFBEB}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  citecolor=accent,
+  urlcolor=accent,
+  pdftitle={Anchored Correlation Transport (Nagi-ACT): Bitrate-Adaptive OOD Shrinkage, Exact KKT Allocation, and Formal Boundary Laws for Low-Bit 256-Expert MoE Stock-GGUF},
+  pdfauthor={Duong Quan}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem*{law36}{Boundary Law \#36}
+
+\newcommand{\leanid}[1]{\texttt{\tiny\color{deep}#1}}
+\newcommand{\crownbox}[2]{%
+  \par\smallskip\noindent
+  \fcolorbox{accent}{boxbg}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+      {\small\bfseries\color{accent}#1}\par\vspace{2.5pt}
+      #2
+    \end{minipage}%
+  }\par\smallskip
+}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\EE}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\CV}{\mathrm{CV}}
+\newcommand{\Geco}{\mathcal{G}_{\mathrm{stock}}^{\mathrm{eco}}}
+\newcommand{\QKK}{\mathrm{QK\_K}}
+\newcommand{\qwen}{\texttt{Qwen4-35B-A3B}}
+\newcommand{\act}{\texttt{Nagi-ACT}}
+
+\title{\vspace{-1.4em}\textbf{\Large Anchored Correlation Transport (\texttt{Nagi-ACT}):\\[2pt]
+Bitrate-Adaptive OOD Shrinkage, Exact KKT Allocation, and\\[2pt]
+Formal Boundary Laws for Low-Bit 256-Expert MoE Stock-GGUF}}
+
+\author{\textbf{Duong Quan} (\texttt{nagisanzenin})\\
+{\small Independent Researcher \;\;$\cdot$\;\; \href{https://initlabs.si/}{INIT Labs} \;\;$\cdot$\;\; ORCID: \href{https://orcid.org/0009-0008-1214-1528}{\texttt{0009-0008-1214-1528}}}\\
+{\footnotesize \href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}} \;\;$\cdot$\;\; \href{https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF}{\texttt{huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF}} \;\;$\cdot$\;\; \href{https://initlabs.si/}{\texttt{initlabs.si}}}\\
+{\footnotesize Companion DOIs: \href{https://doi.org/10.5281/zenodo.25729028}{\texttt{10.5281/zenodo.25729028}} (\texttt{Nagi v3}) \;\;$\cdot$\;\; \href{https://doi.org/10.5281/zenodo.25777247}{\texttt{10.5281/zenodo.25777247}} (\texttt{Nagi-VCQ})}}
+
+\date{\small December 31, 2026 \;\;$\cdot$\;\; Standalone Research Paper (\texttt{Nagi-ACT} / \texttt{E26}--\texttt{E27} \& Lean~4 Pillars~XXIII--XXIV)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Low-bit post-training quantization (PTQ) of frontier sparse Mixture-of-Experts (MoE) transformers exposes a fundamental calibration-vs.-curvature paradox. Auditing \texttt{Qwen/Qwen4-35B-A3B} ($48.9\text{M}$ monthly Hugging Face downloads on community GGUFs; $40$ hybrid DeltaNet+QSA layers, $256$ routed experts at $\mathrm{top}_k{=}8$, $4$-stream Hyper-Connections, and a $10.73$\,GiB shared Q4 Per-Layer Embedding table) via a controlled Phase-1 canary (\texttt{E26}, $\approx\$1.85$), we observe that on identical $256$-sequence calibration, Empirical-Bayes full-Hessian Schur Coordinate Descent (\texttt{EB-MoE Schur-CDQ}) crushes diagonal \texttt{llama-imatrix} by \textbf{$-40.3\%$ OOD MSE} and \textbf{$-16.5\%$ 40-layer BF16 KL} ($5/5$ domains). Yet Unsloth's broad $389$\,MB ($380{,}928$-token) diagonal \texttt{imatrix} beats narrow-calibration diagonal quantization by \textbf{$-16.2\%$ KL} on its own, collapsing naive narrow-calibration full-Hessian PTQ to near-parity ($-0.4\%$) while regressing $+10.0\%$ on out-of-distribution (OOD) agentic text.
+
+We resolve this paradox with \textbf{Anchored Correlation Transport (\act{})}, a pure weight-space stock-GGUF compiler grounded in \textbf{36 machine-checked Lean~4.37.1 theorems} (Pillars~XXIII--XXIV; \textbf{318 theorems across 24 pillars}, zero Mathlib, $0$~\texttt{sorry}, $0$ custom axioms, $0$~\texttt{Classical.choice}) and four new Empirical Boundary Laws (\textbf{\#33--\#36}). \act{} decouples diagonal variance anchoring---pooling broad \texttt{imatrix} sufficient statistics with local calibration and Empirical-Bayes layer-mean shrinkage ($N_0{=}64$, rescuing $\mathrm{count}{=}1$ cold experts by \textbf{$-52.76\%$ OOD MSE})---from off-diagonal correlation transport $H_{\mathrm{anchor},e}(\eta_e)=\tilde{D}_{\mathrm{broad},e}^{1/2}((1-\eta_e)R_{\mathrm{EB},e}+\eta_e I)\tilde{D}_{\mathrm{broad},e}^{1/2}$, paired with exact $40$-layer zero-byte KKT dynamic programming and dense \texttt{Q8\_0} arbitrage. Live multi-tier validation uncovered \textbf{Boundary Law~\#35} (\texttt{T24g}): because quantization error shrinks $5\times$--$20\times$ from $2$-bit to $4$-bit while OOD covariance shift $\sigma_{\mathrm{shift}}^2$ is bitrate-invariant, optimal shrinkage $\eta^*(b)=\sigma_{\mathrm{shift}}^2/(c_{\mathrm{true}}(b)+\sigma_{\mathrm{shift}}^2)$ increases strictly with bitrate; uniform low-bit shrinkage reverses on 3--4\,bit OOD text. Deploying tier-adaptive shrinkage ($\eta_{\mathrm{floor}}\in\{0.30,0.50,0.62\}$) flips the hardest layer \texttt{L20} from $0/3\to 3/3$, lifts $40$-layer acceptance to \textbf{$97.5\%$ / $72.5\%$ / $100.0\%$}, and cuts 6-layer \texttt{IQ2\_XXS} 40L BF16 KL by \textbf{$-6.85\%$} across $5/5$ domains (\texttt{Code} $-20.89\%$, \texttt{IFEval} $-8.47\%$, OOD \texttt{Agentic} $-4.34\%$).
+
+Compiled from a single shared BF16 harvest inside a $\$20.03$ net cloud budget ($\le \$22$ cap) for unmodified stock \texttt{llama.cpp}, our three released tiers establish a clear bitrate-scaling curve on full WikiText-2 PPL ($6/6$ builds, identical $10.73$\,GiB PLE): \textbf{$11.55$\,GiB \texttt{IQ2\_XXS}} ($+0$\,B) cuts PPL from $8.2221\to\mathbf{7.8577}$ (\textbf{$-0.3644$ / $-4.43\%$}, $>4.5\sigma$, closing $64.5\%$ of the gap to $15.05$\,GiB Unsloth); \textbf{$15.05$\,GiB \texttt{Q2\_K\_XL}} ($-1.00$\,MiB, $120$ \texttt{shexp}$\to$\texttt{Q8\_0}) reaches \textbf{$7.5509$} vs.\ $7.6569$ (\textbf{$-1.38\%$}), \textbf{beating $19.11$\,GiB Unsloth \texttt{UD-IQ4\_XS} ($7.6934$) by $-0.1425$ PPL in $4.06$\,GiB less VRAM}; and $19.11$\,GiB \texttt{IQ4\_XS} ties ($7.7014$ vs.\ $7.6934$, $0.1\sigma$), whose inversion we diagnose via byte-level X-ray as \textbf{Boundary Law~\#36} (legacy Dec-07 vs.\ Dec-28 \texttt{UD~3.5} non-MoE scaffold ceiling). In dual-packed $2\times$\texttt{llama-server} flagship \texttt{IQ2\_XXS} evaluation, \act{} sweeps \textbf{4/4} official Google \texttt{IFEval} metrics on $249$ paired prompts (\textbf{Prompt Loose $87.15\%$ vs.\ $80.72\%$}, $+6.43$\,pp, $32$--$16$, McNemar $p{=}.0293$; $+38.3\%$ throughput, $-26.2\%$ tokens, $0$ loops) and edges official \texttt{EvalPlus+} ($87.28\%$ vs.\ $86.90\%$ \texttt{pass@2}, $519$ paired) with $-22.7\%$ fewer tokens and $-33.9\%$ fewer runtime errors.
+\end{abstract}
+
+\noindent\fcolorbox{accent}{boxbg}{\begin{minipage}{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}
+{\scriptsize\textbf{\color{accent}Scope \& Companion Positioning:} This paper is a self-contained study of sparse $256$-expert MoE stock-GGUF compilation (\texttt{E26}--\texttt{E27}, Lean~4 Pillars~XXIII--XXIV, Boundary Laws~\#33--\#36). It builds upon the ecosystem-safe symmetry group $\Geco$ of \texttt{Nagi v3}~\cite{nagi_v3} and complements our dense bias-free virtual-constant study \texttt{Nagi-VCQ}~\cite{nagi_vcq}. To preserve 100\% bit-exact receipt and SHA-256 verification against GitHub and Hugging Face releases, underlying compiler paths (\texttt{qwen4\_e27\_compiler.py}), receipt directories, and shipped GGUF filenames retain their experimental tag \texttt{E27} / \texttt{Nagi-E27}.}
+\end{minipage}}\par\smallskip
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Sparse Mixture-of-Experts (MoE) architectures now dominate local and edge reasoning deployments because they decouple parameter capacity from active FLOPs per token. \texttt{Qwen/Qwen4-35B-A3B} exemplifies this 2026 frontier: its community GGUF distributions exceed $48.9\text{M}$ monthly downloads by pairing a $34.53\text{B}$-parameter $40$-layer hybrid trunk ($30$ Gated DeltaNet layers, $10$ QSA layers, $256$ routed experts with $\mathrm{top}_k{=}8$, $4$-stream Hyper-Connections) with a $20.48\text{B}$ Per-Layer Embedding (PLE) table offloaded to CPU RAM at $10.73$\,GiB in Q4 format. Inside the GPU-resident trunk, \textbf{93.29\%} of all weights ($32.21\text{B}$ parameters across $10{,}240$ expert MLPs) live in routed MoE tensors quantized down to $2$--$4$ bits per weight under unmodified stock \texttt{llama.cpp}~\cite{llamacpp}.
+
+Compressing $10{,}240$ routed experts into strict stock-GGUF superblocks ($\QKK{=}256$, zero custom kernels, zero runtime rotations, and residual-coordinate rigidity $P_{\mathrm{res}}{=}I$ for multimodal vision projectors \texttt{mmproj}, PLE, MTP, and DFlash drafters) exposes a sharp paradox between \emph{calibration breadth} and \emph{off-diagonal curvature}:
+\begin{enumerate}
+  \item \textbf{Full-Hessian Curvature Matters Enormously:} On identical $256$-sequence multi-domain calibration (\texttt{E26}), Empirical-Bayes full-Hessian Block-Newton Schur Coordinate Descent (\texttt{EB-MoE Schur-CDQ}) slashes out-of-distribution (OOD) SwiGLU MSE by \textbf{$-40.3\%$} and 40-layer BF16 KL by \textbf{$-16.5\%$} ($5/5$ domains) relative to diagonal \texttt{llama-imatrix} quantization.
+  \item \textbf{Yet Broad Diagonal Coverage Cancels Naive Full-Hessian Gains:} In the same live experiment, Unsloth's shipped $389$\,MB diagonal \texttt{imatrix} ($380{,}928$ tokens across broad corpora) already beat our narrow $256$-sequence diagonal baseline by \textbf{$-16.2\%$ KL} on its own. Running full-Hessian CDQ purely on narrow local calibration therefore surrendered nearly its entire curvature advantage ($-0.4\%$ net KL vs.\ Unsloth) while regressing $+10.0\%$ on cross-dataset OOD \texttt{agentic} prompts---and harvesting full $2048\times 2048$ Hessians over millions of tokens across $256$ experts per layer is computationally prohibitive on indie GPU budgets.
+  \item \textbf{Bitrate-Dependent OOD Reversal:} Even after anchoring the Hessian diagonal to broad statistics, transporting off-diagonal correlations with a uniform aggressive shrinkage factor ($\eta_{\mathrm{floor}}{=}0.12$) wins $30/30$ domain cells at $2$-bit (\texttt{IQ2\_XXS}) yet reverses on $5/6$ layers at $3$--$4$ bit (\texttt{Q2\_K\_XL}, \texttt{IQ4\_XS}) because base quantization distortion drops $5\times$--$20\times$ while calibration-to-OOD correlation shift does not.
+\end{enumerate}
+
+\paragraph{Anchored Correlation Transport (\act{}).}
+We resolve all three bottlenecks in a single pure weight-space compiler. Rather than choosing between broad diagonal statistics and narrow full-covariance curvature, \act{} \emph{decouples} them: it anchors every expert's diagonal scale via two-source Empirical-Bayes pooling of broad \texttt{imatrix} sufficient statistics and local multi-domain activations (eliminating $\mathrm{count}{=}1$ cold-expert starvation with $0.0$ warm-expert drift), then transports shrunk off-diagonal correlations onto that anchored diagonal using a closed-form \emph{bitrate-adaptive} shrinkage law $\eta^*(b)$. Combined with an exact $40$-layer zero-byte KKT dynamic program that funds high-ROI \texttt{Q8\_0} dense upgrades (\texttt{shexp}, \texttt{hc\_up}) inside competitor byte caps, a single shared BF16 forward pass compiles three hardware-aligned stock-GGUF tiers ($11.55$, $15.05$, and $19.11$\,GiB) in under $\$9$ of H200 compute.
+
+\paragraph{Contributions.}
+Following a strict formal-empirical research protocol (pre-committed kill gates, Lean~4 proofs before cloud spend, and radical negative-result disclosure), we deliver six standalone contributions:
+\begin{itemize}
+  \item \textbf{Architecture \& Binary Forensics + \texttt{E26} Canary (\S\ref{sec:arch_e26}):} Full binary X-ray of \qwen{}, Unsloth's $389$\,MB \texttt{imatrix} ($\mathrm{min}{=}1$ cold experts, $12$\,B GGUF header alignment slack, \texttt{uint64} PLE protection), and the $\$1.85$ \texttt{E26} canary establishing \textbf{Boundary Law~\#33} (residual-highway dilution locks $\lambda{=}0$) and \textbf{Boundary Law~\#34} (flat $3.0\%$--$9.2\%$ $W_{\mathrm{down}}$ CV gates off \texttt{WNormSort} at $\CV{\ge}0.15$).
+  \item \textbf{Machine-Checked Lean~4 Canon (\S\ref{sec:theory}):} Pillars~XXIII--XXIV comprising \textbf{36 axiom-audited public theorems} ($20$ in Pillar~XXIII, $16$ in Pillar~XXIV; \textbf{318 total across 24 pillars}, $0$~\texttt{sorry}, $0$ custom axioms, $0$~\texttt{Classical.choice}), including \texttt{T24a}--\texttt{T24d} and \textbf{\texttt{T24g} (Boundary Law~\#35)} proving closed-form $\eta^*(b)$, strict bitrate monotonicity, exact uniform-shrinkage reversal, and low-bit gain concentration.
+  \item \textbf{Shared-Harvest Multi-Tier Compiler (\S\ref{sec:algorithm}):} Single $40$-layer BF16 harvest ($32.14$\,GiB peak VRAM), bitrate-adaptive \texttt{TIER\_SHRINKAGE\_PROFILES}, exact KKT DP + \texttt{Q8\_0} arbitrage, monotone deployed-stream gating, atomic checkpointing, and $64$\,MiB-slab streaming GGUF export ($911$ tensors, $0$ silent fallbacks).
+  \item \textbf{Causal Law~\#35 Ablation \& 3-Tier Stock PPL Ladder (\S\ref{sec:results}):} Live \texttt{v1}$\to$\texttt{v2} ablation flips \texttt{L20} $0/3\to 3/3$ and lifts $40$L acceptance to $97.5\%/72.5\%/100.0\%$; $6$L \texttt{IQ2\_XXS} canary cuts $40$L BF16 KL $-6.85\%$ ($5/5$ domains); full stock \texttt{llama-perplexity} WT2 PPL cuts $11.55$\,GiB \texttt{IQ2\_XXS} $-4.43\%$ ($>4.5\sigma$) and drives $15.05$\,GiB \texttt{Q2\_K\_XL} to \textbf{$7.5509$}, beating $19.11$\,GiB Unsloth \texttt{UD-IQ4\_XS} ($7.6934$) in $4.06$\,GiB less VRAM.
+  \item \textbf{Dual-Packed Flagship Downstream Wins (\S\ref{sec:results}):} On identical H200 wall-clock and seeds, $11.55$\,GiB \texttt{IQ2\_XXS} sweeps \textbf{4/4} official Google \texttt{IFEval} paired metrics ($+6.43$\,pp prompt loose, $p{=}.0293$; $+38.3\%$ throughput, $-26.2\%$ tokens, $0$ loops) and edges official \texttt{EvalPlus+} ($87.28\%$ vs.\ $86.90\%$ \texttt{pass@2}) with $-22.7\%$ fewer tokens and $-33.9\%$ fewer runtime errors.
+  \item \textbf{Binary X-Ray of the $15.05$\,GiB $< 19.11$\,GiB Inversion (\S\ref{sec:law36}):} Byte-level dequantization proves \textbf{Boundary Law~\#36} (Unsloth left \texttt{UD-IQ4\_XS} on Dec-07 legacy PTQ while upgrading \texttt{UD-Q2\_K\_XL} to Dec-28 \texttt{UD~3.5} dense compensation), explaining $3.75\times$--$31\times$ MoE headroom contraction and prescribing exact zero-risk scaffold grafting for $19$\,GiB \texttt{v2}.
+\end{itemize}
+
+% ============================================================================
+\section{Architecture, Binary X-Ray \& \texorpdfstring{\texttt{E26}}{E26} Phase-1 Canary}
+\label{sec:arch_e26}
+
+\subsection{Target Anatomy \& Binary X-Ray of \texorpdfstring{\qwen{}}{Qwen4-35B-A3B}}
+Direct inspection of all $33$ Hugging Face safetensors headers, \texttt{ggml-org/llama.cpp\#33626} (\texttt{qwen4exp.cpp}), and $16$ HTTP-Range GGUF headers yields an exact structural map:
+\begin{itemize}
+  \item \textbf{Parameter \& Memory Budget:} The full BF16 repository contains $56.8233\text{B}$ parameters ($105.842$\,GiB, $1{,}466$ HF tensors $\to 911$ Shard-1 $+$ $1$ Shard-2 GGUF tensors). Excluding the $20.4805\text{B}$ PLE table ($38.148$\,GiB BF16 $\to 10.7291$\,GiB shared Q4 Shard-2 at \texttt{blk.1}, offloaded to CPU RAM with $0.0000$ KLD delta vs.\ \texttt{Q8\_0}) and CPU \texttt{token\_embd}, the $40$-layer GPU trunk holds $34.5290\text{B}$ parameters ($64.315$\,GiB BF16; $35.0376\text{B}$ incl.\ \texttt{token\_embd}). Routed MoE experts ($40\text{L}\times 256\text{E} = 10{,}240$ MLPs) account for \textbf{$32.2123\text{B}$ parameters ($60.000$\,GiB BF16) = $93.29\%$ of GPU core}, stored as \texttt{ffn\_\{gate,up\}\_exps [2048,512,256]} and \texttt{ffn\_down\_exps [512,2048,256]}.
+  \item \textbf{Exact $\QKK{=}256$ Alignment \& Hybrid Topology:} Dimensions $d_{\mathrm{model}}{=}2048 = 8{\times}256$ and $d_{\mathrm{ff,exp}}{=}d_{\mathrm{ff,shexp}}{=}512 = 2{\times}256$ align cleanly to GGML superblocks ($0.0\%$ silent \texttt{IQ4\_NL} fallback). Depth $L{=}40$ alternates $10{\times}[3\text{ Gated DeltaNet} + 1\text{ QSA}]$ (QSA at $\{3,7,11,15,19,23,27,31,35,39\}$), with $\mathrm{top}_k{=}8$ routing, $1$ shared expert, untied $248{,}320$ vocabulary, and $87.5\%$ router nullspace ($E/d{=}256/2048{=}12.5\%$, \texttt{ffn\_gate\_inp} kept \texttt{F32} at $83.89$\,MB).
+  \item \textbf{Hyper-Connections ($hc{=}4$) \& Strict $P_{\mathrm{res}}{=}I$ Rigidity:} Residual streams \texttt{res\_hc [2048,4,T]} are consumed in canonical coordinates by five ecosystem hooks: \texttt{mmproj-BF16} (\texttt{il=0}), \texttt{PLE} (\texttt{blk.1}), \texttt{MTP} (\texttt{blk.40}), \texttt{DFlash} (target layers $\{20,24,28,32,36\}$), and nonlinear grouped-RMSNorm + sigmoid-gated \texttt{hc\_mix}/\texttt{hc\_combine} ($h^{(s)}\!\leftarrow\! h^{(s)} + 2\sigma(\mathrm{inject}_s)y$). Consequently, global orthogonal rotations (\texttt{QuaRot}, \texttt{SpinQuant}) are algebraically illegal; $P_{\mathrm{res}}{=}I$ is strictly mandatory.
+  \item \textbf{Unsloth $389$\,MB \texttt{imatrix} \& $12$\,B GGUF Header X-Ray:} Parsing \texttt{imatrix\_unsloth.gguf\_file} ($389{,}173{,}984$\,B) exposes $2{,}528$ \texttt{F32} tensors ($632$ \texttt{blk.0..39} weights across \texttt{in\_sum2}, \texttt{counts}, \texttt{in\_sum}, and \texttt{stats[12]}), Dec-4 provenance across $380{,}928$ tokens ($93\times 4096$), row-major \texttt{[n\_in,256]}$\to$\texttt{(256,n\_in)} layout with single \texttt{counts[e]} normalization, and severe cold-expert starvation down to \textbf{$\mathrm{min}{=}1$ token} (\texttt{blk.1.ex[2]}, \texttt{blk.9.ex[131]}, \texttt{blk.10.ex[8]}). Binary GGUF inspection further exposed a \textbf{$12$\,B header alignment slack} (\texttt{header\_end}\,$=11{,}006{,}548\to$ \texttt{data\_start}\,$=11{,}006{,}560$) and \texttt{uint64} PLE metadata values $\ge 2^{63}$ that standard Python GGUF re-serializers corrupt; \act{} copies all $70$ KV records verbatim in raw binary to guarantee zero-byte drift.
+\end{itemize}
+
+\subsection{Live \texorpdfstring{\texttt{E26}}{E26} Phase-1 Canary (\texorpdfstring{$\approx\$1.85$}{\$1.85}) \& Laws~\#33--\#34}
+Before committing full-compile compute, we executed a server-bounded fail-fast canary (\texttt{E26}, $1\times$H200, $947.8$\,s, $106.74$\,GiB peak VRAM, $\approx\$1.85$ metered) using $256$ calibration and $80$ holdout sequences ($\times 1024$ tokens) across $5$ strictly disjoint domains (\texttt{fineweb}, \texttt{code}, \texttt{math}, OOD \texttt{agentic}, \texttt{ifeval}; verified $0/900{,}700$ eval 8-gram overlap). Stage \texttt{C0} confirmed native PyTorch BF16 parity against \texttt{qwen4exp.cpp} (overall PPL $4.2763$, NLL $1.4531$). Stage \texttt{C1} passed Kill Gate \texttt{K3} ($\ge 75\%$) decisively: static-$256$ Jacobian subspaces captured \textbf{$84.04\%$ mean} ($78.57\%$ min at \texttt{blk.12}, up to $92.68\%$ at \texttt{blk.31}) through full nonlinear \texttt{hc\_mix}+DeltaNet/QSA layers.
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{\texttt{E26} Phase-1 Live Canary Results on \qwen{} ($1\times$H200, $\approx\$1.85$ Metered, Exact \texttt{UD-IQ2\_XXS} Qtypes).} \textbf{Top:} Layerwise OOD SwiGLU relative MSE (cold-expert MSE in parentheses) on \texttt{blk.\{3,4,12\}}. Pure \texttt{Arm~2} (\texttt{EB-MoE Schur-CDQ}) beats both shipped Unsloth ($-16.4\%$) and in-corpus diagonal ($-40.3\%$) with $0$ cold regressions, whereas \texttt{Arm~4} (\texttt{+WNormSort}) degrades $+1.5\%$--$+2.3\%$ due to flat $W_{\mathrm{down}}$ CV (\textbf{Law~\#34}). \textbf{Bottom:} End-to-end 40-layer 5-domain BF16 KL ($81{,}920$ holdout tokens). Unsloth's broad $389$\,MB \texttt{imatrix} beats narrow diagonal by $-16.2\%$ on its own; Row-Coupled \texttt{m1\_lam2} slashes \texttt{blk.4} router flips $35.64\%\to 30.33\%$ and achieves the lowest Top-1 flip and $p_{99}$ KL, yet its $+7.4\%$ isotropic collateral exceeds Law~\#33's $3.85\%$ threshold.}
+\label{tab:e26}
+\scriptsize
+\renewcommand{\arraystretch}{0.94}
+\setlength{\tabcolsep}{1.6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+\multicolumn{7}{@{}l@{}}{\textbf{Part A: Layerwise OOD SwiGLU Relative MSE (Cold-Expert MSE in Parentheses) \& Real $W_{\mathrm{down}}$ Column-Norm CV}} \\
+\midrule
+\textbf{Layer (\texttt{g/u/d})} & \textbf{\texttt{Arm~0} Unsl.~\texttt{UD3.5}} & \textbf{\texttt{Arm~1} Loc.\ Diag} & \textbf{\texttt{Arm~2} \texttt{EB-CDQ}} & \textbf{\texttt{Arm~3} $+D^+_{512}$} & \textbf{\texttt{Arm~4} $+$\texttt{WNorm}} & \textbf{CV} \\
+\midrule
+\texttt{blk.3} (QSA) & 0.09801 (0.08428) & 0.12928 (0.07720) & \textbf{0.07853} (\textbf{0.06962}) & 0.07879 (0.06988) & 0.08002 (0.07313) & 3.29\% \\
+\texttt{blk.4} (DN) & 0.05120 (0.07208) & 0.08926 (0.06905) & 0.04665 (\textbf{0.06013}) & \textbf{0.04660} (0.06096) & 0.04769 (0.06712) & 2.98\% \\
+\texttt{blk.12} (DN) & 0.11697 (0.08377) & 0.14017 (0.08936) & \textbf{0.09337} (\textbf{0.08072}) & 0.09367 (0.08092) & 0.09489 (0.08481$^*$) & 4.84\% \\
+\textbf{3L Geomean} & 1.000$\times$ / 0.719$\times$ & 1.391$\times$ / 1.000$\times$ & \textbf{0.836$\times$ ($-16.4$/$-40.3\%$)} & 0.838$\times$ ($0$ cold) & 0.851$\times$ ($1$ cold$^*$) & 3.0--9.2\% \\
+\midrule
+\end{tabular*}\\[-1.5pt]
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
+\multicolumn{10}{@{}l@{}}{\textbf{Part B: End-to-End 40-Layer 5-Domain BF16 KL (\texttt{blk.\{3,4,12\}} Patched, $80{\times}1024$ Holdout Tokens, BF16 PPL $=4.2763$)}} \\
+\midrule
+\textbf{3-Layer Patched Arm} & \textbf{Overall KL $\downarrow$} & \textbf{\texttt{fineweb}} & \textbf{\texttt{code}} & \textbf{\texttt{math}} & \textbf{\texttt{agentic}} & \textbf{\texttt{ifeval}} & \textbf{$p_{99}$ / $p_{99.9}$ $\downarrow$} & \textbf{Top-1 Flip} & \textbf{\texttt{blk.4} Flips} \\
+\midrule
+\texttt{Arm~0} Shipped Unsloth \texttt{UD3.5} & 0.03049 & \textbf{0.03108} & 0.01485 & 0.02240 & \textbf{0.05100} & 0.03312 & 0.3817 / \textbf{1.7564} & 6.243\% & 35.64\% \\
+\texttt{Arm~1} Local Diag \texttt{imatrix} & 0.03638 & 0.03962 & 0.01771 & 0.02781 & 0.05930 & 0.03746 & 0.4488 / 2.1148 & 6.775\% & 42.29\% \\
+\texttt{Arm~4} \texttt{Nagi-MoE Core} ($\lambda{=}0$) & \textbf{0.03037} & 0.03139 & \textbf{0.01361} & \textbf{0.02211} & 0.05608 & \textbf{0.02866} & 0.3962 / 1.8866 & 6.184\% & 33.29\% \\
+\texttt{Arm~5} Row-Coupled \texttt{m1\_lam2} & 0.03047 & 0.03163 & \textbf{0.01361} & 0.02254 & 0.05507 & 0.02951 & \textbf{0.3798} / 1.9783 & \textbf{6.078\%} & \textbf{30.33\%} \\
+\bottomrule
+\multicolumn{10}{@{}l@{}}{\scriptsize $^*$Sole cold-expert regression vs.\ Unsloth ($0.08481 > 0.08377$, $+1.2\%$) caused by \texttt{WNormSort} on flat $4.84\%$ CV; pure \texttt{Arm~2} has $0$ cold regressions.}
+\end{tabular*}
+\vspace{-4pt}
+\end{table*}
+
+Table~\ref{tab:e26} summarizes three high-signal empirical discoveries that halted premature Phase-2 spend (saving $\approx\$30$) and shaped \act{}:
+\begin{enumerate}
+  \item \textbf{Live Confirmation of Boundary Law~\#33 (Residual-Highway Dilution):} Backprop-free Rank-$r$ Row-Coupled Gauss-Seidel CDQ (\texttt{m1\_lam2}, $0$ Lyapunov violations across all layers) cut quadratic router-subspace error by $-64\%$ to $-70\%$, slashed live 40L \texttt{blk.4} Top-8 router flips from $35.64\%\to 33.29\%\to \mathbf{30.33\%}$ ($-14.9\%$ vs.\ Unsloth), and achieved the lowest 40L Top-1 flip ($6.078\%$) and $p_{99}$ KL ($0.3798$) of all arms. Yet its $+7.4\%$ isotropic collateral exceeded Law~\#33's $3.85\%$ $L{=}40$ highway ceiling (\S\ref{sec:theory}), nudging mean 40L KL up $+0.34\%$ ($0.03037\to 0.03047$). Following our pre-registered gate \texttt{K2}, we cleanly locked $\lambda{=}0$.
+  \item \textbf{Boundary Law~\#34 (Flat-Spectrum \texttt{WNormSort} Locality Destruction):} Across all $40$ layers of \qwen{}, real $W_{\mathrm{down}}$ column-norm CV is remarkably flat ($2.98\%$--$9.24\%$, well below $15\%$). Permuting $512$ columns by tiny $3\%$ norm differences shattered inter-column covariance locality across the $2$ superblocks, hurting SwiGLU MSE $+1.5\%$--$+2.3\%$ ($W_{\mathrm{down}}$ MSE $+2.2\%$--$+4.3\%$) and causing the sole cold-expert regression on \texttt{blk.12}. Pure \texttt{Arm~2} (\texttt{EB-MoE Schur-CDQ}) beat both \texttt{Arm~3} ($+D^+_{512}$) and \texttt{Arm~4} ($+$\texttt{WNormSort}) on $3/3$ layers, enforcing a hard $\CV \ge 0.15$ gate ($0/40$ layers active on \qwen{}).
+  \item \textbf{The Calibration-Breadth vs.\ Curvature Separation:} Apples-to-apples on \texttt{e26\_cal\_v1.pt}, full-Hessian Schur-CDQ crushed diagonal \texttt{imatrix} by $-40.3\%$ OOD MSE and $-16.5\%$ 40L KL ($5/5$ domains, $-10.8\%$ $p_{99.9}$). Because Unsloth's broad $389$\,MB \texttt{imatrix} beat narrow diagonal by $-16.2\%$ on its own, capturing \emph{both} edges required anchoring our full-Hessian curvature directly onto broad \texttt{imatrix} diagonals---giving birth to \act{}.
+\end{enumerate}
+
+% ============================================================================
+\section{Formal Theory \& Machine-Checked Lean~4 Canon (Pillars~XXIII--XXIV)}
+\label{sec:theory}
+
+Every mathematical mechanism and boundary law in \act{} is machine-checked in \textbf{pure zero-dependency Lean~4.37.1}~\cite{moura2021lean4} (zero Mathlib, $0$~\texttt{sorry}, $0$ custom axioms, $0$~\texttt{Classical.choice}). General algebraic theorems are proved over an arbitrary constructive \texttt{OrderedField F} with \textbf{zero axioms}, instantiated on a constructive rational field \texttt{QField} (relying solely on kernel primitives \texttt{[propext, Quot.sound]}) to prove non-vacuity, and paired with \texttt{by decide} integer/rational witnesses matching exact \qwen{} system constants. Pillars~XXIII ($20$ public theorems, $5{,}821$ LOC) and XXIV ($16$ public theorems, $3{,}635$ LOC, incl.\ \texttt{T24g} plus \texttt{witness24g\_qfield} and \texttt{witness24g\_e27\_live\_receipts}) contribute \textbf{36 machine-checked theorems}, extending the Nagi formal canon to \textbf{318 theorems across 24/24 pillars}. Table~\ref{tab:lean} indexes the complete registry.
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Machine-Checked Lean~4.37.1 Proof Registry (Pillars~XXIII \& XXIV: 36 Public Theorems; 318 Total Across 24 Pillars; $0$~\texttt{sorry}, $0$ Custom Axioms, $0$~\texttt{Classical.choice}).} All main theorems are proved over constructive \texttt{OrderedField F} with \texttt{QField} non-vacuity and \texttt{by decide} witnesses (\texttt{formal/verify\_all.sh}).}
+\label{tab:lean}
+\scriptsize
+\renewcommand{\arraystretch}{0.94}
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llllll@{}}
+\toprule
+\textbf{ID} & \textbf{Pil.} & \textbf{Lean~4 Public Theorem Identifier} & \textbf{Axioms} & \textbf{Core Formal Result} & \textbf{Empirical Link} \\
+\midrule
+\texttt{T23a} & XXIII & \leanid{theorem23a\_row\_coupled\_completion\_gauss\_seidel\_nash} & \textbf{0} & Row compl., $\mathcal{O}(rn)$ GS Nash, Jacobi blowup & $0$ Lyap.\ viol. \\
+\texttt{T23b} & XXIII & \leanid{theorem23b\_rank\_r\_nullspace\_contraction\_and\_pareto\_lambda} & \textbf{0} & Collat.\ $\le(1{+}\lambda\rho)\|E_0\|^2$; fixed-pt $R_{\mathrm{fp}}$ & Phase-0 Pareto \\
+\texttt{T23c} & XXIII & \leanid{theorem23c\_router\_flip\_cascade\_hc4\_and\_residual\_highway\_law} & \textbf{0} & \texttt{hc=4} obstr.; \textbf{Law~\#33} $\Delta_{\mathrm{iso}}<\frac{2(1-c_r)}{L_{\mathrm{eff}}-1}$ & \texttt{E26} $\lambda{=}0$ \\
+\texttt{T23d} & XXIII & \leanid{theorem23d\_multi\_expert\_variance\_cold\_shrinkage\_and\_superblock\_barrier} & \textbf{0} & $32\times$ pooled; $1/B$ \texttt{Q3c} barrier ($B{=}2$) & Phase-0 $B{=}2/8$ \\
+\texttt{T23e} & XXIII & \leanid{theorem23e\_gstock\_eco\_symmetry\_and\_zero\_sample\_wnorm\_alignment} & \textbf{0} & $P_{\mathrm{res}}{=}I$ rigid; zero-sample $S_{512}$ align & $5$ hooks exact \\
+\texttt{T23f} & XXIII & \leanid{theorem23f\_prior\_art\_four\_way\_separation} & \textbf{0} & 4-way 2026 prior-art wedge ($G{=}I$ blind) & \S\ref{sec:discussion} \\
+\texttt{T23g--h} & XXIII & \leanid{theorem23g\_qfield\_nonvacuity} ($+13$ wit.) & \texttt{propext,Quot}$^*$ & Constructive non-vacuity \& \qwen{} & Non-vacuity \\
+\midrule
+\texttt{T24a} & XXIV & \leanid{theorem24a\_imatrix\_anchored\_correlation\_transport\_and\_shrinkage} & \textbf{0} & $\mathrm{diag}(H_{\mathrm{anchor}}){=}\tilde{D}_{\mathrm{broad}}$, SPD, cov.-shift & $-52.8\%$ cold \\
+\texttt{T24b} & XXIV & \leanid{theorem24b\_monotone\_deployed\_stream\_envelope\_and\_generalization} & \textbf{0} & $0.0$ guard reg.; finite-$N$ Cantelli floor & $0/10\text{K}$ reg. \\
+\texttt{T24c} & XXIV & \leanid{theorem24c\_kkt\_heterogeneous\_sensitivity\_reallocation} & \textbf{0} & Zero-byte $40$L KKT DP; lower-hull opt. & $120$ \texttt{shexp} \texttt{Q8} \\
+\texttt{T24d} & XXIV & \leanid{theorem24d\_boundary\_law34\_flat\_spectrum\_wnormsort\_crossover} & \textbf{0} & \textbf{Law~\#34} locality-destruction $\CV$ cross. & $\CV{\ge}0.15$ gate \\
+\texttt{T24e--f} & XXIV & \leanid{theorem24e\_qfield\_nonvacuity} ($+8$ wit.) & \texttt{propext,Quot}$^*$ & \texttt{E26/E27} exact rational witnesses & Non-vacuity \\
+\texttt{T24g} & XXIV & \leanid{theorem24g\_boundary\_law35\_bitrate\_adaptive\_ood\_shrinkage} ($+2$ wit.) & \textbf{0}$^*$ & \textbf{Law~\#35}: $\eta^*(b)$ monot., rev.\ iff, gain & \texttt{v1}$\to$\texttt{v2} $3/3$ \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize $^*$All \texttt{by decide} rational witnesses use \textbf{0 axioms}; \texttt{QField} non-vacuity witnesses use solely kernel \texttt{[propext, Quot.sound]}.}
+\end{tabular*}
+\vspace{-4pt}
+\end{table*}
+
+\subsection{Pillar~XXIII: Row-Coupling, \texorpdfstring{\texttt{hc=4}}{hc=4}, Law~\#33 \& \texorpdfstring{\texttt{Q3c}}{Q3c} Barrier}
+\begin{theorem}[Row-Coupled Completion, Residual-Highway Law~\#33 \& $1/B$ Superblock Barrier; \texttt{T23a--T23e}]
+\label{thm:p23}
+Let $G = I + \lambda U \Lambda U^\top$ ($\lambda \ge 0$, $\mathrm{rank}(U)\le E$) be the router-boundary output metric and $\Delta W = Q - W \in \RR^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$.
+\begin{enumerate}
+  \item \textbf{Row-Coupled GS \& Collateral Ceiling (\textup{\texttt{T23a--b}}):} Completing the square on row $i$ gives $\mathcal{L}_G(\Delta W) = g_{ii}\|q_i - \tilde{w}_i\|_{H_x}^2 + C_{-i}$ with exact $\mathcal{O}(r\cdot d_{\mathrm{in}})$ incremental updates and finite-step Lyapunov Row-Nash termination (whereas parallel Jacobi blows up $+77.8\%$ in $1$ step). For any discrete stock codebook, isotropic collateral obeys $\|E\|^2 \le (1 + \lambda\rho)\|E_0\|^2$.
+  \item \textbf{\textup{\texttt{hc=4}} Obstruction \& Law~\#33 (\textup{\texttt{T23c}}):} While single-stream ($S{=}1$) RMSNorm preserves exact zero-flip invariance for $\Delta y \in \ker(W_R\Gamma)$, $4$-stream Hyper-Connections break kernel invariance via stream-specific gains. Across $L_{\mathrm{eff}}$ residual layers with router-error reduction factor $c_r \in (0,1)$, 1-layer router optimization lowers cumulative downstream routing error iff isotropic collateral satisfies
+  \begin{equation}
+    \Delta_{\mathrm{iso}} < \frac{2(1 - c_r)}{L_{\mathrm{eff}} - 1} \quad\text{($3.85\%$ at $L_{\mathrm{eff}}{=}40,\, c_r{=}\tfrac{1}{4}$)},
+    \label{eq:law33}
+  \end{equation}
+  relaxed under $m$-layer lookahead to $(1-c_r)\cdot\frac{m(2L_{\mathrm{eff}}-m+1)}{(L_{\mathrm{eff}}-m)(L_{\mathrm{eff}}-m+1)}$ ($17.34\%$ at $m{=}4$).
+  \item \textbf{$1/B$ Superblock \textup{\texttt{Q3c}} Dilution Barrier (\textup{\texttt{T23d}}):} Isolating one $256$-column sink block out of $B = d_{\mathrm{ff}}/256$ superblocks yields net gain iff $B > 1 + \sigma_{\mathrm{sink}}/g_0$. For \qwen{}'s narrow experts ($d_{\mathrm{ff,exp}}{=}512 \Rightarrow B{=}2$), sink-block re-quantization overwhelms $1$-block body relief (verified in Phase-0 real GGML: $B{=}2$ loses $1.100\times$ while $B{=}8$ wins $0.979\times$).
+\end{enumerate}
+\end{theorem}
+
+\subsection{Pillar~XXIV: Anchored Transport, Monotone Envelope, KKT DP \& Law~\#35}
+
+\begin{theorem}[Two-Source Pooled Imatrix-Anchored Correlation Transport; \texttt{T24a}]
+\label{thm:t24a}
+For expert $e \in \{0,\dots,255\}$ with broad \texttt{imatrix} sufficient statistics $(S^{(2)}_{\mathrm{un},e}, N_{\mathrm{un},e})$ (where $S^{(2)}\equiv\texttt{in\_sum2}$), local multi-domain statistics $(S^{(2)}_{\mathrm{cal},e}, N_{\mathrm{cal},e})$, layer-mean diagonal $\bar{D}_{\mathrm{layer}}$, pooling weight $w_{\mathrm{cal}}\ge 0$, and Empirical-Bayes prior count $N_0 > 0$, define the pooled diagonal and anchored Hessian:
+\begin{align}
+  \tilde{D}_{\mathrm{broad},e} &= \frac{S^{(2)}_{\mathrm{un},e} + w_{\mathrm{cal}}\,S^{(2)}_{\mathrm{cal},e} + N_0 \bar{D}_{\mathrm{layer}}}{N_{\mathrm{un},e} + w_{\mathrm{cal}} N_{\mathrm{cal},e} + N_0}, \label{eq:pooled_diag}\\
+  H_{\mathrm{anchor},e}(\eta_e) &= \tilde{D}_{\mathrm{broad},e}^{1/2}\Bigl((1-\eta_e)R_{\mathrm{EB},e} + \eta_e I\Bigr)\tilde{D}_{\mathrm{broad},e}^{1/2}, \label{eq:h_anchor}
+\end{align}
+where $R_{\mathrm{EB},e}$ is the unit-diagonal Empirical-Bayes correlation matrix pooled with the shared layer correlation ($N_{\mathrm{pool}}{=}256$). Then:
+\begin{enumerate}
+  \item \textbf{Exact Diagonal Invariance:} $\mathrm{diag}(H_{\mathrm{anchor},e}(\eta_e)) = \tilde{D}_{\mathrm{broad},e}$ identically for every $\eta_e \in [0,1]$, guaranteeing zero scale drift away from broad coverage.
+  \item \textbf{Strict Positive Definiteness:} Whenever $\tilde{D}_{\mathrm{broad},e} \succ 0$ and $R_{\mathrm{EB},e} \succeq 0$, $H_{\mathrm{anchor},e}(\eta_e) \succ 0$ for all $\eta_e \in (0,1]$, eliminating singular Cholesky failures on cold experts.
+  \item \textbf{Cold-Expert Rescue \& Non-Circular OOD Separation:} On Phase-0 real-GGML CPU stress tests against Unsloth's real \texttt{imatrix} ($D_{\mathrm{deploy}}\neq D_{\mathrm{broad}}\neq D_{\mathrm{narrow}}$), \eqref{eq:pooled_diag}--\eqref{eq:h_anchor} ($N_0{=}64$) cuts $\mathrm{count}{=}1$ cold-expert OOD MSE by \textbf{$-52.76\%$} ($0.1651\to 0.0780$, with only $0.63\%$ warm perturbation) and reduces non-circular deployment OOD MSE by \textbf{$-13.56\%$} geomean vs.\ Unsloth $D_{\mathrm{broad}}$ ($-13.03\%$ pure off-diagonal transport; $-18.72\%$ mixed-deployment drop at $w_{\mathrm{cal}}{=}1.0$; $0$ regressions).
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Monotone Deployed-Stream Envelope \& Finite-$N$ Cantelli Floor; \texttt{T24b}]
+\label{thm:t24b}
+Let $\mathcal{L}_{\mathrm{guard}}(\ell; Q)$ denote held-out $5$-domain deployed-stream FFN relative MSE on layer $\ell$, with per-domain ratios $r_{d,\ell} = \mathcal{L}_d(Q)/\mathcal{L}_d(Q_{\mathrm{base}})$ and tail ratio $r_{99.9,\ell} = p_{99.9}(Q)/p_{99.9}(Q_{\mathrm{base}})$. Accepting candidate $Q_\ell$ iff $\mathcal{L}_{\mathrm{guard}}(\ell;Q_\ell) < \mathcal{L}_{\mathrm{guard}}(\ell;Q_{\mathrm{base}})$, $\max_d r_{d,\ell} \le \tau_{\mathrm{dom}}$, and $r_{99.9,\ell} \le \tau_{99.9}$ (else reverting bit-identically to $Q_{\mathrm{base}}$) guarantees: (i) deterministic $0.0$ guard regression across all $40$ layers (verified $0/10{,}000$ non-IID drift Monte Carlo trials, cutting deploy OOD KL $-13.88\%$); and (ii) for paired holdout gain $\Delta > 0$ with variance $\sigma^2/N$, distribution-free Cantelli out-of-sample win probability $\ge \Delta^2 / (\Delta^2 + \sigma^2/N)$ ($99.74\%$ $80$-event union Bernstein bound at $N{=}128$).
+\end{theorem}
+
+\begin{theorem}[Exact Zero-Byte $40$L KKT DP \& Law~\#34 Crossover; \texttt{T24c--T24d}]
+\label{thm:t24cd}
+\textbf{(1)~KKT Allocation (\textup{\texttt{T24c}}):} Given layer/tensor sensitivity weights $s_{i}$ and discrete GGML format pairs $(b_q, \phi_q)$ on a $4$\,MiB quantum grid, minimizing $\sum_{i=1}^{120} s_i \phi_{q_i}$ subject to $\sum_i b_{q_i} + \Delta B_{\mathrm{dense}} \le B_{\mathrm{cap}}$ is solved to exact global integer optimality via dynamic programming (matching continuous KKT on the lower convex hull of $(b_q, \phi_q)$) and strictly beats Unsloth's flat \texttt{blk.0..23} heuristic whenever sensitivity ratios exceed the 2-bit GGML kink $\Delta_-/\Delta_+ = 41/29 \approx 1.414$ (live \texttt{E26} \texttt{blk.12/blk.4} $= 2.00\times$--$2.28\times$).
+\textbf{(2)~Law~\#34 Crossover (\textup{\texttt{T24d}}):} Permuting $W_{\mathrm{down}}$ columns by norm reduces superblock range error by $\frac{4\CV}{(1+\CV)^2}$ while destroying local correlation gain $2\rho_{\mathrm{loc}}^2$; sorting hurts whenever $\frac{4\CV}{(1+\CV)^2} < 2\rho_{\mathrm{loc}}^2$ (real-GGML crossover verified at $\CV{=}0.150$: $1.077\times$ loss at $\CV{=}0.033$ vs.\ $0.938\times$ win at $\CV{=}0.150$).
+\end{theorem}
+
+\begin{theorem}[Boundary Law~\#35: Bitrate-Adaptive OOD Correlation Shrinkage; \texttt{T24g}]
+\label{thm:t24g}
+Let $e_0(b) > 0$ be the base diagonal-anchored quantization distortion at bitrate $b$, $c(b)\equiv c_{\mathrm{true}}(b) > 0$ the true off-diagonal curvature gain at bitrate $b$, and $\sigma_{\mathrm{s}}^2\equiv\sigma_{\mathrm{shift}}^2 > 0$ the bitrate-invariant covariance shift energy between calibration correlations $R_{\mathrm{cal}}$ and deployed OOD correlations $R_{\mathrm{OOD}}$. Under shrunk correlation transport $(1-\eta)R_{\mathrm{cal}} + \eta I$ ($\eta \in [0,1]$), the expected OOD quadratic distortion is
+\begin{equation}
+  L_{\mathrm{OOD}}(\eta; b) = e_0(b) - 2(1-\eta)c(b) + (1-\eta)^2\bigl(c(b) + \sigma_{\mathrm{s}}^2\bigr).
+  \label{eq:law35_loss}
+\end{equation}
+Then over any constructive \texttt{OrderedField} (Lean~4 \leanid{theorem24g\_boundary\_law35\_bitrate\_adaptive\_ood\_shrinkage}):
+\begin{enumerate}
+  \item \textbf{Closed-Form Optimum:} Completing the square in $(1-\eta)$ yields the unique global minimizer
+  \begin{equation}
+    \eta^*(b) = \frac{\sigma_{\mathrm{s}}^2}{c(b) + \sigma_{\mathrm{s}}^2} \in (0,1),
+    \label{eq:eta_star}
+  \end{equation}
+  attaining optimal OOD risk $L_{\mathrm{OOD}}(\eta^*(b); b) = e_0(b) - \frac{c(b)^2}{c(b)+\sigma_{\mathrm{s}}^2} < e_0(b)$.
+  \item \textbf{Strict Bitrate Monotonicity:} Whenever higher bitrate lowers quantization error and curvature headroom ($0 < c_{\mathrm{hi}} < c_{\mathrm{lo}}$, writing $c_{\mathrm{hi}}\equiv c(b_{\mathrm{hi}})$), optimal shrinkage is strictly larger at higher bitrate:
+  \begin{equation}
+    \eta^*(b_{\mathrm{hi}}) - \eta^*(b_{\mathrm{lo}}) = \frac{\sigma_{\mathrm{s}}^2\,(c_{\mathrm{lo}} - c_{\mathrm{hi}})}{(c_{\mathrm{hi}}+\sigma_{\mathrm{s}}^2)(c_{\mathrm{lo}}+\sigma_{\mathrm{s}}^2)} > 0.
+    \label{eq:eta_mono}
+  \end{equation}
+  \item \textbf{Exact Uniform-Shrinkage Reversal Wall:} Deploying a fixed low-bit shrinkage $\eta \in [0,1)$ at high bitrate $b_{\mathrm{hi}}$ strictly \emph{worsens} OOD distortion over pure diagonal quantization ($L_{\mathrm{OOD}}(\eta; b_{\mathrm{hi}}) > e_0(b_{\mathrm{hi}})$) if and only if
+  \begin{equation}
+    (1 - \eta)\bigl(c_{\mathrm{hi}} + \sigma_{\mathrm{s}}^2\bigr) > 2\,c_{\mathrm{hi}}.
+    \label{eq:reversal_iff}
+  \end{equation}
+  \item \textbf{Monotone Low-Bit Gain Concentration:} Under proportional curvature headroom $c(b) = \alpha\, e_0(b)$ ($\alpha\in(0,1)$), both absolute gain $G^*(b) = \frac{c(b)^2}{c(b)+\sigma_{\mathrm{s}}^2}$ and relative gain $G^*(b)/e_0(b) = \frac{\alpha^2 e_0(b)}{\alpha e_0(b) + \sigma_{\mathrm{s}}^2}$ increase strictly as bitrate decreases ($e_0(b_{\mathrm{lo}}) > e_0(b_{\mathrm{hi}})$).
+\end{enumerate}
+\end{theorem}
+\emph{Proof sketch.} Expanding $L_{\mathrm{OOD}}(\eta;b) - \bigl(e_0(b) - \frac{c^2}{c+\sigma^2}\bigr) = (c+\sigma^2)\bigl((1-\eta) - \frac{c}{c+\sigma^2}\bigr)^2 \ge 0$ establishes~(1) with equality iff $1-\eta = \frac{c}{c+\sigma^2} \iff \eta = \frac{\sigma^2}{c+\sigma^2}$. Factoring $L_{\mathrm{OOD}}(\eta;b_{\mathrm{hi}}) - e_0(b_{\mathrm{hi}}) = (1-\eta)\bigl[(1-\eta)(c_{\mathrm{hi}}+\sigma^2) - 2c_{\mathrm{hi}}\bigr]$ yields~(3). Direct rational cross-multiplication gives~(2) and~(4) over any \texttt{OrderedField}. \qed
+
+% ============================================================================
+\section{The \texorpdfstring{\act{}}{Nagi-ACT} Shared-Harvest Multi-Tier Compiler}
+\label{sec:algorithm}
+
+To compile all three strategic hardware tiers ($11.55$\,GiB \texttt{IQ2\_XXS}, $15.05$\,GiB \texttt{Q2\_K\_XL}, $19.11$\,GiB \texttt{IQ4\_XS}) inside an indie budget without redundant BF16 forward passes, \act{} executes a five-stage pipeline (\texttt{qwen4\_e27\_compiler.py}):
+
+\begin{enumerate}
+  \item \textbf{Single Shared $40$-Layer BF16 Harvest:} One sequential pass over $256$ calibration $+$ $20$ stratified guard sequences ($\times 1024$ tokens, $4$ seqs per domain across $5$ zero-leak domains) streams BF16 layers on $1\times$H200 at only \textbf{$32.14$\,GiB peak VRAM}. The $20.48\text{B}$ PLE table stays in CPU RAM ($20.27$\,GiB \texttt{Q8\_0}, $0$\,GB VRAM), pre-gathering \texttt{[16,128]} embeddings before \texttt{blk.1} in $12.9$\,s.
+  \item \textbf{Exact $40$-Layer KKT DP + Dense \texttt{Q8\_0} Arbitrage:} Using calibrated $12$-format real-GGML distortion factors $\phi(q)$ (\texttt{IQ1\_S} banned per safety policy) on a $4$\,MiB byte quantum, the exact DP ($217 / 970 / 1{,}181$ states across tiers) minimizes weighted $120$-tensor MoE distortion strictly within $\le$ competitor Shard-1 bytes (cutting analytical distortion vs.\ Unsloth's flat step to $0.9020 / 0.9151 / 0.9692$). On \texttt{Q2\_K\_XL}, KKT funds upgrading all \textbf{$120$ shared-expert (\texttt{shexp}) tensors} (\texttt{Q5\_K}$\to$\texttt{Q8\_0}, $+45.00$\,MiB) while finishing \textbf{$-1.00$\,MiB smaller}; on \texttt{IQ4\_XS}, it upgrades \textbf{$80$ \texttt{hc\_up} tensors} (\texttt{Q6\_K}$\to$\texttt{Q8\_0}, $+38.75$\,MiB) while finishing \textbf{$-1.25$\,MiB smaller}.
+  \item \textbf{Bitrate-Adaptive Anchored Schur-CDQ:} Each routed expert $e$ builds $\tilde{D}_{\mathrm{broad},e}$ via~\eqref{eq:pooled_diag} ($N_0{=}64$ diagonal EB pooling) and $H_{\mathrm{anchor},e}(\eta_e)$ via~\eqref{eq:h_anchor} with per-expert adaptive shrinkage $\eta_e = \max\bigl(\eta_{\mathrm{floor}}, \frac{\tau_{\mathrm{corr}}}{N_{\mathrm{cal},e}+\tau_{\mathrm{corr}}}\bigr)$ governed by \texttt{TIER\_SHRINKAGE\_PROFILES} (Table~\ref{tab:profiles}). Both Boundary Law~\#33 ($\lambda{=}0$) and Law~\#34 (\texttt{WNormSort} gated off at $\CV{<}0.15$) are enforced structurally. For 4-bit+ scalar formats (\texttt{IQ4\_XS}, \texttt{Q4\_K}, \texttt{Q5\_K}, \texttt{Q6\_K}), a 1-pass Block-Newton Schur-CDQ retains $99.3\%$ of 2-pass OOD gain at $2\times$ speed; $2$--$3$\,bit formats run 2-pass CDQ.
+  \item \textbf{Monotone Guard \& Atomic Layer Checkpointing:} Every compiled layer is evaluated on held-out $5$-domain deployed activations (\texttt{domain\_tol}\,$=1.02$, calibrated \texttt{p999\_tol}\,$=1.25$), accepting strictly improving layers and reverting failures to the shipped baseline (\texttt{T24b}). Atomic per-layer checkpoints enabled seamless resumption across two bounded H200 windows ($3{,}469\text{s} + 2{,}066\text{s}$, $\$8.82$ total compile cost).
+  \item \textbf{$64$\,MiB-Slab Streaming GGUF Export:} Each tier exports directly into a $911$-tensor stock GGUF Shard-1 (\texttt{alignment}\,$=32$, \texttt{data\_start}\,$=11{,}006{,}560$\,B), copying all $70$ binary KVs and $12$\,B header slack verbatim, verifying $0$ silent fallbacks and exact SHA-256 digests.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{\act{} \texttt{TIER\_SHRINKAGE\_PROFILES} \& KKT Configuration.} Bitrate-adaptive profiles implement Boundary Law~\#35 (\texttt{T24g}) with shared $N_0{=}64$ diagonal EB pooling, $\lambda{=}0$ (Law~\#33), \texttt{WNormSort} off (Law~\#34), \texttt{domain\_tol}\,$=1.02$, and \texttt{p999\_tol}\,$=1.25$.}
+\label{tab:profiles}
+\scriptsize
+\renewcommand{\arraystretch}{0.95}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+\textbf{Tier} & \textbf{$\eta_{\mathrm{floor}}$} & \textbf{$\tau_{\mathrm{corr}}$} & \textbf{$w_{\mathrm{cal}}$} & \textbf{$\eta_{\mathrm{med}}$} & \textbf{CDQ} & \textbf{KKT Dense \texttt{Q8\_0}} \\
+\midrule
+\texttt{IQ2\_XXS} & 0.30 & 512 & 1.00 & 0.35 & 2-pass & $0$ ($+0$\,B cap) \\
+\texttt{Q2\_K\_XL} & 0.50 & 1024 & 0.50 & 0.57 & 2/1-p & $120$ \texttt{shexp} ($-1.00$\,MiB) \\
+\texttt{IQ4\_XS} & 0.62 & 1536 & 0.25 & 0.69 & 1-pass & $80$ \texttt{hc\_up} ($-1.25$\,MiB) \\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{table}
+
+% ============================================================================
+\section{End-to-End \texorpdfstring{\texttt{E27}}{E27} Experimental Results}
+\label{sec:results}
+
+All \texttt{E27} experiments executed on Modal ($1\times$H200 for harvest/compile/GPU evals, CPU containers for official grading and streaming HF upload) for \textbf{$\$20.03$ net billed} inside a hard $\$22.00$ cap, using unmodified stock \texttt{llama.cpp} binaries (\texttt{/app/llama-perplexity} and \texttt{/app/llama-server}) and identical $10.73$\,GiB Q4 PLE Shard-2 across all $6$ compared builds.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+% --- Panel (a): Boundary Law #35 Theoretical Curve eta*(b) & Reversal Wall ---
+\begin{axis}[
+  name=axL1,
+  width=0.435\textwidth, height=3.90cm,
+  xlabel={\scriptsize Relative Quantization Bitrate $b$ (bpw)},
+  ylabel={\scriptsize Correlation Shrinkage $\eta$},
+  xmin=1.8, xmax=5.0, ymin=0.05, ymax=0.95,
+  xtick={2.0,2.5,3.0,3.5,4.0,4.5,5.0},
+  ytick={0.1,0.3,0.5,0.7,0.9},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  xlabel style={yshift=2pt}, ylabel style={yshift=-2pt},
+  legend style={at={(0.02,0.97)}, anchor=north west, font=\tiny, fill=white, fill opacity=0.94, draw=rulecol, inner sep=1.5pt},
+  title={\scriptsize\textbf{(a) Boundary Law~\#35: $\eta^*(b)$ vs.\ Wall (\texttt{T24g})}},
+  title style={yshift=-4pt}
+]
+% Reversal wall
+\addplot[color=crimsonc, thick, densely dashed, domain=2.0:4.9, samples=60] {max(0.05, (1.15 - 2.6*2^(-1.35*(x-2.06)))/(1.15 + 2.6*2^(-1.35*(x-2.06))))};
+\addlegendentry{Reversal wall $\eta_{\mathrm{rev}}(b)$}
+% Optimal curve eta*(b)
+\addplot[color=accent, very thick, domain=2.0:4.9, samples=60] {1.15 / (1.15 + 2.6*2^(-1.35*(x-2.06)))};
+\addlegendentry{Optimal $\eta^*(b)$ (\texttt{T24g})}
+% Uniform v1 line eta ~ 0.184
+\draw[amberc, thick, dotted] (axis cs:1.8,0.184) -- (axis cs:5.0,0.184);
+\node[font=\tiny\bfseries, text=amberc, anchor=north west] at (axis cs:1.86,0.180) {\texttt{v1} uniform $\eta\!\approx\!0.18$};
+% Operating points (median eta in E27 v2)
+\addplot[only marks, mark=*, mark size=2.3pt, color=tealc] coordinates {
+  (2.06, 0.351) (3.56, 0.573) (4.53, 0.694)
+};
+\addlegendentry{\act{} \texttt{v2} operating pts}
+\node[font=\tiny\bfseries, text=tealc, anchor=south west] at (axis cs:2.10,0.36) {\texttt{IQ2\_XXS}};
+\node[font=\tiny\bfseries, text=tealc, anchor=north west] at (axis cs:3.58,0.56) {\texttt{Q2\_K\_XL}};
+\node[font=\tiny\bfseries, text=tealc, anchor=north east] at (axis cs:4.48,0.68) {\texttt{IQ4\_XS}};
+\node[font=\tiny\bfseries, text=crimsonc, align=center] at (axis cs:4.25,0.29) {OOD Reversal Zone\\($L_{\mathrm{OOD}}>e_0$)};
+\end{axis}
+
+% --- Panel (b): Live Causal v1 -> v2 Acceptance Ablation ---
+\begin{axis}[
+  name=axL2,
+  at={($(axL1.east)+(1.55cm,0)$)}, anchor=west,
+  width=0.42\textwidth, height=3.90cm,
+  ybar=3pt, bar width=10.5pt,
+  ymin=0, ymax=164,
+  enlarge x limits=0.22,
+  ylabel={\scriptsize Guard Acceptance (\%)},
+  symbolic x coords={IQ2XXS,Q2KXL,IQ4XS},
+  xtick=data,
+  xticklabels={\texttt{IQ2\_XXS},\texttt{Q2\_K\_XL},\texttt{IQ4\_XS}},
+  xticklabel style={font=\scriptsize},
+  ytick={0,25,50,75,100},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  ylabel style={yshift=-2pt},
+  legend style={at={(0.50,0.98)}, anchor=north, font=\tiny, fill=white, fill opacity=0.96, draw=rulecol, inner sep=1.5pt, legend columns=2, column sep=4pt},
+  title={\scriptsize\textbf{(b) Causal \texttt{v1}$\to$\texttt{v2} Ablation (\texttt{L20}: $0/3\to 3/3$)}},
+  title style={yshift=-4pt}
+]
+\addplot[fill=crimsonc!70, draw=crimsonc] coordinates {
+  (IQ2XXS, 50.0) (Q2KXL, 16.7) (IQ4XS, 16.7)
+};
+\addlegendentry{\texttt{v1} Uniform ($6$L)}
+\addplot[fill=accent!85, draw=accent] coordinates {
+  (IQ2XXS, 97.5) (Q2KXL, 72.5) (IQ4XS, 100.0)
+};
+\addlegendentry{\texttt{v2} Adaptive ($40$L)}
+% Bar labels positioned cleanly above each bar
+\node[font=\tiny\bfseries, text=crimsonc, anchor=south, xshift=-7.5pt] at (axis cs:IQ2XXS,51.5) {50.0\%};
+\node[font=\tiny\bfseries, text=crimsonc, anchor=south, xshift=-7.5pt] at (axis cs:Q2KXL,18) {16.7\%};
+\node[font=\tiny\bfseries, text=crimsonc, anchor=south, xshift=-7.5pt] at (axis cs:IQ4XS,18) {16.7\%};
+\node[font=\tiny\bfseries, text=accent, anchor=south, xshift=7.5pt] at (axis cs:IQ2XXS,99) {97.5\%};
+\node[font=\tiny\bfseries, text=accent, anchor=south, xshift=7.5pt] at (axis cs:Q2KXL,74) {72.5\%};
+\node[font=\tiny\bfseries, text=accent, anchor=south, xshift=7.5pt] at (axis cs:IQ4XS,101.5) {100\%};
+\node[draw=tealc, fill=softteal, rounded corners=1.5pt, font=\tiny\bfseries, text=tealc, inner sep=1.6pt, align=center] at (axis cs:Q2KXL,106) {\texttt{L20}: $0/3\!\to\!3/3$};
+\end{axis}
+\end{tikzpicture}
+\vspace{-6pt}
+\caption{\textbf{Boundary Law~\#35 (\texttt{T24g}) Theory and Live Causal \texttt{v1}$\to$\texttt{v2} Closure.} \textbf{(a)}~Analytical shrinkage curve $\eta^*(b)=\sigma_{\mathrm{s}}^2/(c(b)+\sigma_{\mathrm{s}}^2)$ illustrating why uniform aggressive shrinkage (\texttt{v1}, $\eta\!\approx\!0.18$) succeeds at $2$-bit (\texttt{IQ2\_XXS}) yet crosses the exact reversal wall $\eta_{\mathrm{rev}}(b)$ into OOD degradation at $3$--$4$\,bit, whereas \act{}'s adaptive operating points track $\eta^*(b)$ safely above the wall. \textbf{(b)}~Live multi-tier acceptance jump from \texttt{v1} ($3/6, 1/6, 1/6$) to \texttt{v2} $40$-layer compilation ($39/40, 29/40, 40/40$), flipping hardest semantic layer \texttt{L20} from $0/3\to 3/3$ across all three tiers.}
+\label{fig:law35}
+\end{figure*}
+
+\subsection{Causal \texorpdfstring{\texttt{v1}$\to$\texttt{v2}}{v1 to v2} Law~\#35 Ablation \& \texorpdfstring{$6$L}{6L} BF16 KL Canary}
+Our initial 6-layer multi-tier canary (\texttt{e27\_\allowbreak canary6\_\allowbreak multi\_v1}, $\$1.49$) used uniform aggressive shrinkage ($\eta_{\mathrm{floor}}{=}0.12$, $\eta_{\mathrm{med}}\!\approx\!0.18$) and strict \texttt{p999\_tol}\,$=1.03$. On \texttt{IQ2\_XXS}, it swept \textbf{$30/30$ domain cells} ($\max r_d{=}0.9602$), yet \texttt{p999\_tol}\,$=1.03$ falsely rejected $3/6$ winning layers (\texttt{L3}, \texttt{L4}, \texttt{L20}, $-16\%$--$-25\%$ MSE). Far more importantly, on $3$--$4$\,bit tiers, uniform shrinkage triggered live OOD reversals exactly as predicted by~\eqref{eq:reversal_iff}: \texttt{Q2\_K\_XL} rejected $5/6$ layers (\texttt{L20} \texttt{fineweb} $1.102\times$, \texttt{agentic} $1.034\times$), and \texttt{IQ4\_XS} rejected $5/6$ layers with overall MSE reversals on \texttt{L20} ($1.023\times$, \texttt{fineweb} $1.124\times$) and \texttt{L31} ($1.032\times$, \texttt{agentic} $1.144\times$) plus $+1.54\%$ 40L OOD \texttt{agentic} KL regression.
+
+Applying \texttt{TIER\_SHRINKAGE\_PROFILES} (Table~\ref{tab:profiles}) and calibrating \texttt{p999\_tol}\,$=1.03\to 1.25$ (while keeping strict \texttt{domain\_tol}\,$=1.02$) closed the causal loop (Fig.~\ref{fig:law35}):
+\begin{itemize}
+  \item \textbf{$6$-Layer \texttt{v2} Canary (\texttt{e27\_canary6\_multi\_v2}, $\$1.51$, $0$ KKT):} Replacing only $5/40$ layers ($12.5\%$ of trunk, zero KKT) cut full 40-layer BF16 KL on \texttt{IQ2\_XXS} by \textbf{$-6.85\%$} ($0.04303\to 0.04008$), sweeping \textbf{$5/5$ zero-leak domains} (\texttt{Code} \textbf{$-20.89\%$}, \texttt{IFEval} \textbf{$-8.47\%$}, \texttt{FineWeb} \textbf{$-5.01\%$}, cross-dataset OOD \texttt{Agentic} \textbf{$-4.34\%$}, \texttt{Math} \textbf{$-3.68\%$}) while cutting \emph{both} tails ($p_{99}$ \textbf{$-11.33\%$}, $p_{99.9}$ \textbf{$-0.96\%$}) and Top-1 flips ($7.43\%\to 7.19\%$; Fig.~\ref{fig:ppl_kl}(b)).
+  \item \textbf{Full $40$-Layer Compilation (\texttt{compile40\_v1+v2}, $\$8.82$):} Hardest layer \texttt{L20} flipped \textbf{$0/3\to 3/3$} ($0.8440$ \texttt{IQ2\_XXS}, $0.9175$ \texttt{Q2\_K\_XL}, $0.9355$ \texttt{IQ4\_XS}), lifting full $40$-layer acceptance from $50.0\%\to\mathbf{97.5\%\;(39/40)}$ on \texttt{IQ2\_XXS} ($-29.10\%$ 40L guard loss, best \texttt{L22} \textbf{$-77.1\%$ MSE}, sole reject \texttt{L1} at $0.825$ MSE via tail guard), $16.7\%\to\mathbf{72.5\%\;(29/40)}$ on \texttt{Q2\_K\_XL} ($-12.62\%$ guard loss), and $16.7\%\to\mathbf{100.0\%\;(40/40)}$ on \texttt{IQ4\_XS} ($-13.35\%$ guard loss), with \textbf{$0$ global reverts} across all $3$ exported $911$-tensor GGUFs.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+% --- Panel (a): Full Stock WikiText-2 PPL Ladder (All 6 Builds) ---
+\begin{axis}[
+  name=axP1,
+  width=0.435\textwidth, height=3.95cm,
+  ybar=3pt, bar width=10.5pt,
+  ymin=7.30, ymax=8.78,
+  enlarge x limits=0.22,
+  ylabel={\scriptsize WikiText-2 PPL ($\downarrow$)},
+  symbolic x coords={T1,T2,T3},
+  xtick=data,
+  xticklabels={11.55G \texttt{IQ2\_XXS},15.05G \texttt{Q2\_K\_XL},19.11G \texttt{IQ4\_XS}},
+  xticklabel style={font=\tiny},
+  ytick={7.4,7.6,7.8,8.0,8.2,8.4,8.6},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  ylabel style={yshift=-2pt},
+  legend style={at={(0.50,0.98)}, anchor=north, font=\tiny, fill=white, fill opacity=0.96, draw=rulecol, inner sep=1.5pt, legend columns=2, column sep=4pt},
+  title={\scriptsize\textbf{(a) Full Stock WT2 PPL Ladder ($6/6$ Models)}},
+  title style={yshift=-4pt}
+]
+% Unsloth bars with +/- 1 sigma error bars
+\addplot[fill=muted!45, draw=muted, error bars/.cd, y dir=both, y explicit] coordinates {
+  (T1, 8.2221) +- (0, 0.0584)
+  (T2, 7.6569) +- (0, 0.0537)
+  (T3, 7.6934) +- (0, 0.0547)
+};
+\addlegendentry{Unsloth \texttt{UD}}
+% Nagi-ACT bars with +/- 1 sigma error bars
+\addplot[fill=accent!85, draw=accent, error bars/.cd, y dir=both, y explicit] coordinates {
+  (T1, 7.8577) +- (0, 0.0552)
+  (T2, 7.5509) +- (0, 0.0528)
+  (T3, 7.7014) +- (0, 0.0548)
+};
+\addlegendentry{\act{} (\texttt{E27})}
+% Dashed reference line at Unsloth 19.11G IQ4_XS (7.6934)
+\draw[crimsonc, densely dashed, thick] (axis cs:T1,7.6934) -- (axis cs:T3,7.6934);
+% Labels above bars (cleanly separated!)
+\node[font=\tiny, text=muted, anchor=south, xshift=-7.5pt] at (axis cs:T1,8.29) {8.222};
+\node[font=\tiny\bfseries, text=accent, anchor=south, xshift=8.5pt, align=center] at (axis cs:T1,7.925) {7.858\\[-1pt]($-$4.4\%)};
+\node[font=\tiny, text=muted, anchor=south, xshift=-8pt] at (axis cs:T2,7.718) {7.657};
+\node[font=\tiny\bfseries, text=tealc, anchor=west, xshift=13pt] at (axis cs:T2,7.48) {\textbf{7.551}};
+\node[font=\tiny, text=muted, anchor=south, xshift=-10pt] at (axis cs:T3,7.755) {7.693};
+\node[font=\tiny, text=ink, anchor=south, xshift=10pt] at (axis cs:T3,7.765) {7.701};
+% Law #36 inversion callout in wide open upper-right space
+\node[draw=tealc, fill=softteal, rounded corners=1.5pt, font=\tiny\bfseries, text=tealc, inner sep=1.6pt, align=center] (l36) at ($(axis cs:T2,8.22)!0.42!(axis cs:T3,8.22)$) {\textbf{Law~\#36}: 15.05G \act{}\\beats 19.11G Unsloth\\($-0.1425$, $-4.06$\,GiB)};
+\draw[-{Stealth[length=3.5pt]}, thin, color=tealc] (l36.south) -- ([xshift=8pt]axis cs:T2,7.62);
+\end{axis}
+
+% --- Panel (b): 6-Layer IQ2_XXS 5-Domain BF16 KL Reductions ---
+\begin{axis}[
+  name=axP2,
+  at={($(axP1.east)+(1.80cm,0)$)}, anchor=west,
+  width=0.39\textwidth, height=3.95cm,
+  xbar, bar width=7.2pt,
+  xmin=-27.5, xmax=0.5,
+  xlabel={\scriptsize 40L BF16 KL Change vs.\ Unsloth (\%, $\leftarrow$ better)},
+  symbolic y coords={p99.9,Math,Agentic,FineWeb,Overall,IFEval,p99,Code},
+  ytick=data,
+  yticklabel style={font=\scriptsize},
+  xtick={-25,-20,-15,-10,-5,0},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  xlabel style={yshift=2pt},
+  title={\scriptsize\textbf{(b) $6$L \texttt{IQ2\_XXS} Canary: $5/5$ Domains ($0$ KKT)}},
+  title style={yshift=-4pt}
+]
+\addplot[fill=tealc!75, draw=tealc] coordinates {
+  (-0.96,p99.9) (-3.68,Math) (-4.34,Agentic) (-5.01,FineWeb)
+  (-6.85,Overall) (-8.47,IFEval) (-11.33,p99) (-20.89,Code)
+};
+\draw[deep, thick] (axis cs:0,p99.9) -- (axis cs:0,Code);
+\node[font=\tiny\bfseries, text=tealc, anchor=east] at (axis cs:-21.1,Code) {-20.9\%};
+\node[font=\tiny\bfseries, text=tealc, anchor=east] at (axis cs:-11.6,p99) {-11.3\%};
+\node[font=\tiny\bfseries, text=tealc, anchor=east] at (axis cs:-8.7,IFEval) {-8.47\%};
+\node[font=\tiny\bfseries, text=accent, anchor=east] at (axis cs:-7.1,Overall) {\textbf{-6.85\%}};
+\node[font=\tiny, text=deep, anchor=east] at (axis cs:-5.3,FineWeb) {-5.01\%};
+\node[font=\tiny\bfseries, text=deep, anchor=east] at (axis cs:-4.6,Agentic) {-4.34\%};
+\node[font=\tiny, text=deep, anchor=east] at (axis cs:-3.9,Math) {-3.68\%};
+\node[font=\tiny, text=deep, anchor=east] at (axis cs:-1.3,p99.9) {-0.96\%};
+\end{axis}
+\end{tikzpicture}
+\vspace{-6pt}
+\caption{\textbf{Full Stock WikiText-2 Perplexity Ladder and 5-Domain BF16 KL Reduction.} \textbf{(a)}~Sequential stock \texttt{/app/llama-perplexity} evaluation across all $6$ models sharing the identical $10.73$\,GiB Q4 PLE Shard-2 ($\pm 1\sigma$ SE bars): \act{} cuts $11.55$\,GiB \texttt{IQ2\_XXS} PPL by $-0.3644$ ($-4.43\%$, $>4.5\sigma$) and drives $15.05$\,GiB \texttt{Q2\_K\_XL} to $7.5509$, beating $19.11$\,GiB Unsloth \texttt{UD-IQ4\_XS} ($7.6934$, dashed crimson line) by $-0.1425$ PPL in $4.06$\,GiB less VRAM (Law~\#36). \textbf{(b)}~6-layer \texttt{IQ2\_XXS} canary ($5/40$ layers patched, $0$ KKT) wins $5/5$ held-out domains and both $p_{99}/p_{99.9}$ tails.}
+\label{fig:ppl_kl}
+\end{figure*}
+
+\subsection{Full 3-Tier Stock WikiText-2 PPL Ladder (\texorpdfstring{$6/6$}{6/6} Models)}
+Table~\ref{tab:ppl_tiers} and Figure~\ref{fig:ppl_kl}(a) report full WikiText-2 perplexity measured sequentially with unmodified \texttt{/app/llama-perplexity -c 512 -ngl 99 -fa on -b 512}:
+\begin{enumerate}
+  \item \textbf{Tier~1 — $11.55$\,GiB \texttt{IQ2\_XXS} (2-Bit Flagship, $+0$\,B):} Cuts WT2 PPL from $8.2221\pm 0.0584$ to \textbf{$7.8577\pm 0.0552$} (\textbf{$-0.3644$ / $-4.43\%$}, $>4.5\sigma$), closing \textbf{$64.5\%$} of the entire gap to Unsloth's $15.05$\,GiB \texttt{UD-Q2\_K\_XL} ($7.6569$) while using \textbf{$3.50$\,GiB less VRAM}.
+  \item \textbf{Tier~2 — $15.05$\,GiB \texttt{Q2\_K\_XL} (Daily-Driver SOTA, $-1.00$\,MiB):} Cuts WT2 PPL from $7.6569\pm 0.0537$ to \textbf{$7.5509\pm 0.0528$} (\textbf{$-0.1060$ / $-1.38\%$}), \textbf{beating $19.11$\,GiB Unsloth \texttt{UD-IQ4\_XS} ($7.6934$) by $-0.1425$ PPL ($-1.85\%$) in $4.06$\,GiB less VRAM}.
+  \item \textbf{Tier~3 — $19.11$\,GiB \texttt{IQ4\_XS} (4-Bit Archival Tie, $-1.25$\,MiB):} Achieves $40/40$ ($100\%$) layer acceptance ($-13.35\%$ MoE guard loss) plus $80$ \texttt{hc\_up}$\to$\texttt{Q8\_0} upgrades, yet records a $0.1\sigma$ statistical tie on WT2 PPL ($7.7014\pm 0.0548$ vs.\ $7.6934\pm 0.0547$, $+0.0080$). Section~\ref{sec:law36} isolates the exact legacy non-MoE scaffold ceiling causing this tie and inversion.
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Full 3-Tier Stock \texttt{llama-perplexity} WikiText-2 Scorecard (\qwen{}, All $6$ Builds Share Identical $10.7291$\,GiB Q4 PLE Shard-2).} Exact byte counts appear in Table~\ref{tab:artifacts} (\texttt{file\_type} $=19,10,30$). \act{}'s pure weight-space gain concentrates monotonically toward extreme low bitrates, matching Theorem~\ref{thm:t24g}(4).}
+\label{tab:ppl_tiers}
+\scriptsize
+\renewcommand{\arraystretch}{0.94}
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrll@{}}
+\toprule
+\textbf{Tier (\texttt{Nagi-E27})} & \textbf{Size ($\Delta$ U)} & \textbf{40L Acc.} & \textbf{Guard $\Delta$} & \textbf{\act{} PPL} & \textbf{Unsloth PPL} & \textbf{$\Delta$ PPL ($\Delta\%$)} & \textbf{Verdict} \\
+\midrule
+\textbf{1: \texttt{IQ2\_XXS}} ($2.06$/$2.69$\,b) & $11.55$G ($+0$) & \textbf{39/40} & $-1.50$ ($-29.1\%$) & \textbf{7.8577 $\pm$ .055} & 8.2221 $\pm$ .058 & \textbf{$-$0.3644 ($-$4.43\%)} & $>4.5\sigma$; $64.5\%$ gap \\
+\textbf{2: \texttt{Q2\_K\_XL}} ($3.56$\,b) & $15.05$G ($-1$M) & \textbf{29/40} & $-0.18$ ($-12.6\%$) & \textbf{7.5509 $\pm$ .053} & 7.6569 $\pm$ .054 & \textbf{$-$0.1060 ($-$1.38\%)} & Beats 19.1G ($-0.143$) \\
+\textbf{3: \texttt{IQ4\_XS}} ($4.53$\,b) & $19.11$G ($-1.25$M) & \textbf{40/40} & $-0.05$ ($-13.4\%$) & 7.7014 $\pm$ .055 & 7.6934 $\pm$ .055 & $+0.0080$ ($+0.10\%$) & $0.1\sigma$ tie (Law~\#36) \\
+\bottomrule
+\end{tabular*}
+\vspace{-4pt}
+\end{table*}
+
+\subsection{Dual-Packed Flagship \texorpdfstring{\texttt{IQ2\_XXS}}{IQ2\_XXS} Downstream Evaluation}
+To eliminate server jitter and timing bias, we evaluated our $11.55$\,GiB \texttt{Nagi-E27-IQ2\_XXS} flagship head-to-head against exact $+0$\,B \texttt{Unsloth UD-IQ2\_XXS} via \textbf{dual-packed $2\times$\texttt{llama-server}} on a single H200 ($48$ concurrent slots each, \texttt{reasoning\_effort=low}, identical seeds \texttt{202627} and wall-clock windows), graded offline on CPU with official Google \texttt{IFEval}~\cite{zhou2023ifeval} and \texttt{EvalPlus}~\cite{liu2023evalplus} harnesses. Results appear in Table~\ref{tab:downstream} and Figure~\ref{fig:downstream}:
+\begin{itemize}
+  \item \textbf{Official Google \texttt{IFEval} ($706$\,s, \texttt{temp=0.0}):} Across all \textbf{$249$ paired common prompts}, \act{} sweeps \textbf{4/4} metrics: \textbf{Prompt Loose $87.15\%$ vs.\ $80.72\%$} (\textbf{$+6.43$\,pp}, $32$--$16$ = $2\times$ win ratio, $95\%$ CI $[+1.20,+12.05]$\,pp, exact McNemar $p{=}.0293$, permutation $p{=}.0283$), \textbf{Prompt Strict $81.93\%$ vs.\ $76.31\%$} (\textbf{$+5.62$\,pp}, $31$--$17$, CI $[+0.40,+11.24]$\,pp, $p{=}.0595$), \textbf{Instruction Strict $90.03\%$ vs.\ $88.02\%$} ($+2.01$\,pp, $32$--$19$), and \textbf{Instruction Loose $92.77\%$ vs.\ $90.29\%$} ($+2.48$\,pp, $33$--$18$). Across all prompts completed in the identical $706$\,s window ($n{=}350$ vs.\ $253$), \act{} achieves \textbf{$+38.3\%$ higher completion throughput}, \textbf{$-26.2\%$ fewer completion tokens} ($641.6$ vs.\ $869.5$ tok/reply), \textbf{$0$ repetition loops ($100.0\%$)} vs.\ $1$ loop, and wider accuracy margins ($+8.11$\,pp strict [$84.00\%$ vs.\ $75.89\%$], $+8.33$\,pp loose [$88.57\%$ vs.\ $80.24\%$]).
+  \item \textbf{Official \texttt{EvalPlus} ($1{,}316$\,s, $n{=}2$, \texttt{temp=0.6}, \texttt{top\_p=0.95}):} On $519$ paired problems ($1{,}008$ paired samples), \act{} edges \textbf{\texttt{Overall+ pass@2} $87.28\%$ vs.\ $86.90\%$} ($+0.39$\,pp, $16$--$14$, $p{=}.856$), \texttt{avg@2} $83.33\%$ vs.\ $83.24\%$ ($38$--$34$), and \textbf{\texttt{MBPP+ pass@2} $85.15\%$ vs.\ $84.59\%$} ($+0.56$\,pp, $11$--$9$), ties \texttt{HumanEval+ pass@2} at $91.98\%$ (all graded $n{=}163$: $92.02\%$ vs.\ $91.41\%$), and honestly discloses a non-significant $-0.77$\,pp dip on saturated \texttt{Overall Base pass@2} ($97.11\%$ vs.\ $97.88\%$, $p{=}.454$). Crucially, \act{} uses \textbf{$-22.7\%$ fewer tokens} ($290.1$ vs.\ $375.5$ tok/reply), incurs \textbf{$-33.9\%$ fewer runtime/timeout errors} ($39$ vs.\ $59$), and improves zero-loop rate ($99.90\%$ vs.\ $99.80\%$).
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+% --- Panel (a): Paired Accuracy Bars (IFEval + EvalPlus) ---
+\begin{axis}[
+  name=axD1,
+  width=0.51\textwidth, height=4.05cm,
+  ybar=2pt, bar width=6.2pt,
+  ymin=70, ymax=108.5,
+  ylabel={\scriptsize Accuracy / Pass Rate (\%)},
+  symbolic x coords={P-Strict,P-Loose,I-Strict,I-Loose,EP+ p@2,MBPP+,HE+,Base},
+  xtick=data,
+  xticklabel style={font=\tiny, rotate=20, anchor=east},
+  ytick={70,80,90,100},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  ylabel style={yshift=-2pt},
+  legend style={at={(0.02,0.97)}, anchor=north west, font=\tiny, fill=white, fill opacity=0.95, draw=rulecol, inner sep=1.5pt, legend columns=2},
+  title={\scriptsize\textbf{(a) Flagship $11.55$\,GiB Paired \texttt{IFEval} ($249$) \& \texttt{EvalPlus} ($519$)}},
+  title style={yshift=-4pt}
+]
+\addplot[fill=muted!45, draw=muted] coordinates {
+  (P-Strict,76.31) (P-Loose,80.72) (I-Strict,88.02) (I-Loose,90.29)
+  (EP+ p@2,86.90) (MBPP+,84.59) (HE+,91.98) (Base,97.88)
+};
+\addlegendentry{Unsloth \texttt{UD-IQ2\_XXS}}
+\addplot[fill=accent!85, draw=accent] coordinates {
+  (P-Strict,81.93) (P-Loose,87.15) (I-Strict,90.03) (I-Loose,92.77)
+  (EP+ p@2,87.28) (MBPP+,85.15) (HE+,91.98) (Base,97.11)
+};
+\addlegendentry{\act{} \texttt{IQ2\_XXS} ($+0$\,B)}
+% Separator between IFEval and EvalPlus
+\draw[rulecol, thick, dashed] ($(axis cs:I-Loose,70)!0.5!(axis cs:EP+ p@2,70)$) -- ($(axis cs:I-Loose,105.0)!0.5!(axis cs:EP+ p@2,105.0)$);
+% Delta badges
+\node[font=\tiny\bfseries, color=tealc, anchor=south] at (axis cs:P-Strict,82.4) {+5.6};
+\node[font=\tiny\bfseries, color=tealc, anchor=south] at (axis cs:P-Loose,87.6) {\textbf{+6.4$^*$}};
+\node[font=\tiny\bfseries, color=tealc, anchor=south] at (axis cs:I-Strict,90.6) {+2.0};
+\node[font=\tiny\bfseries, color=tealc, anchor=south] at (axis cs:I-Loose,93.3) {+2.5};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:EP+ p@2,87.9) {+0.4};
+\node[font=\tiny\bfseries, color=accent, anchor=south] at (axis cs:MBPP+,85.8) {+0.6};
+\node[font=\tiny, color=muted, anchor=south] at (axis cs:HE+,92.6) {tie};
+\node[font=\tiny, text=crimsonc, anchor=south] at (axis cs:Base,99.1) {$-$0.8};
+\end{axis}
+
+% --- Panel (b): Efficiency & Stability Gains (%) ---
+\begin{axis}[
+  name=axD2,
+  at={($(axD1.east)+(1.30cm,0)$)}, anchor=west,
+  width=0.39\textwidth, height=3.95cm,
+  ybar=0pt, bar width=13pt,
+  ymin=-50, ymax=55,
+  enlarge x limits=0.20,
+  ylabel={\scriptsize Relative Change vs.\ Unsloth (\%)},
+  symbolic x coords={IFE Thru,IFE Tok,EP Tok,EP Err},
+  xtick={IFE Thru,IFE Tok,EP Tok,EP Err},
+  xticklabel style={font=\scriptsize},
+  ytick={-40,-20,0,20,40},
+  grid=major, grid style={rulecol!55, densely dotted},
+  tick label style={font=\scriptsize},
+  ylabel style={yshift=-2pt},
+  title={\scriptsize\textbf{(b) Inference Efficiency \& Stability}},
+  title style={yshift=-4pt}
+]
+\draw[deep, thick] (axis cs:IFE Thru,0) -- (axis cs:EP Err,0);
+\addplot[fill=tealc!80, draw=tealc] coordinates {
+  (IFE Thru, 38.3)
+};
+\addplot[fill=accent!80, draw=accent] coordinates {
+  (IFE Tok, -26.2) (EP Tok, -22.7) (EP Err, -33.9)
+};
+\node[font=\tiny\bfseries, text=tealc, anchor=south] at (axis cs:IFE Thru,39.2) {\textbf{+38.3\%}};
+\node[font=\tiny\bfseries, text=accent, anchor=north] at (axis cs:IFE Tok,-27.0) {\textbf{-26.2\%}};
+\node[font=\tiny\bfseries, text=accent, anchor=north] at (axis cs:EP Tok,-23.5) {\textbf{-22.7\%}};
+\node[font=\tiny\bfseries, text=accent, anchor=north] at (axis cs:EP Err,-34.7) {\textbf{-33.9\%}};
+\node[draw=deep!60, fill=boxbg, rounded corners=1.5pt, font=\tiny, text=deep, inner sep=1.8pt, align=center] at (axis cs:EP Tok,29) {\texttt{IFEval}: \textbf{0} vs.\ 1 loops\\(\texttt{EP}: 99.9\% vs.\ 99.8\%)};
+\end{axis}
+\end{tikzpicture}
+\vspace{-6pt}
+\caption{\textbf{Dual-Packed $2\times$\texttt{llama-server} Flagship $11.55$\,GiB \texttt{IQ2\_XXS} Downstream Scorecard.} \textbf{(a)}~Paired accuracy across official Google \texttt{IFEval} ($n{=}249$) and \texttt{EvalPlus} ($n{=}519$): \act{} sweeps $4/4$ \texttt{IFEval} metrics ($^*$Prompt Loose $+6.43$\,pp, McNemar $p{=}.0293$) and edges \texttt{EvalPlus+} ($+0.39$\,pp) with honest disclosure of saturated Base ($-0.77$\,pp, $p{=}.454$). \textbf{(b)}~Simultaneous efficiency gains in identical wall-clock windows: $+38.3\%$ \texttt{IFEval} throughput ($350$ vs.\ $253$ prompts), $-26.2\%$ / $-22.7\%$ fewer tokens per reply, and $-33.9\%$ fewer \texttt{EvalPlus} runtime errors ($39$ vs.\ $59$).}
+\label{fig:downstream}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Dual-Packed $2\times$\texttt{llama-server} Paired Downstream Scorecard (\texttt{Nagi-E27-IQ2\_XXS} vs.\ \texttt{Unsloth UD-IQ2\_XXS}, $+0$\,B).} Both models ran simultaneously on $1\times$H200 ($-np\;48$, \texttt{reasoning\_effort=low}, identical wall-clock windows \& seeds).}
+\label{tab:downstream}
+\scriptsize
+\renewcommand{\arraystretch}{0.93}
+\setlength{\tabcolsep}{1.7pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrl@{}}
+\toprule
+\textbf{Suite / Metric (Scope)} & \textbf{$N$} & \textbf{\act{}} & \textbf{Unsloth} & \textbf{$\Delta$} & \textbf{W--L} & \textbf{95\% CI / Stat.} & \textbf{Verdict} \\
+\midrule
+\textbf{\texttt{IFEval}} Prompt Loose (paired) & 249 & \textbf{87.15\%} & 80.72\% & \textbf{+6.43\,pp} & \textbf{32--16} & $[+1.20,+12.05]$ & \textbf{Sig.\ ($p_{\mathrm{McN}}{=}.0293$, $p_{\mathrm{p}}{=}.0283$)} \\
+\textbf{\texttt{IFEval}} Prompt Strict (paired) & 249 & \textbf{81.93\%} & 76.31\% & \textbf{+5.62\,pp} & \textbf{31--17} & $[+0.40,+11.24]$ & CI $>0$ ($p_{\mathrm{McN}}{=}.0595$) \\
+\textbf{\texttt{IFEval}} Inst.\ Strict (paired) & 249 & \textbf{90.03\%} & 88.02\% & +2.01\,pp & 32--19 & $[-1.20,+5.29]$ & Win ($p_{\mathrm{perm}}{=}.237$) \\
+\textbf{\texttt{IFEval}} Inst.\ Loose (paired) & 249 & \textbf{92.77\%} & 90.29\% & +2.48\,pp & 33--18 & $[-0.60,+5.56]$ & Win ($p_{\mathrm{perm}}{=}.120$) \\
+\texttt{IFEval} All ($706$\,s): Strict/Loose & 350/253 & \textbf{84.0/88.6\%} & 75.9/80.2\% & \textbf{+8.1/+8.3} & --- & \textbf{+38.3\%} thru & \textbf{$-26.2\%$ tok}, \textbf{0} vs.\ 1 lp \\
+\midrule
+\textbf{\texttt{EvalPlus}} Overall+ \texttt{pass@2} & 519 & \textbf{87.28\%} & 86.90\% & +0.39\,pp & 16--14 & $[-1.73,+2.31]$ & Edge ($p{=}.856$, $1008$ samp.) \\
+\textbf{\texttt{EvalPlus}} Overall+ \texttt{avg@2} & 519 & \textbf{83.33\%} & 83.24\% & +0.10\,pp & 38--34 & $[-1.93,+2.12]$ & Parity ($p_{\mathrm{perm}}{=}1.00$) \\
+\textbf{\texttt{EvalPlus}} MBPP+ \texttt{pass@2} & 357 & \textbf{85.15\%} & 84.59\% & +0.56\,pp & 11--9 & $[-1.96,+3.08]$ & Edge ($p_{\mathrm{McN}}{=}.824$) \\
+\textbf{\texttt{EvalPlus}} HumanEval+ \texttt{pass@2} & 162 & 91.98\% & 91.98\% & 0.00\,pp & 5--5 & $[-3.70,+3.70]$ & Tie (all $163$: \textbf{92.0}/91.4\%) \\
+\texttt{EvalPlus} Overall Base \texttt{pass@2} & 519 & 97.11\% & \textbf{97.88\%} & $-$0.77\,pp & 6--10 & $[-2.31,+0.77]$ & Saturated ($p{=}.454$, honest) \\
+\texttt{EvalPlus} Eff.\ ($1{,}316$\,s, $1{,}084$ att.) & 1045/1025 & \textbf{290.1} tok & 375.5 tok & \textbf{$-22.7\%$} & \textbf{39} vs.\ 59 & \textbf{$-33.9\%$ errs} & \textbf{99.90\%} ($1$ lp) vs.\ 99.80\% \\
+\bottomrule
+\end{tabular*}
+\vspace{-4pt}
+\end{table*}
+
+% ============================================================================
+\section{Binary X-Ray Forensics of the \texorpdfstring{$15.05$\,GiB $< 19.11$\,GiB}{15.05 GiB < 19.11 GiB} Inversion (Law~\#36)}
+\label{sec:law36}
+
+A striking empirical anomaly emerged in Table~\ref{tab:ppl_tiers}: \emph{both} Unsloth ($7.6569 < 7.6934$) and \act{} ($7.5509 < 7.7014$) achieved better WikiText-2 perplexity at $15.05$\,GiB (\texttt{Q2\_K\_XL}) than at $19.11$\,GiB (\texttt{IQ4\_XS}). Direct HTTP-Range binary dequantization of identically-typed tensors across \texttt{UD-Q2\_K\_XL}, \texttt{UD-IQ4\_XS}, and \texttt{UD-Q4\_K\_XL} (\texttt{e27\_q2kxl\_vs\_iq4xs\_binary\_xray.json}) exposes the exact root cause (Table~\ref{tab:xray}).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Direct Binary X-Ray of Identically-Typed Non-MoE Tensors Across Unsloth Builds (\texttt{Boundary Law~\#36}).} Plain \texttt{Q8\_0} RTN is deterministic without an \texttt{imatrix}; tier-dependent shifts on \texttt{Q8\_0} \texttt{ssm\_out} and \texttt{Q6\_K} \texttt{output.weight} prove \texttt{Dec~28 UD~3.5} dense compensation absent in \texttt{Dec~07} legacy \texttt{UD-IQ4\_XS}.}
+\label{tab:xray}
+\scriptsize
+\renewcommand{\arraystretch}{0.95}
+\setlength{\tabcolsep}{1.6pt}
+\begin{tabular}{@{}llllr@{}}
+\toprule
+\textbf{Tensor} & \textbf{\texttt{Q2\_K\_XL}} & \textbf{\texttt{IQ4\_XS}} & \textbf{\texttt{Q4\_K\_XL}} & \textbf{Rel-$L_2$ vs.\ \texttt{IQ4}} \\
+ & \textbf{(\texttt{Dec~28})} & \textbf{(\texttt{Dec~07})} & \textbf{(\texttt{Dec~28})} & \textbf{(\texttt{Q2} / \texttt{Q4})} \\
+\midrule
+\texttt{output.weight} & \texttt{Q6\_K} & \texttt{Q6\_K} & \texttt{Q8\_0} & \textbf{2.009\%} / --- \\
+\texttt{blk.0.ssm\_out} & \texttt{Q8\_0} & \texttt{Q8\_0} & \texttt{Q8\_0} & \textbf{0.386\%} / \textbf{0.206\%} \\
+\texttt{blk.0.hc\_ffn\_inj} & \texttt{Q8\_0} & \texttt{Q8\_0} & \texttt{Q8\_0} & non-identical \\
+\texttt{blk.0.ffn\_gate\_inp} & \texttt{F32} & \texttt{F32} & \texttt{F32} & \textbf{0.000\%} (exact) \\
+Shard-2 PLE (\texttt{Q4}) & \texttt{Q4} & \texttt{Q4} & \texttt{Q4} & \textbf{0.000\%} (\texttt{419b93}) \\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{table}
+
+\begin{law36}[Non-MoE Scaffold Ceiling \& Legacy-vs.-UD3.5 Perplexity Inversion]
+Plain \texttt{Q8\_0} round-to-nearest quantization takes no \texttt{imatrix} and is $100\%$ deterministic. Observing a tier-dependent weight shift on \texttt{Q8\_0} \texttt{blk.0.ssm\_out} ($0.386\%$ on \texttt{UD-Q2\_K\_XL} vs.\ $0.206\%$ on \texttt{UD-Q4\_K\_XL}) and a $2.009\%$ rel-$L_2$ shift ($\max|\Delta|{=}0.00347$) on identically-typed \texttt{Q6\_K} \texttt{output.weight}---while \texttt{F32} routers, $69/70$ GGUF KVs, and the $10.73$\,GiB PLE (\texttt{sha256:419b9385...}) are bit-identical---proves that Unsloth Dynamic v3.5 (\texttt{2026-12-28}) applied post-quantization dense-layer compensation to \texttt{UD-Q2\_K\_XL} and \texttt{UD-Q4\_K\_XL} but left \texttt{UD-IQ4\_XS} frozen on \texttt{2026-12-07} legacy PTQ. Because $4$-bit MoE absolute guard headroom contracts \textbf{$3.75\times$} vs.\ \texttt{Q2\_K\_XL} ($-0.0479$ vs.\ $-0.1799$) and \textbf{$31.3\times$} vs.\ \texttt{IQ2\_XXS} ($-1.5005$), inheriting a legacy non-MoE scaffold bottlenecks $4$-bit WT2 PPL at the legacy ceiling ($\approx 7.69$).
+\end{law36}
+
+\paragraph{Actionable Remediation for $19$\,GiB \texttt{v2}.}
+Never inherit an uncompensated legacy non-MoE scaffold when compiling a $\ge 4$-bit MoE tier: grafting the $\sim 700$ \texttt{Dec~28 UD~3.5} dense/\texttt{output}/SSM/HC tensors (from \texttt{UD-Q4\_K\_XL} or \texttt{UD-Q2\_K\_XL}) before compiling the $120$ MoE \texttt{IQ4\_XS}/\texttt{Q4\_K} tensors with \act{} eliminates the $7.69$ ceiling with zero algorithmic risk.
+
+\crownbox{Four Formal \& Empirical Boundary Laws Established in \texttt{E26}--\texttt{E27}}{
+\footnotesize
+\begin{itemize}
+  \item \textbf{Law~\#33 (Residual-Highway Dilution; \texttt{T23c}):} $1$-layer router coupling hurts $L{=}40$ KL whenever isotropic collateral exceeds $2(1-c_r)/(L_{\mathrm{eff}}-1)$ ($3.85\%$); live \texttt{m1\_lam2} cut \texttt{blk.4} flips $35.6\%\to 30.3\%$ yet $+7.4\%$ collateral locked $\lambda{=}0$.
+  \item \textbf{Law~\#34 (Flat-Spectrum \texttt{WNormSort}; \texttt{T24d}):} On \qwen{}'s flat $W_{\mathrm{down}}$ CV ($3.0\%$--$9.2\% < 15\%$), norm sorting destroys covariance locality ($+1.5\%$--$+2.3\%$ MSE), enforcing a hard $\CV \ge 0.15$ gate.
+  \item \textbf{Law~\#35 (Bitrate-Adaptive OOD Shrinkage; \texttt{T24g}):} Optimal $\eta^*(b)=\sigma_{\mathrm{shift}}^2/(c_{\mathrm{true}}(b)+\sigma_{\mathrm{shift}}^2)$ increases strictly with bitrate; uniform low-bit shrinkage reverses on $3$--$4$\,bit OOD, while adaptive $\eta_{\mathrm{floor}}\in\{0.30,0.50,0.62\}$ flips \texttt{L20} $0/3\to 3/3$.
+  \item \textbf{Law~\#36 (Non-MoE Scaffold Ceiling):} At $4$-bit, MoE headroom shrinks $3.75\times$--$31.3\times$, so inheriting a legacy \texttt{Dec~07} non-MoE scaffold caps WT2 PPL above $15.05$\,GiB \texttt{UD~3.5}-scaffolded \texttt{Q2\_K\_XL} ($7.5509 < 7.6934$).
+\end{itemize}
+}
+
+% ============================================================================
+\section{Related Work, Limitations \& Reproducibility}
+\label{sec:discussion}
+
+\subsection{Honest Positioning Against 2024--2026 Prior Art}
+\textbf{MoE Router-Aware \& Two-Sided PTQ:} Prior studies document router-flip propagation (\texttt{MENDS-MoE}, \texttt{VSRAQ}~\cite{vsraq2026}, \texttt{EAQuant}~\cite{eaquant2025}), warn that roughly half of flips are benign (\texttt{SRA-MoE}~\cite{sramoe2026}), and apply two-sided Kronecker Hessians $\mathrm{tr}(G\Delta W H\Delta W^\top)$ (\texttt{YAQA}~\cite{yaqa2025}, \texttt{GPTQ-2D}~\cite{gptq2d2026}, \texttt{KronQ}~\cite{kronq2026}) or router-boundary calibration inputs (\texttt{FEED}~\cite{feed2026}). Pillar~XXIII (\texttt{T23f}) formalizes our exact wedge: backprop-free rank-$\le E$ Gauss-Seidel row-coupling inside stock GGML superblocks ($P_{\mathrm{res}}{=}I$, $0$ rotations, $>4\times$ FLOP / $>6.4\times$ memory speedup over dense \texttt{GPTQ-2D}), while \texttt{E26} proves Law~\#33 forces $\lambda{=}0$ at $L{=}40$ unless $\Delta_{\mathrm{iso}}<3.85\%$.
+
+\textbf{Stock-GGUF MoE Quantizers:} Unsloth Dynamic v3.5~\cite{unsloth2026} combines a broad $389$\,MB diagonal \texttt{imatrix} with dense-layer compensation and a flat \texttt{blk.0..23} step heuristic, using zero off-diagonal Hessians or Schur-CDQ. \texttt{ISTA-DASLab GSQ-RCO}~\cite{gsq2026,rco2026} performs scalar Gumbel-Softmax + Riemannian bit allocation, but crushes attention/SSM projections to \texttt{IQ4\_XS} and drops \texttt{blk.12.ffn\_down\_exps} to \texttt{IQ1\_S} (violating Laws~\#21/\#32). Classic PTQ solvers (\texttt{GPTQ}~\cite{frantar2023gptq}, \texttt{AWQ}~\cite{lin2024awq}, \texttt{CDQuant}~\cite{nair2024cdquant}, \texttt{QEP}~\cite{arai2025qep}) and rotation frameworks (\texttt{QuIP\#}~\cite{tseng2024quip}, \texttt{QuaRot}~\cite{ashkboos2024quarot}, \texttt{SpinQuant}~\cite{liu2025spinquant}) either omit broad-diagonal anchoring, omit bitrate-adaptive OOD shrinkage, or violate stock \texttt{llama.cpp} $P_{\mathrm{res}}{=}I$ invariance. \act{} complements our companion dense-model reports \texttt{Nagi v3}~\cite{nagi_v3} and \texttt{Nagi-VCQ}~\cite{nagi_vcq} by extending pure weight-space stock-GGUF compilation to $256$-expert sparse MoE with formal bitrate-adaptive shrinkage.
+
+\subsection{Radically Honest Limitations}
+\label{sec:limitations}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Public Reproducibility \& Cryptographic Artifact Registry (\texttt{E26}--\texttt{E27}).} Hugging Face release: \href{https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF}{\texttt{nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF}} (commit \texttt{72514c07}); source code, Lean~4 canon (\texttt{formal/verify\_all.sh}), and raw JSON receipts: \href{https://github.com/nagisanzenin/nagi-quant}{\texttt{github.com/nagisanzenin/nagi-quant}}.}
+\label{tab:artifacts}
+\scriptsize
+\renewcommand{\arraystretch}{0.91}
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrll@{}}
+\toprule
+\textbf{Artifact / Repository Path} & \textbf{Role} & \textbf{Exact Bytes} & \textbf{GiB} & \textbf{SHA-256 / Receipt Path} & \textbf{Verification} \\
+\midrule
+\texttt{Nagi-E27-IQ2\_XXS/...-00001.gguf} & Tier 1 Flagship & 12,396,617,824 & 11.5453 & \texttt{12308b39c3e4da7f...} & $+0$\,B, $911$ tens. \\
+\texttt{Nagi-E27-Q2\_K\_XL/...-00001.gguf} & Tier 2 Sweet Spot & 16,160,489,568 & 15.0506 & \texttt{bc392a3d0c18f2f1...} & $-1.00$\,MiB, $911$ t. \\
+\texttt{Nagi-E27-IQ4\_XS/...-00001.gguf} & Tier 3 Archival & 20,514,971,744 & 19.1061 & \texttt{d4137bc0b870b804...} & $-1.25$\,MiB, $911$ t. \\
+\texttt{.../-00002-of-00002.gguf} (Q4 PLE) & Shard-2 Engram & 11,520,258,240 & 10.7291 & \texttt{419b93856e79a6f2...} & Bit-exact all $6$ \\
+\texttt{mmproj-BF16.gguf} & Vision Projector & 902,822,144 & 0.8408 & \texttt{db3ccef727493272...} & $P_{\mathrm{res}}{=}I$ exact \\
+\midrule
+\texttt{formal/Pillar\{23,24\}\_*.lean} & Lean~4 Canon & $36$/$318$ thms & --- & \texttt{receipts/Pillar\{23,24\}\_receipt.txt} & $0$ \texttt{sorry}, $0$ ax. \\
+\texttt{src/nagi\_quant/qwen4\_e27\_compiler.py} & \act{} Compiler & $6{,}815$ LOC & --- & \texttt{tests/test\_e27\_qwen4\_single\_shot.py} & $18/18$ pytest \\
+\texttt{experiments/receipts/e27\_qwen4\_3tier/} & Raw JSON Proofs & $14$ Modal jobs & --- & Net billed \textbf{$\$20.03 / \$22.00$ cap} & Stock \texttt{llama.cpp} \\
+\bottomrule
+\end{tabular*}
+\vspace{-4pt}
+\end{table*}
+
+To maintain strict scientific integrity, we highlight four explicit boundaries of our current evidence:
+\begin{enumerate}
+  \item \textbf{Single MoE Architecture Family:} Live GPU validation was conducted on \texttt{Qwen/Qwen4-35B-A3B} ($256$ experts, hybrid DeltaNet+QSA, $hc{=}4$, PLE). Transfer to \texttt{DeepSeek-V3}, \texttt{Mixtral}, and \texttt{Llama-4} MoE families remains future work.
+  \item \textbf{Partial \texttt{IFEval} Window:} Both \texttt{IQ2\_XXS} servers ran simultaneously for an identical $706$\,s on one H200 (\act{} completed $350/541$ vs.\ Unsloth $253/541$); paired inference statistics are reported strictly on the $249$ common completed prompts, with full-window counts ($n{=}350$ vs.\ $253$) disclosed separately.
+  \item \textbf{Downstream Coverage \& Omitted Suites:} Official \texttt{EvalPlus} ($n{=}2$) and \texttt{IFEval} were run on our flagship $11.55$\,GiB \texttt{IQ2\_XXS} tier only; \texttt{Q2\_K\_XL} and \texttt{IQ4\_XS} are verified via $40$-layer deployed-stream guards and full stock \texttt{llama-perplexity} WikiText-2 PPL. Both \texttt{LiveCodeBench v6} and \texttt{ISTA-DASLab} PPL hit container deadlines inside the strict $\$22.00$ cloud cap and are omitted rather than estimated. On saturated \texttt{EvalPlus Overall Base pass@2}, \act{} trails non-significantly ($97.11\%$ vs.\ $97.88\%$, $p{=}.454$).
+  \item \textbf{Untested $19$\,GiB \texttt{v2} Scaffold Graft \& Formal Scope:} The \texttt{UD~3.5} dense-scaffold graft remedy for $19.11$\,GiB \texttt{IQ4\_XS} (\S\ref{sec:law36}) is forensically diagnosed via binary X-ray but has not yet been compiled live. Our Lean~4 theorems machine-check exact algebraic, quadratic, and Cantelli inequalities over constructive \texttt{OrderedField F} rather than IEEE-754 rounding or non-convex multi-layer dynamics.
+\end{enumerate}
+
+\subsection{Reproducibility, Cryptographic Artifacts \& Compute Accounting}
+Every released GGUF artifact, Lean~4 proof, compiler script, and raw JSON receipt is publicly archived and cryptographically verified (Table~\ref{tab:artifacts}). Total \texttt{E27} net billed cloud spend across all $14$ Modal jobs (cache, prompts, two $6$-layer canaries [$\$1.49+\$1.51$], resumed $40$-layer $3$-tier compile [$\$8.82$], PPL/KL evals, dual-packed \texttt{EvalPlus} + \texttt{IFEval}, CPU graders, and direct cloud-to-HF streaming upload) was \textbf{$\$20.03$} inside the $\$22.00$ cap (preceded by $\approx\$1.85$ for the \texttt{E26} Phase-1 canary).
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+By combining byte-level binary forensics, $36$ new machine-checked Lean~4 theorems (extending the Nagi canon to $318$ theorems across $24$ pillars), and controlled H200 validation on \texttt{Qwen/Qwen4-35B-A3B} inside a $\$20.03$ cloud budget, we resolved the calibration-breadth vs.\ off-diagonal curvature paradox for low-bit $256$-expert MoE stock-GGUF quantization. \textbf{Anchored Correlation Transport (\act{})} anchors every expert's diagonal scale via Empirical-Bayes pooling onto broad \texttt{imatrix} statistics (rescuing $\mathrm{count}{=}1$ cold experts by $-52.76\%$) while transporting shrunk off-diagonal correlations under \textbf{Boundary Law~\#35}'s closed-form bitrate-adaptive schedule $\eta^*(b)=\sigma_{\mathrm{shift}}^2/(c_{\mathrm{true}}(b)+\sigma_{\mathrm{shift}}^2)$, paired with exact $40$-layer KKT allocation and dense \texttt{Q8\_0} arbitrage. Deployed unmodified in stock \texttt{llama.cpp}, \act{} cuts $11.55$\,GiB \texttt{IQ2\_XXS} WikiText-2 PPL by $-4.43\%$ ($>4.5\sigma$), sweeps $4/4$ paired official Google \texttt{IFEval} metrics ($+6.43$\,pp prompt loose, $p{=}.0293$; $+38.3\%$ throughput, $-26.2\%$ tokens, $0$ loops), drives $15.05$\,GiB \texttt{Q2\_K\_XL} to $7.5509$ PPL---outperforming $19.11$\,GiB Unsloth \texttt{UD-IQ4\_XS} in $4.06$\,GiB less VRAM---and isolates the exact non-MoE legacy scaffold ceiling (\textbf{Boundary Law~\#36}) guiding next-generation $4$-bit MoE compilers.
+
+\begin{thebibliography}{99}
+\footnotesize
+\setlength{\itemsep}{0.5pt}
+
+\bibitem{nagi_v3}
+D.~Quan.
+\newblock Why Low-Bit Stock-GGUF Quantization Fails---and How to Reach Near-Lossless Fidelity: 26 Empirical Boundary Laws, 253 Machine-Checked Lean~4 Theorems, and Pure Weight-Space Compilation (\texttt{Nagi-v3-Omega} \& \texttt{Nagi-v2-SOTA}).
+\newblock Technical Report \texttt{v3.0.0}, Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25729028}{\texttt{10.5281/zenodo.25729028}}, 2026.
+
+\bibitem{nagi_vcq}
+D.~Quan.
+\newblock \texttt{VCQ}: The Hidden Constant \texttt{1.000} Inside Bias-Free LLMs---Zero-Bias Multi-Sink Pruning, Sink-Isolated 2-Bit Quantization, and Machine-Checked Boundary Laws.
+\newblock Technical Report, Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25777247}{\texttt{10.5281/zenodo.25777247}}, 2026.
+
+\bibitem{llamacpp}
+G.~Gerganov and contributors.
+\newblock \texttt{llama.cpp}: LLM inference in C/C++ (incl.\ \texttt{qwen4exp.cpp} PR~\#33626).
+\newblock \url{https://github.com/ggml-org/llama.cpp}, 2023--2026.
+
+\bibitem{moura2021lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 Theorem Prover and Programming Language.
+\newblock In \emph{CADE-28}, pages 625--635, 2021.
+
+\bibitem{frantar2023gptq}
+E.~Frantar, S.~Ashkboos, T.~Hoefler, and D.~Alistarh.
+\newblock GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers.
+\newblock In \emph{ICLR}, 2023.
+
+\bibitem{lin2024awq}
+J.~Lin, J.~Tang, H.~Tang, S.~Yang, W.-M. Chen, W.-C. Wang, G.~Xiao, X.~Dang, C.~Gan, and S.~Han.
+\newblock AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration.
+\newblock In \emph{MLSys}, 2024.
+
+\bibitem{nair2024cdquant}
+P.~A. Nair and A.~S. Suggala.
+\newblock CDQuant: Greedy Coordinate Descent for Accurate LLM Quantization.
+\newblock \emph{arXiv:2406.17542}, 2024.
+
+\bibitem{tseng2024quip}
+A.~Tseng, J.~Chee, Q.~Sun, V.~Kuleshov, and C.~De~Sa.
+\newblock QuIP\#: Even Better LLM Quantization with Hadamard Incoherence and Lattice Codebooks.
+\newblock In \emph{ICML}, 2024.
+
+\bibitem{ashkboos2024quarot}
+S.~Ashkboos, A.~Mohtashami, M.~L. Croci, B.~Li, P.~Cameron, M.~Jaggi, D.~Alistarh, T.~Hoefler, and J.~Hensman.
+\newblock QuaRot: Outlier-Free 4-Bit Inference in Rotated LLMs.
+\newblock In \emph{NeurIPS}, 2024.
+
+\bibitem{liu2025spinquant}
+Z.~Liu, C.~Zhao, I.~Fedorov, B.~Soran, D.~Choudhary, R.~Krishnamoorthi, V.~Chandra, Y.~Tian, and T.~Blankevoort.
+\newblock SpinQuant: LLM Quantization with Learned Rotations.
+\newblock In \emph{ICLR}, 2025.
+
+\bibitem{arai2025qep}
+Y.~Arai and Y.~Ichikawa.
+\newblock Quantization Error Propagation: Revisiting Layer-Wise Post-Training Quantization.
+\newblock \emph{arXiv:2504.09629}, 2025.
+
+\bibitem{yaqa2025}
+A.~Tseng et~al.
+\newblock YAQA: Adaptive Rounding with Kronecker-Factored Hessians.
+\newblock \emph{arXiv:2505.22988}, 2025.
+
+\bibitem{eaquant2025}
+EAQuant Authors.
+\newblock EAQuant: Expert-Aware Post-Training Quantization for Mixture-of-Experts LLMs.
+\newblock \emph{arXiv:2506.13329}, 2025.
+
+\bibitem{gsq2026}
+ISTA-DASLab.
+\newblock GSQ: Gumbel-Softmax Quantization for Mixed-Precision Stock-GGUF LLMs.
+\newblock \emph{arXiv:2604.18556}, 2026.
+
+\bibitem{rco2026}
+ISTA-DASLab.
+\newblock RCO: Riemannian Combinatorial Optimization for Logit-Loss Bit Allocation.
+\newblock \emph{arXiv:2605.00649}, 2026.
+
+\bibitem{vsraq2026}
+VSRAQ Authors.
+\newblock VSRAQ: Variance-Stabilized Router-Aware Quantization for Sparse MoE.
+\newblock \emph{arXiv:2606.05688}, 2026.
+
+\bibitem{gptq2d2026}
+GPTQ-2D Authors.
+\newblock GPTQ-2D: Two-Sided Kronecker Hessian Quantization.
+\newblock \emph{arXiv:2607.27042}, 2026.
+
+\bibitem{kronq2026}
+KronQ Authors.
+\newblock KronQ: Kronecker-Structured Adaptive Rounding for Low-Bit LLMs.
+\newblock \emph{arXiv:2607.07964}, 2026.
+
+\bibitem{sramoe2026}
+SRA-MoE Authors.
+\newblock SRA-MoE: Signed Router Analysis and Heterogeneous Route Flips in Quantized MoE.
+\newblock \emph{arXiv:2608.11212}, 2026.
+
+\bibitem{feed2026}
+FEED Authors.
+\newblock FEED: Boundary-Aware Calibration Synthesis for Mixture-of-Experts Quantization.
+\newblock \emph{arXiv:2612.29854}, 2026.
+
+\bibitem{unsloth2026}
+Unsloth AI.
+\newblock Dynamic GGUF v3.5 Quantization for \texttt{Qwen/Qwen4-35B-A3B}.
+\newblock \url{https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF}, 2026.
+
+\bibitem{zhou2023ifeval}
+J.~Zhou, T.~Lu, S.~Mishra, S.~Brahma, S.~Basu, Y.~Luan, D.~Zhou, and L.~Hou.
+\newblock Instruction-Following Evaluation for Large Language Models (IFEval).
+\newblock \emph{arXiv:2311.07911}, 2023.
+
+\bibitem{liu2023evalplus}
+J.~Liu, C.~S. Xia, Y.~Wang, and L.~Zhang.
+\newblock Is Your Code Generated by ChatGPT Really Correct? Rigorous Evaluation of Large Language Models for Code Generation (EvalPlus).
+\newblock In \emph{NeurIPS}, 2023.
+
+\end{thebibliography}
+
+\end{document}

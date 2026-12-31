@@ -136,7 +136,7 @@ def cover():
     a += t(
         30,
         457,
-        "Zero custom kernels · 0 OPKL · Lean 4 Pillar XXIV (315 theorems) · Boundary Law #35 bitrate-adaptive shrinkage",
+        "Zero custom kernels · 0 OPKL · Lean 4 Pillar XXIV (318 theorems) · Boundary Law #35 bitrate-adaptive shrinkage",
         14.8,
         mut,
         400,
@@ -277,7 +277,7 @@ def lineup():
         (28, "Architecture", "911 tensors · 35B-A3B"),
         (232, "Distillation", "0 OPKL · 0 kernels"),
         (424, "Shrinkage law", "Boundary Law #35"),
-        (606, "Formal proofs", "24 Lean 4 · 315 thm"),
+        (606, "Formal proofs", "24 Lean 4 · 318 thm"),
     ]:
         a += t(x, 922, k, 13, "#abcbff", 600) + t(x, 951, v, 17, bg, 600)
 

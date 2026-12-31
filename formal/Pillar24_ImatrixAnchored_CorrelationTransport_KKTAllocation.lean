@@ -4,8 +4,9 @@
   (`Nagi-MoE × Qwen4-35B-A3B` vs `Unsloth Dynamic v3.5` & `ISTA-DASLab GSQ-RCO`):
   Imatrix-Anchored Correlation-Transport Empirical-Bayes Shrinkage, Per-Layer
   Monotone Deployed-Stream Zero-Regression Envelope & Paired Cantelli Power,
-  40-Layer Zero-Byte KKT Heterogeneous Sensitivity Reallocation, and
-  Boundary Law #34 Flat-Spectrum `WNormSort` Locality-Destruction Crossover:
+  40-Layer Zero-Byte KKT Heterogeneous Sensitivity Reallocation,
+  Boundary Law #34 Flat-Spectrum `WNormSort` Locality-Destruction Crossover, and
+  Boundary Law #35 Bitrate-Dependent OOD Correlation Shrinkage:
 
     T24a. `theorem24a_imatrix_anchored_correlation_transport_and_shrinkage`:
           Over any constructive `OrderedField F` (`0 sqrt`, `0` axioms):
@@ -74,18 +75,37 @@
               and hard `cv ≥ cv_gate` (`0.15`) non-regression safety envelope.
 
     T24e. `theorem24e_qfield_nonvacuity` & direct `QField` instantiations
-          (`witness24a_qfield`..`witness24d_qfield`) of ALL 4 headline theorems
-          (`[propext, Quot.sound]` only, `0 Classical.choice`).
+          (`witness24a_qfield`..`witness24d_qfield`, `witness24g_qfield`) of ALL 5
+          headline theorems (`[propext, Quot.sound]` only, `0 Classical.choice`).
 
     T24f. Concrete integer/rational witnesses (`by decide`, `0` axioms) locked to live
           `E26/E27` `Qwen4-35B-A3B` receipts (`0.03638 → 0.03037` `-16.52%` Schur gain,
           `blk.3/12` vs `blk.4` `1.68x–2.28x` `0`-byte KKT swaps, `CV = 0.0329 < 0.15`
           Boundary Law #34 crossover, and `N_guard = 80` `> 99.98%` Cantelli floor).
 
+    T24g. `theorem24g_boundary_law35_bitrate_adaptive_ood_shrinkage`, `witness24g_qfield`,
+          and `witness24g_e27_live_receipts` (Boundary Law #35):
+          Over any constructive `OrderedField F` (`0` axioms):
+          (1) Exact completion-of-squares & global optimality of
+              `optEtaBitrate c s = s / (c + s) ∈ (0, 1)` on `oodShrinkLoss`, strictly
+              improving over diagonal-only `η = 1`;
+          (2) Strict bitrate monotonicity: `0 < c_hi < c_lo ∧ 0 < s → optEtaBitrate c_lo s < optEtaBitrate c_hi s`
+              (higher bitrate mandates strictly heavier shrinkage);
+          (3) Exact uniform-shrinkage reversal threshold (`iff`): for `η < 1`,
+              `oodShrinkLoss e0_hi c_hi s η > e0_hi ↔ (1 - η)(c_hi + s) > 2 c_hi`;
+          (4) Constructive low-bit optimal reversal at high bitrate: whenever
+              `c_hi (c_lo + 2 s) < c_lo s`, reusing low-bit `optEtaBitrate c_lo s` at
+              high bitrate strictly degrades OOD (`> e0_hi`) while tier-adaptive
+              `optEtaBitrate c_hi s` strictly wins (`< e0_hi`);
+          (5) Exact bitrate-scaling gain contraction `c_hi^2/(c_hi + s) < c_lo^2/(c_lo + s)`
+              (`IQ2_XXS > Q2_K_XL > IQ4_XS`), plus `QField` instantiation (`witness24g_qfield`)
+              and live `E27` integer receipt witness (`witness24g_e27_live_receipts`,
+              including Boundary Law #36 binary X-ray ratios).
+
   Zero external dependencies (pure Lean 4.37.1 core), zero `sorry`, zero `admit`,
-  zero custom axioms, ZERO axioms in ALL abstract theorems (`T24a–T24d`),
-  ZERO `Classical.choice` in ALL `QField` instantiations (`T24e`),
-  and ZERO axioms in ALL concrete witnesses (`T24f`).
+  zero custom axioms, ZERO axioms in ALL abstract theorems (`T24a–T24d, T24g`),
+  ZERO `Classical.choice` in ALL `QField` instantiations (`T24e, witness24g_qfield`),
+  and ZERO axioms in ALL concrete witnesses (`T24f, witness24g_e27_live_receipts`).
 -/
 
 set_option linter.unusedVariables true
@@ -2469,6 +2489,291 @@ theorem theorem24d_boundary_law34_flat_spectrum_wnormsort_crossover
          ⟨hwlo_pos, hcv_ratio, hcv_mono⟩,
          ⟨permSort4_involutive, hvar_unsort, hvar_sort, hcorr_unsort, hcorr_sort, hgate⟩⟩
 
+-- =========================================================================
+-- SECTION 4b (T24g): Boundary Law #35 — Bitrate-Dependent OOD Correlation
+--                    Shrinkage & High-Bitrate Uniform-Shrinkage Reversal
+-- =========================================================================
+
+def oodShrinkLoss (e0 c_true sig_shift_sq eta : F) : F :=
+  e0 -ᶠ (ftwo *ᶠ (O1 -ᶠ eta) *ᶠ c_true) +ᶠ
+    ((O1 -ᶠ eta) *ᶠ (O1 -ᶠ eta) *ᶠ (c_true +ᶠ sig_shift_sq))
+
+def optEtaBitrate (c_true sig_shift_sq : F) : F :=
+  sig_shift_sq /ᶠ (c_true +ᶠ sig_shift_sq)
+
+private theorem oodShrinkLoss_complete_sq (e0 c s eta : F) (hcs : c +ᶠ s ≠ Z0) :
+    oodShrinkLoss e0 c s eta =
+    (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)) +ᶠ
+      (c +ᶠ s) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) := by
+  have h := corrShrinkRisk_complete_sq e0 c (c +ᶠ s) eta hcs
+  change oodShrinkLoss e0 c s eta =
+    (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)) +ᶠ
+      (c +ᶠ s) *ᶠ (((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s))) at h
+  rw [h, OrderedField.mul_assoc]
+
+private theorem oodShrinkLoss_diff_base (e0 c s eta : F) :
+    oodShrinkLoss e0 c s eta -ᶠ e0 =
+    (O1 -ᶠ eta) *ᶠ ((O1 -ᶠ eta) *ᶠ (c +ᶠ s) -ᶠ ftwo *ᶠ c) := by
+  unfold oodShrinkLoss
+  have hsub :
+      (e0 -ᶠ (ftwo *ᶠ (O1 -ᶠ eta) *ᶠ c) +ᶠ
+        ((O1 -ᶠ eta) *ᶠ (O1 -ᶠ eta) *ᶠ (c +ᶠ s))) -ᶠ e0 =
+      ((O1 -ᶠ eta) *ᶠ (O1 -ᶠ eta) *ᶠ (c +ᶠ s)) -ᶠ (ftwo *ᶠ (O1 -ᶠ eta) *ᶠ c) := by
+    unfold fsub
+    rw [OrderedField.add_comm (e0 +ᶠ ⁻ᶠ (ftwo *ᶠ (O1 +ᶠ ⁻ᶠ eta) *ᶠ c)),
+        OrderedField.add_assoc, OrderedField.add_assoc,
+        OrderedField.add_comm (⁻ᶠ (ftwo *ᶠ (O1 +ᶠ ⁻ᶠ eta) *ᶠ c)),
+        ← OrderedField.add_assoc e0 (⁻ᶠ e0), add_right_neg, OrderedField.zero_add]
+  rw [hsub, left_distrib_sub (O1 -ᶠ eta) ((O1 -ᶠ eta) *ᶠ (c +ᶠ s)) (ftwo *ᶠ c)]
+  have ht1 : (O1 -ᶠ eta) *ᶠ ((O1 -ᶠ eta) *ᶠ (c +ᶠ s)) =
+      (O1 -ᶠ eta) *ᶠ (O1 -ᶠ eta) *ᶠ (c +ᶠ s) :=
+    (OrderedField.mul_assoc (O1 -ᶠ eta) (O1 -ᶠ eta) (c +ᶠ s)).symm
+  have ht2 : (O1 -ᶠ eta) *ᶠ (ftwo *ᶠ c) = ftwo *ᶠ (O1 -ᶠ eta) *ᶠ c := by
+    rw [← OrderedField.mul_assoc, OrderedField.mul_comm (O1 -ᶠ eta) ftwo]
+  rw [ht1, ht2]
+
+/--
+  **Theorem 24g (`T24g`): Boundary Law #35 — Bitrate-Dependent OOD Correlation Shrinkage.**
+  Proves over any constructive `OrderedField F` (`0` axioms):
+  1. Exact completion-of-squares identity and global optimality of
+     `optEtaBitrate c s = s / (c + s) ∈ (0, 1)` for all `c > 0, s > 0`, strictly
+     improving on diagonal-only `η = 1` (`oodShrinkLoss e0 c s (optEtaBitrate c s) < e0`)
+     and achieving the global minimum over all `η : F`;
+  2. Strict bitrate monotonicity (Boundary Law #35 core): whenever `0 < c_hi < c_lo` and
+     `0 < sig_shift_sq`, `optEtaBitrate c_lo sig_shift_sq < optEtaBitrate c_hi sig_shift_sq`
+     strictly (higher bitrate mandates strictly heavier shrinkage);
+  3. Exact uniform-shrinkage reversal & improvement thresholds (`iff`): for any `η < 1`,
+     `oodShrinkLoss e0_hi c_hi sig_shift_sq η > e0_hi` (strict OOD degradation vs
+     diagonal-only `η = 1`) iff `(1 - η)(c_hi + sig_shift_sq) > 2 c_hi`
+     (and strictly improves iff `<`);
+  4. Constructive low-bit optimal reversal at high bitrate:
+     `e0_hi < oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_lo sig_shift_sq)`
+     iff `c_hi (c_lo + 2 sig_shift_sq) < c_lo sig_shift_sq`, so whenever this holds,
+     reusing low-bit optimal `optEtaBitrate c_lo sig_shift_sq` at high bitrate strictly
+     degrades OOD loss (`> e0_hi`) while tier-adaptive `optEtaBitrate c_hi sig_shift_sq`
+     strictly improves OOD loss (`< e0_hi`);
+  5. Exact bitrate-scaling gain contraction: maximum attainable OOD gain `c^2 / (c + s)`
+     contracts strictly at high bitrate (`c_hi^2 / (c_hi + s) < c_lo^2 / (c_lo + s)`),
+     formalizing why correlation-transport advantages concentrate monotonically at extreme
+     low bitrates (`IQ2_XXS > Q2_K_XL > IQ4_XS`).
+-/
+theorem theorem24g_boundary_law35_bitrate_adaptive_ood_shrinkage
+    (e0_lo e0_hi c_lo c_hi sig_shift_sq : F)
+    (hc_hi_pos : Z0 <ᶠ c_hi) (hc_lt : c_hi <ᶠ c_lo) (hs_pos : Z0 <ᶠ sig_shift_sq) :
+    -- (1) Exact completion-of-squares, interiority, strict OOD gain over `η = 1`, & global optimality
+    (∀ (e0 c s : F), Z0 <ᶠ c → Z0 <ᶠ s →
+      oodShrinkLoss e0 c s O1 = e0 ∧
+      Z0 <ᶠ optEtaBitrate c s ∧
+      optEtaBitrate c s <ᶠ O1 ∧
+      oodShrinkLoss e0 c s (optEtaBitrate c s) = e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s) ∧
+      oodShrinkLoss e0 c s (optEtaBitrate c s) <ᶠ e0 ∧
+      (∀ eta : F,
+        oodShrinkLoss e0 c s eta =
+          (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)) +ᶠ
+            (c +ᶠ s) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s))) ∧
+      (∀ eta : F,
+        oodShrinkLoss e0 c s (optEtaBitrate c s) ≤ᶠ oodShrinkLoss e0 c s eta)) ∧
+    -- (2) Strict bitrate monotonicity (Boundary Law #35 core)
+    optEtaBitrate c_lo sig_shift_sq <ᶠ optEtaBitrate c_hi sig_shift_sq ∧
+    -- (3) Exact uniform-shrinkage reversal & improvement thresholds (`iff`) for any `η < 1`
+    (∀ eta : F, eta <ᶠ O1 →
+      (e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta ↔
+        ftwo *ᶠ c_hi <ᶠ (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq)) ∧
+      (oodShrinkLoss e0_hi c_hi sig_shift_sq eta <ᶠ e0_hi ↔
+        (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq) <ᶠ ftwo *ᶠ c_hi)) ∧
+    -- (4) Constructive low-bit optimal reversal at high bitrate vs tier-adaptive strict win
+    ((e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) ↔
+        c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) <ᶠ c_lo *ᶠ sig_shift_sq) ∧
+     (c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) <ᶠ c_lo *ᶠ sig_shift_sq →
+        oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) <ᶠ e0_hi ∧
+        e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_lo sig_shift_sq))) ∧
+    -- (5) Exact bitrate-scaling gain contraction (`IQ2_XXS > Q2_K_XL > IQ4_XS`)
+    (e0_lo -ᶠ oodShrinkLoss e0_lo c_lo sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) =
+        (c_lo *ᶠ c_lo) /ᶠ (c_lo +ᶠ sig_shift_sq) ∧
+     e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) =
+        (c_hi *ᶠ c_hi) /ᶠ (c_hi +ᶠ sig_shift_sq) ∧
+     (c_hi *ᶠ c_hi) /ᶠ (c_hi +ᶠ sig_shift_sq) <ᶠ (c_lo *ᶠ c_lo) /ᶠ (c_lo +ᶠ sig_shift_sq) ∧
+     e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) <ᶠ
+       e0_lo -ᶠ oodShrinkLoss e0_lo c_lo sig_shift_sq (optEtaBitrate c_lo sig_shift_sq)) := by
+  have hc_lo_pos : Z0 <ᶠ c_lo := lt_trans hc_hi_pos hc_lt
+  have hcs_hi_pos : Z0 <ᶠ c_hi +ᶠ sig_shift_sq := add_pos hc_hi_pos hs_pos
+  have hcs_lo_pos : Z0 <ᶠ c_lo +ᶠ sig_shift_sq := add_pos hc_lo_pos hs_pos
+  have hcs_lo_ne : c_lo +ᶠ sig_shift_sq ≠ Z0 := (ne_of_lt hcs_lo_pos).symm
+  -- (1) Universal completion-of-squares & global optimality
+  have h1 :
+      ∀ (e0 c s : F), Z0 <ᶠ c → Z0 <ᶠ s →
+        oodShrinkLoss e0 c s O1 = e0 ∧
+        Z0 <ᶠ optEtaBitrate c s ∧
+        optEtaBitrate c s <ᶠ O1 ∧
+        oodShrinkLoss e0 c s (optEtaBitrate c s) = e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s) ∧
+        oodShrinkLoss e0 c s (optEtaBitrate c s) <ᶠ e0 ∧
+        (∀ eta : F,
+          oodShrinkLoss e0 c s eta =
+            (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)) +ᶠ
+              (c +ᶠ s) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s))) ∧
+        (∀ eta : F,
+          oodShrinkLoss e0 c s (optEtaBitrate c s) ≤ᶠ oodShrinkLoss e0 c s eta) := by
+    intro e0 c s hc hs
+    have hcs_pos : Z0 <ᶠ c +ᶠ s := add_pos hc hs
+    have hcs_ne : c +ᶠ s ≠ Z0 := (ne_of_lt hcs_pos).symm
+    have hdiag : oodShrinkLoss e0 c s O1 = e0 := by
+      unfold oodShrinkLoss
+      rw [sub_self, mul_zero, zero_mul, sub_zero, zero_mul, zero_mul, add_zero]
+    have heta_pos : Z0 <ᶠ optEtaBitrate c s := div_pos hs hcs_pos
+    have heta_lt1 : optEtaBitrate c s <ᶠ O1 := by
+      unfold optEtaBitrate
+      apply (div_lt_iff_lt_mul hcs_pos).mpr
+      rw [OrderedField.one_mul]
+      have hlt := add_lt_add_right hc s
+      rwa [OrderedField.zero_add] at hlt
+    have h1m_opt : O1 -ᶠ optEtaBitrate c s = c /ᶠ (c +ᶠ s) := by
+      unfold optEtaBitrate
+      rw [← div_self hcs_ne, div_sub_div_same, add_sub_cancel]
+    have hcomp : ∀ eta : F,
+        oodShrinkLoss e0 c s eta =
+          (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)) +ᶠ
+            (c +ᶠ s) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) *ᶠ ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)) :=
+      fun eta => oodShrinkLoss_complete_sq e0 c s eta hcs_ne
+    have hopt_val : oodShrinkLoss e0 c s (optEtaBitrate c s) = e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s) := by
+      rw [hcomp (optEtaBitrate c s), h1m_opt, sub_self, mul_zero, add_zero]
+    have hopt_lt : oodShrinkLoss e0 c s (optEtaBitrate c s) <ᶠ e0 := by
+      apply lt_of_sub_pos
+      rw [hopt_val, sub_sub_eq_add, sub_self, OrderedField.zero_add]
+      exact div_pos (OrderedField.mul_pos c c hc hc) hcs_pos
+    have hopt_min : ∀ eta : F,
+        oodShrinkLoss e0 c s (optEtaBitrate c s) ≤ᶠ oodShrinkLoss e0 c s eta := by
+      intro eta
+      apply le_of_sub_nonneg
+      rw [hcomp eta, hopt_val, OrderedField.add_comm (e0 -ᶠ (c *ᶠ c) /ᶠ (c +ᶠ s)),
+          add_sub_cancel, OrderedField.mul_assoc]
+      exact OrderedField.mul_nonneg _ _ (le_of_lt hcs_pos)
+        (sq_nonneg ((O1 -ᶠ eta) -ᶠ c /ᶠ (c +ᶠ s)))
+    exact ⟨hdiag, heta_pos, heta_lt1, hopt_val, hopt_lt, hcomp, hopt_min⟩
+  -- (2) Strict bitrate monotonicity
+  have h2 : optEtaBitrate c_lo sig_shift_sq <ᶠ optEtaBitrate c_hi sig_shift_sq := by
+    unfold optEtaBitrate
+    apply (div_lt_div_iff hcs_lo_pos hcs_hi_pos).mpr
+    exact mul_lt_mul_of_pos_left (add_lt_add_right hc_lt sig_shift_sq) hs_pos
+  -- (3) Exact uniform-shrinkage reversal & improvement thresholds (`iff`) for any `η < 1`
+  have h3 : ∀ eta : F, eta <ᶠ O1 →
+      (e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta ↔
+        ftwo *ᶠ c_hi <ᶠ (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq)) ∧
+      (oodShrinkLoss e0_hi c_hi sig_shift_sq eta <ᶠ e0_hi ↔
+        (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq) <ᶠ ftwo *ᶠ c_hi) := by
+    intro eta heta_lt1
+    have hu_pos : Z0 <ᶠ O1 -ᶠ eta := sub_pos_of_lt heta_lt1
+    have hrev :
+        e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta ↔
+          ftwo *ᶠ c_hi <ᶠ (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq) := by
+      constructor
+      · intro hlt
+        have hp : Z0 <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta -ᶠ e0_hi := sub_pos_of_lt hlt
+        rw [oodShrinkLoss_diff_base] at hp
+        exact lt_of_sub_pos ((mul_pos_iff_pos_of_pos_left hu_pos).mp hp)
+      · intro hlt
+        apply lt_of_sub_pos
+        rw [oodShrinkLoss_diff_base]
+        exact (mul_pos_iff_pos_of_pos_left hu_pos).mpr (sub_pos_of_lt hlt)
+    have himp :
+        oodShrinkLoss e0_hi c_hi sig_shift_sq eta <ᶠ e0_hi ↔
+          (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq) <ᶠ ftwo *ᶠ c_hi := by
+      have hdiff_neg :
+          e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta =
+          (O1 -ᶠ eta) *ᶠ (ftwo *ᶠ c_hi -ᶠ (O1 -ᶠ eta) *ᶠ (c_hi +ᶠ sig_shift_sq)) := by
+        rw [← neg_sub (oodShrinkLoss e0_hi c_hi sig_shift_sq eta) e0_hi,
+            oodShrinkLoss_diff_base, ← mul_neg, neg_sub]
+      constructor
+      · intro hlt
+        have hp : Z0 <ᶠ e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq eta := sub_pos_of_lt hlt
+        rw [hdiff_neg] at hp
+        exact lt_of_sub_pos ((mul_pos_iff_pos_of_pos_left hu_pos).mp hp)
+      · intro hlt
+        apply lt_of_sub_pos
+        rw [hdiff_neg]
+        exact (mul_pos_iff_pos_of_pos_left hu_pos).mpr (sub_pos_of_lt hlt)
+    exact ⟨hrev, himp⟩
+  -- (4) Constructive low-bit optimal reversal at high bitrate vs tier-adaptive strict win
+  have h4_iff :
+      e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) ↔
+        c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) <ᶠ c_lo *ᶠ sig_shift_sq := by
+    have heta_lo_lt1 : optEtaBitrate c_lo sig_shift_sq <ᶠ O1 :=
+      (h1 e0_lo c_lo sig_shift_sq hc_lo_pos hs_pos).2.2.1
+    have h1m_lo : O1 -ᶠ optEtaBitrate c_lo sig_shift_sq = c_lo /ᶠ (c_lo +ᶠ sig_shift_sq) := by
+      unfold optEtaBitrate
+      rw [← div_self hcs_lo_ne, div_sub_div_same, add_sub_cancel]
+    have hlhs : (ftwo *ᶠ c_hi) *ᶠ (c_lo +ᶠ sig_shift_sq) =
+        c_hi *ᶠ c_lo +ᶠ c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) := by
+      calc (ftwo *ᶠ c_hi) *ᶠ (c_lo +ᶠ sig_shift_sq)
+          = (ftwo *ᶠ c_hi) *ᶠ c_lo +ᶠ (ftwo *ᶠ c_hi) *ᶠ sig_shift_sq :=
+            OrderedField.left_distrib _ _ _
+        _ = (c_hi +ᶠ c_hi) *ᶠ c_lo +ᶠ (c_hi +ᶠ c_hi) *ᶠ sig_shift_sq := by
+            rw [ftwo_mul c_hi]
+        _ = (c_hi *ᶠ c_lo +ᶠ c_hi *ᶠ c_lo) +ᶠ
+            (c_hi *ᶠ sig_shift_sq +ᶠ c_hi *ᶠ sig_shift_sq) := by
+            rw [right_distrib, right_distrib]
+        _ = (c_hi *ᶠ c_lo +ᶠ c_hi *ᶠ c_lo) +ᶠ c_hi *ᶠ (ftwo *ᶠ sig_shift_sq) := by
+            rw [← OrderedField.left_distrib c_hi sig_shift_sq sig_shift_sq, ← ftwo_mul sig_shift_sq]
+        _ = c_hi *ᶠ c_lo +ᶠ (c_hi *ᶠ c_lo +ᶠ c_hi *ᶠ (ftwo *ᶠ sig_shift_sq)) :=
+            OrderedField.add_assoc _ _ _
+        _ = c_hi *ᶠ c_lo +ᶠ c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) := by
+            rw [← OrderedField.left_distrib]
+    have hrhs : c_lo *ᶠ (c_hi +ᶠ sig_shift_sq) = c_hi *ᶠ c_lo +ᶠ c_lo *ᶠ sig_shift_sq := by
+      rw [OrderedField.left_distrib, OrderedField.mul_comm c_lo c_hi]
+    constructor
+    · intro hlt
+      have hstep := (h3 (optEtaBitrate c_lo sig_shift_sq) heta_lo_lt1).1.mp hlt
+      rw [h1m_lo, div_mul_eq_mul_div] at hstep
+      have hmul := (lt_div_iff_mul_lt hcs_lo_pos).mp hstep
+      rw [hlhs, hrhs] at hmul
+      have hsub := add_lt_add_left hmul (⁻ᶠ (c_hi *ᶠ c_lo))
+      rw [← OrderedField.add_assoc, ← OrderedField.add_assoc,
+          OrderedField.add_left_neg, OrderedField.zero_add, OrderedField.zero_add] at hsub
+      exact hsub
+    · intro hlt
+      apply (h3 (optEtaBitrate c_lo sig_shift_sq) heta_lo_lt1).1.mpr
+      rw [h1m_lo, div_mul_eq_mul_div]
+      apply (lt_div_iff_mul_lt hcs_lo_pos).mpr
+      rw [hlhs, hrhs]
+      exact add_lt_add_left hlt (c_hi *ᶠ c_lo)
+  have h4_sep :
+      c_hi *ᶠ (c_lo +ᶠ ftwo *ᶠ sig_shift_sq) <ᶠ c_lo *ᶠ sig_shift_sq →
+        oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) <ᶠ e0_hi ∧
+        e0_hi <ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) := by
+    intro hcond
+    exact ⟨(h1 e0_hi c_hi sig_shift_sq hc_hi_pos hs_pos).2.2.2.2.1, h4_iff.mpr hcond⟩
+  -- (5) Exact bitrate-scaling gain contraction
+  have h5_lo :
+      e0_lo -ᶠ oodShrinkLoss e0_lo c_lo sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) =
+        (c_lo *ᶠ c_lo) /ᶠ (c_lo +ᶠ sig_shift_sq) := by
+    rw [(h1 e0_lo c_lo sig_shift_sq hc_lo_pos hs_pos).2.2.2.1,
+        sub_sub_eq_add, sub_self, OrderedField.zero_add]
+  have h5_hi :
+      e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) =
+        (c_hi *ᶠ c_hi) /ᶠ (c_hi +ᶠ sig_shift_sq) := by
+    rw [(h1 e0_hi c_hi sig_shift_sq hc_hi_pos hs_pos).2.2.2.1,
+        sub_sub_eq_add, sub_self, OrderedField.zero_add]
+  have h5_lt :
+      (c_hi *ᶠ c_hi) /ᶠ (c_hi +ᶠ sig_shift_sq) <ᶠ (c_lo *ᶠ c_lo) /ᶠ (c_lo +ᶠ sig_shift_sq) := by
+    apply (div_lt_div_iff hcs_hi_pos hcs_lo_pos).mpr
+    rw [OrderedField.left_distrib, OrderedField.left_distrib]
+    have ht1 : (c_hi *ᶠ c_hi) *ᶠ c_lo <ᶠ (c_lo *ᶠ c_lo) *ᶠ c_hi := by
+      have hprod_pos : Z0 <ᶠ c_hi *ᶠ c_lo := OrderedField.mul_pos c_hi c_lo hc_hi_pos hc_lo_pos
+      have hm := mul_lt_mul_of_pos_right hc_lt hprod_pos
+      have hl : c_hi *ᶠ (c_hi *ᶠ c_lo) = (c_hi *ᶠ c_hi) *ᶠ c_lo :=
+        (OrderedField.mul_assoc c_hi c_hi c_lo).symm
+      have hr : c_lo *ᶠ (c_hi *ᶠ c_lo) = (c_lo *ᶠ c_lo) *ᶠ c_hi := by
+        rw [OrderedField.mul_comm c_hi c_lo, ← OrderedField.mul_assoc]
+      rwa [hl, hr] at hm
+    have ht2 : (c_hi *ᶠ c_hi) *ᶠ sig_shift_sq <ᶠ (c_lo *ᶠ c_lo) *ᶠ sig_shift_sq :=
+      mul_lt_mul_of_pos_right (sq_lt_sq_of_nonneg (le_of_lt hc_hi_pos) hc_lt) hs_pos
+    exact lt_trans (add_lt_add_right ht1 ((c_hi *ᶠ c_hi) *ᶠ sig_shift_sq))
+      (add_lt_add_left ht2 ((c_lo *ᶠ c_lo) *ᶠ c_hi))
+  have h5_gain_lt :
+      e0_hi -ᶠ oodShrinkLoss e0_hi c_hi sig_shift_sq (optEtaBitrate c_hi sig_shift_sq) <ᶠ
+        e0_lo -ᶠ oodShrinkLoss e0_lo c_lo sig_shift_sq (optEtaBitrate c_lo sig_shift_sq) := by
+    rw [h5_hi, h5_lo]; exact h5_lt
+  exact ⟨h1, h2, h3, ⟨h4_iff, h4_sep⟩, ⟨h5_lo, h5_hi, h5_lt, h5_gain_lt⟩⟩
+
 end FieldBasics
 
 -- =========================================================================
@@ -3130,6 +3435,44 @@ theorem witness24d_qfield :
          q_eq (by decide), q_eq (by decide), hhigh_win, h_flat.2.2.1.2.2,
          hvar_u, h_flat.2.2.2.2.2.1, hcorr_u, hcorr_s⟩
 
+/-- Direct `QField` instantiation of `T24g` (Boundary Law #35, `0 Classical.choice`). -/
+theorem witness24g_qfield :
+    -- Concrete 2-bit vs 4-bit OOD shrinkage parameters:
+    -- `e0_lo = 50, e0_hi = 5, c_lo = 10, c_hi = 1, sig_shift_sq = 3`
+    -- (1) Exact bitrate-adaptive optimal shrinkages: `η_lo* = 3/13 ≈ 0.231 < η_hi* = 3/4 = 0.75`
+    optEtaBitrate (qmk 10 1) (qmk 3 1) = qmk 3 13 ∧
+    optEtaBitrate (qmk 1 1) (qmk 3 1) = qmk 3 4 ∧
+    optEtaBitrate (qmk 10 1) (qmk 3 1) <ᶠ optEtaBitrate (qmk 1 1) (qmk 3 1) ∧
+    -- (2) Reversal condition `c_hi * (c_lo + 2*s) = 16 < 30 = c_lo * s` triggers strict high-bit
+    --     OOD degradation under low-bit `η_lo* = 3/13` (`985/169 > 5`), while tier-adaptive
+    --     `η_hi* = 3/4` strictly wins (`19/4 < 5`)
+    oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 1 1) (qmk 3 1)) = qmk 19 4 ∧
+    oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 10 1) (qmk 3 1)) = qmk 985 169 ∧
+    oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 1 1) (qmk 3 1)) <ᶠ qmk 5 1 ∧
+    qmk 5 1 <ᶠ oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 10 1) (qmk 3 1)) ∧
+    -- (3) Exact bitrate-scaling gain contraction: high-bit gain `1/4 < 100/13` low-bit gain (`30.77x`)
+    qmk 50 1 -ᶠ oodShrinkLoss (qmk 50 1) (qmk 10 1) (qmk 3 1) (optEtaBitrate (qmk 10 1) (qmk 3 1)) =
+      qmk 100 13 ∧
+    qmk 5 1 -ᶠ oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 1 1) (qmk 3 1)) =
+      qmk 1 4 ∧
+    qmk 5 1 -ᶠ oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 1 1) (qmk 3 1)) <ᶠ
+      qmk 50 1 -ᶠ oodShrinkLoss (qmk 50 1) (qmk 10 1) (qmk 3 1) (optEtaBitrate (qmk 10 1) (qmk 3 1)) := by
+  have h := theorem24g_boundary_law35_bitrate_adaptive_ood_shrinkage
+    (qmk 50 1) (qmk 5 1) (qmk 10 1) (qmk 1 1) (qmk 3 1)
+    (q_lt (by decide)) (q_lt (by decide)) (q_lt (by decide))
+  have hrev := h.2.2.2.1.2 (q_lt (by decide))
+  have hgain_lo :
+      qmk 50 1 -ᶠ oodShrinkLoss (qmk 50 1) (qmk 10 1) (qmk 3 1) (optEtaBitrate (qmk 10 1) (qmk 3 1)) =
+        qmk 100 13 := by
+    rw [h.2.2.2.2.1]; exact q_eq (by decide)
+  have hgain_hi :
+      qmk 5 1 -ᶠ oodShrinkLoss (qmk 5 1) (qmk 1 1) (qmk 3 1) (optEtaBitrate (qmk 1 1) (qmk 3 1)) =
+        qmk 1 4 := by
+    rw [h.2.2.2.2.2.1]; exact q_eq (by decide)
+  exact ⟨q_eq (by decide), q_eq (by decide), h.2.1,
+         q_eq (by decide), q_eq (by decide), hrev.1, hrev.2,
+         hgain_lo, hgain_hi, h.2.2.2.2.2.2.2⟩
+
 end QFieldWitnesses
 
 -- =========================================================================
@@ -3219,26 +3562,72 @@ theorem witness24f_boundary_law34_cv_crossover :
      (290 : Int) < 420) := by
   decide
 
+theorem witness24g_e27_live_receipts :
+    -- (1) Tier-adaptive OOD correlation shrinkage schedule (`0.30 < 0.50 < 0.62 < 1.00`):
+    --     `IQ2_XXS (30/100) < Q2_K_XL (50/100) < IQ4_XS (62/100)`
+    ((30 : Int) < 50 ∧ (50 : Int) < 62 ∧ (62 : Int) < 100) ∧
+    -- (2) Live `E27` 40L guard loss cuts & monotone gain contraction (`31x` and `3.75x` ratios):
+    --     `IQ2_XXS`: `5157229 -> 3656686` (`-1500543`, `> 29.0%`);
+    --     `Q2_K_XL`: `1425987 -> 1246084` (`-179903`, `> 12.6%`);
+    --     `IQ4_XS`:  `359211  -> 311270`  (`-47941`,  `> 13.3%`)
+    ((5157229 - 3656686 : Int) = 1500543 ∧
+     (1500543 : Int) * 1000 > 290 * 5157229 ∧
+     (1425987 - 1246084 : Int) = 179903 ∧
+     (179903 : Int) * 1000 > 126 * 1425987 ∧
+     (359211 - 311270 : Int) = 47941 ∧
+     (47941 : Int) * 1000 > 133 * 359211 ∧
+     (47941 : Int) < 179903 ∧ (179903 : Int) < 1500543 ∧
+     (1500543 : Int) > 31 * 47941 ∧
+     (179903 : Int) * 100 > 375 * 47941) ∧
+    -- (3) Full WT2 PPL receipts:
+    --     `IQ2_XXS`: `7.8577 < 8.2221` (`-4.43%`);
+    --     `Q2_K_XL`: `7.5509 < 7.6569 < 7.6934` (`15.05G` beats `19.11G` Unsloth by `-0.1425`)
+    ((78577 : Int) < 82221 ∧
+     (82221 - 78577 : Int) * 10000 > 443 * 82221 ∧
+     (75509 : Int) < 76569 ∧ (76569 : Int) < 76934 ∧
+     (76934 - 75509 : Int) = 1425 ∧
+     (1505 : Int) < 1911) ∧
+    -- (4) Google IFEval paired (`n = 249`):
+    --     Prompt loose `87.15% > 80.72%` (`+6.43 pp`, `32 > 16` exact `2x` discordant win ratio);
+    --     Prompt strict `81.93% > 76.31%` (`+5.62 pp`, `31 > 17`);
+    --     Tokens `6416 < 8695` (`-26.2%`)
+    ((8715 : Int) > 8072 ∧ (8715 - 8072 : Int) = 643 ∧
+     (32 : Int) > 16 ∧ (32 : Int) = 2 * 16 ∧
+     (8193 : Int) > 7631 ∧ (8193 - 7631 : Int) = 562 ∧
+     (31 : Int) > 17 ∧
+     (6416 : Int) < 8695 ∧
+     (8695 - 6416 : Int) * 1000 > 262 * 8695) ∧
+    -- (5) Boundary Law #36 binary X-ray (`rel_L2` scaled by `10^5`):
+    --     `output.weight Q6_K = 2009 / 100000 > 2%`,
+    --     `ssm_out Q8_0 = 386 / 100000 > 206 / 100000`
+    ((2009 : Int) * 100 > 2 * 100000 ∧
+     (386 : Int) > 206 ∧
+     (2009 : Int) > 386) := by
+  decide
+
 -- =========================================================================
 -- MANDATORY AXIOM AUDIT
---   T24a–T24d: ZERO axioms (pure constructive Lean 4 core)
---   T24e:      [propext, Quot.sound] only (0 Classical.choice)
---   T24f:      ZERO axioms (by decide)
+--   T24a–T24d, T24g: ZERO axioms (pure constructive Lean 4 core)
+--   T24e, 24g QField: [propext, Quot.sound] only (0 Classical.choice)
+--   T24f, 24g live:  ZERO axioms (by decide)
 -- =========================================================================
 
 #print axioms theorem24a_imatrix_anchored_correlation_transport_and_shrinkage
 #print axioms theorem24b_monotone_deployed_stream_envelope_and_generalization
 #print axioms theorem24c_kkt_heterogeneous_sensitivity_reallocation
 #print axioms theorem24d_boundary_law34_flat_spectrum_wnormsort_crossover
+#print axioms theorem24g_boundary_law35_bitrate_adaptive_ood_shrinkage
 #print axioms theorem24e_qfield_nonvacuity
 #print axioms witness24a_qfield
 #print axioms witness24b_qfield
 #print axioms witness24c_qfield
 #print axioms witness24d_qfield
+#print axioms witness24g_qfield
 #print axioms witness24f_e26_anchored_schur_and_shrinkage
 #print axioms witness24f_monotone_guard_and_cantelli_power
 #print axioms witness24f_40l_kkt_zero_byte_reallocation
 #print axioms witness24f_boundary_law34_cv_crossover
+#print axioms witness24g_e27_live_receipts
 
 end Pillar24
 
