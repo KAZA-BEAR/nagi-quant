@@ -1,6 +1,6 @@
 # `nagi-quant`
 
-**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), Sub-8 GiB `Nagi-VCQ` (`7.72 GiB` / `2.38 bpw`), & `Nagi-E27` 3-Tier `Qwen4-35B-A3B` MoE (`11.55 / 15.05 / 19.11 GiB`, HF LIVE) — 24 Lean 4 Proof Pillars (`315` Theorems, `0 sorry`) & 35 Empirical Boundary Laws**
+**Near-Lossless 4.49 bpw (`Nagi-v3-Omega`, `3×–5.7×` Lower KL), Compact 3.095 bpw (`Nagi-v2-SOTA`), Sub-8 GiB `Nagi-VCQ` (`7.72 GiB` / `2.38 bpw`), & `Nagi-E27` 3-Tier `Qwen4-35B-A3B` MoE (`11.55 / 15.05 / 19.11 GiB`, HF LIVE) — 24 Lean 4 Proof Pillars (`315` Theorems, `0 sorry`) & 36 Empirical Boundary Laws**
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25729028.svg)](https://doi.org/10.5281/zenodo.25729028)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
@@ -18,7 +18,7 @@
 
 ![NAGI v3 Omega 4.49 bpw vs Unsloth UD-Q4_K_XL Paired Overview](docs/figures/omega45_paired.png)
 
-> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **24 self-contained pure Lean 4.37.1 proof pillars (`315` axiom-audited headline theorems / `3,158` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 29 experiment suites (`E01–E27`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, the sub-8 GiB `30B` stock-GGUF flagship `E25`, the `E26` `Nagi-MoE × Qwen4-35B-A3B` canary, and the live `E27` 3-Tier `Qwen4-35B-A3B` release) and `35` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` + `Nagi-E27` MoE compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
+> **Why this repository is open:** Most extreme GGUF quantization pipelines publish only cherry-picked weights without disclosing the mathematical theory, calibration recipe, failure modes, or negative results. This repository publishes the complete scientific record under Apache-2.0 — **24 self-contained pure Lean 4.37.1 proof pillars (`315` axiom-audited headline theorems / `3,158` declarations, `0 sorry`, core axioms only, `QField` non-vacuity witnesses)**, **all 29 experiment suites (`E01–E27`, including `E18a/b/c`, the 6-architecture `Nagi-VCQ` campaign `E24`, the sub-8 GiB `30B` stock-GGUF flagship `E25`, the `E26` `Nagi-MoE × Qwen4-35B-A3B` canary, and the live `E27` 3-Tier `Qwen4-35B-A3B` release) and `36` Empirical Boundary Laws**, the **bit-exact GPU GGML `Nagi-CDQ` + `G_stock^eco` Bilinear Gauge + Softcap-Fisher `Nagi-v3-Omega` + `Nagi-VCQ` + `Nagi-E27` MoE compiler**, and the **Pillar XVIII Formal Surrogate-Identifiability & 4-Tier Verification Cascade engine ([`src/predictive_bridge.py`](src/predictive_bridge.py))**.
 
 ---
 
@@ -215,7 +215,7 @@ Every Lean 4 module is pure zero-dependency Lean 4.37.1 (`0` Mathlib, computable
 
 ---
 
-## 4. Thirty-Five Empirical Boundary Laws (`#1–#35`: What Breaks at 2-Bit, 4-Bit, MoE & Pruning & Why)
+## 4. Thirty-Six Empirical Boundary Laws (`#1–#36`: What Breaks at 2-Bit, 4-Bit, MoE & Pruning & Why)
 
 Every failed or mixed branch was isolated to its mathematical root cause instead of buried — complete receipt-exact tables in [`theory/01_EMPIRICAL_SYNTHESIS.md`](theory/01_EMPIRICAL_SYNTHESIS.md) and [`experiments/INDEX.md`](experiments/INDEX.md):
 
@@ -256,13 +256,14 @@ Every failed or mixed branch was isolated to its mathematical root cause instead
 | **33** | **Multi-Layer MoE Residual-Highway Dilution & `1/B` `Q3c` Barrier (`Pillar XXIII` / `E26`)** | Single-layer Row-Coupled `λ ∈ [5, 10]` diluted on `L=40` & live `Qwen4` `m1_lam2` cut router error `-64%..-70%` & live `blk.4` flips `35.6%→30.3%` yet `+7.4%` iso cost nudged 40L mean KL `+0.34%`; stock `Q3c` failed `0/4` on `B=2` | Cap 1-step collateral `Δ_iso < 2(1 - c_r)/(L_eff - 1)` (`< 3.85%` at `L=40`) or lock `λ=0` / ultra-gentle `λ <= 0.5` `m=4` (`K2` rollback confirmed live on `Qwen4-35B-A3B`) |
 | **34** | **Flat-Spectrum `WNormSort` & Calibration-Breadth Dominance on `Qwen4-35B-A3B` (`E26`)** | Live `Qwen4` `W_down` `CV` is flat (`3%–9%`), so `WNormSort` hurt `+1.5%..+2.3%` vs pure `Arm 2` `EB-MoE Schur-CDQ` (`-16.4%` vs Unsloth, `-40.3%` vs Diag, `0` cold); `Nagi` beat in-corpus `Diag` `-16.5%` 40L KL (`5/5`), yet Unsloth's broad `389 MB` imatrix beat narrow `256`-seq diag `-16.2%` on its own (`-0.4%` net) | Drop `WNormSort` when `CV < 0.15` (use pure `Arm 2` `EB-MoE` 2-pass CDQ, `λ=0`), scale calibration `>= 1,024` seqs (or `imatrix` EB prior), and add 40L sensitivity allocation before Phase-2 (`HOLD` saved `~$30`) |
 | **35** | **Bitrate-Dependent OOD Correlation Shrinkage & High-Bitrate Floor (`E27`)** | Uniform `η_floor = 0.12` swept `30/30` domain cells at 2-bit (`IQ2_XXS`) yet overfit narrow off-diagonals onto OOD `agentic`/`fineweb` at 3–4 bit (`5/6` reverts); `p999_tol = 1.03` falsely reverted `3/6` 2-bit winners | Optimal OOD shrinkage $\eta^*(b) = \sigma_{\mathrm{shift}}^2 / (c_{\mathrm{true}}(b) + \sigma_{\mathrm{shift}}^2)$ increases with bitrate ($e_0(b)$ drops $5\times\text{–}20\times$); tier-adaptive `η_floor = 0.30/0.50/0.62` + `p999_tol = 1.25` flipped `L20` `0/3→3/3`, hit `97.5%/72.5%/100%` 40L accept, **`-4.43%` WT2 PPL & `+6.43 pp` `IFEval` (`p=.029`)** at `11.55G`, and **`7.5509` PPL** at `15.05G` beating `19.11G` Unsloth `IQ4_XS` |
+| **36** | **Non-MoE Scaffold Inheritance Ceiling & Legacy-vs-UD3.5 Inversion (`E27`)** | Both Unsloth (`7.6569 < 7.6934`) and `Nagi-E27` (`7.5509 < 7.7014`) achieved lower WT2 PPL at `15.05 GiB` (`Q2_K_XL`) than at `19.11 GiB` (`IQ4_XS`) despite identical `10.73G` Q4 PLE | Direct binary X-ray proved `UD-Q2_K_XL` (`Dec 28 UD 3.5`) differs from `UD-IQ4_XS` (`Dec 07 Legacy`) even on `Q8_0` `ssm_out` (`rel L2 = 0.386%`) & `Q6_K` `output.weight` (`2.009%`); at 4-bit where MoE error is near-floor (`Δ = -0.048`, `3.75×–31×` smaller), inherited legacy non-MoE tensors cap PPL (`graft UD 3.5 dense scaffold for 19G v2`) |
 
 ---
 
 ## 5. Repository Map, Acknowledgments & Reproducibility
 
 ```text
-theory/          Unified 24-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure (06_), E24–E25 Nagi-VCQ monograph (07_), Nagi-MoE × Qwen4-35B-A3B monograph & E26–E27 3-Tier Empirical Closure (08_), empirical synthesis (35 Boundary Laws), open problems (P1–P19)
+theory/          Unified 24-pillar monograph, Pillar XVIII surrogate-identifiability (04_), E23 empirical closure (06_), E24–E25 Nagi-VCQ monograph (07_), Nagi-MoE × Qwen4-35B-A3B monograph & E26–E27 3-Tier Empirical Closure (08_), empirical synthesis (36 Boundary Laws), open problems (P1–P19)
 formal/          24 pure Lean 4.37.1 proof pillars (315 axiom-audited headline theorems / 3,158 decls, 0 sorry) + verify_all.sh + axiom receipts
 src/             13-format bit-exact GPU GGML codecs, G_stock^eco Bilinear Gauges, Softcap-Fisher Schur-CDQ (`Nagi-v3-Omega`), Nagi-VCQ (`sbdwr_*.py`), Nagi-MoE Qwen4 engine & E27 3-Tier Compiler (`qwen4_moe_canary.py`, `qwen4_cal_builder.py`, `qwen4_e27_compiler.py`), Tail-Aware OPKL (src/nagi_quant/) + Pillar XVIII Predictive Bridge
 tests/           Unit test suite (15 GGML formats, VO/SwiGLU/Wreath gauges, Schur CDQ, Softcap-Fisher, Nagi-VCQ datamine & Q2 sink-isolation, Qwen4 E26/E27 tests, Hazard-Lock, T2b-HiSNR, zero-leak filter, 3-ch loop detector, test_predictive_bridge.py)

@@ -1,0 +1,55 @@
+{
+  "experiment": "e27_q2kxl_vs_iq4xs_binary_xray",
+  "date": "2026-12-31",
+  "purpose": "Forensic binary X-ray explaining why both Unsloth (7.6569 vs 7.6934) and Nagi-E27 (7.5509 vs 7.7014) achieve lower full WikiText-2 PPL at 15.05 GiB (Q2_K_XL) than at 19.11 GiB (IQ4_XS).",
+  "boundary_law": 36,
+  "boundary_law_name": "Non-MoE Scaffold Inheritance Ceiling & Legacy-vs-UD3.5 Perplexity Inversion",
+  "wikitext2_ppl_stock_llamacpp": {
+    "unsloth_ud_q2_k_xl_15p05gib": {"ppl": 7.6569, "ppl_err": 0.05368, "commit_era": "2026-12-28 (Unsloth Dynamic v3.5)"},
+    "unsloth_ud_iq4_xs_19p11gib": {"ppl": 7.6934, "ppl_err": 0.05469, "commit_era": "2026-12-07 (Legacy PTQ — never upgraded to UD 3.5)"},
+    "nagi_e27_q2_k_xl_15p05gib": {"ppl": 7.5509, "ppl_err": 0.05276, "delta_vs_unsloth": -0.1060, "delta_vs_unsloth_iq4_xs": -0.1425},
+    "nagi_e27_iq4_xs_19p11gib": {"ppl": 7.7014, "ppl_err": 0.05483, "delta_vs_unsloth": 0.0080, "sigma_diff": 0.1}
+  },
+  "shard2_ple_sha256_identical_across_all_tiers": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+  "gguf_kv_diffs_q2_k_xl_vs_iq4_xs": {
+    "general.file_type": {"q2_k_xl": 10, "iq4_xs": 30},
+    "all_other_69_kvs": "bit_identical"
+  },
+  "direct_binary_dequant_probes": {
+    "output.weight": {
+      "q2_k_xl_qtype": "Q6_K",
+      "iq4_xs_qtype": "Q6_K",
+      "bytes_identical": false,
+      "rel_l2_q2_k_xl_vs_iq4_xs": 0.02009,
+      "max_abs_diff": 0.00347,
+      "norm_ratio": 0.99946
+    },
+    "blk.0.ssm_out.weight": {
+      "q2_k_xl_qtype": "Q8_0",
+      "iq4_xs_qtype": "Q8_0",
+      "q4_k_xl_qtype": "Q8_0",
+      "bytes_identical_q2_vs_iq4": false,
+      "rel_l2_q2_k_xl_vs_iq4_xs": 0.00386,
+      "max_abs_diff_q2_vs_iq4": 0.00042,
+      "rel_l2_q4_k_xl_vs_iq4_xs": 0.00206,
+      "max_abs_diff_q4_vs_iq4": 0.00058,
+      "interpretation": "Plain Q8_0 RTN is 100% deterministic without imatrix; a tier-dependent 0.386% (Q2_K_XL) vs 0.206% (Q4_K_XL) shift proves Unsloth Dynamic v3.5 applied tier-specific post-quantization dense-layer compensation absent in Dec-07 Legacy UD-IQ4_XS."
+    },
+    "blk.0.hc_ffn_down_inject.weight": {
+      "q2_k_xl_qtype": "Q8_0",
+      "iq4_xs_qtype": "Q8_0",
+      "bytes_identical": false
+    },
+    "blk.0.ffn_gate_inp.weight": {
+      "q2_k_xl_qtype": "F32",
+      "iq4_xs_qtype": "F32",
+      "bytes_identical": true
+    }
+  },
+  "nagi_e27_40l_moe_guard_headroom": {
+    "iq2_xxs": {"baseline": 5.157229, "selected": 3.656686, "abs_delta": -1.500543, "rel_delta_pct": -29.10, "patched_tensors": 120},
+    "q2_k_xl": {"baseline": 1.425987, "selected": 1.246084, "abs_delta": -0.179903, "rel_delta_pct": -12.62, "patched_tensors": 240, "dense_upgrades": "120 shexp Q5_K -> Q8_0"},
+    "iq4_xs": {"baseline": 0.359211, "selected": 0.311270, "abs_delta": -0.047942, "rel_delta_pct": -13.35, "patched_tensors": 200, "dense_upgrades": "80 hc_up Q6_K -> Q8_0"}
+  },
+  "engineering_remediation_for_19gib_v2": "Graft the ~700 Dec-28 UD 3.5 non-MoE dense/output/ssm/hc tensors from UD-Q4_K_XL or UD-Q2_K_XL as the scaffold instead of Dec-07 Legacy UD-IQ4_XS before compiling the 120 MoE IQ4_XS/Q4_K tensors with Nagi-E27."
+}
