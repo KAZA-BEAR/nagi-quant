@@ -134,7 +134,11 @@ def verify_repo(repo_id: str, expected_tags: Optional[List[str]] = None) -> int:
 
     dflash_files = [p for p in gguf_files if "dflash" in p.lower()]
     if dflash_files:
-        ok(f"DFlash speculative drafter bundled: {dflash_files}")
+        non_root_dflash = [p for p in dflash_files if "/" in p]
+        if non_root_dflash:
+            fail(f"DFlash drafter not at repo root ({non_root_dflash}) — llama.cpp find_best_sibling() will skip it!")
+        else:
+            ok(f"DFlash speculative drafter bundled at repo root: {dflash_files}")
     else:
         warn("No dflash speculative drafter bundled (optional)")
 

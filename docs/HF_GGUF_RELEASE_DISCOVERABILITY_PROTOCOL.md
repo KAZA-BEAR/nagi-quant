@@ -56,8 +56,9 @@ Hugging Face exposes every GGUF repository through an OCI v2 manifest endpoint (
 
 Users who must visit another repo (`unsloth`, `ggml-org`) to fetch `mmproj` or `dflash` rarely return. Every release repo MUST bundle:
 
-1. **Vision Projector (`mmproj-*.gguf`) at repo root** (for all multimodal base models) so `llama-server -hf` automatically resolves `mmprojFile` in the OCI manifest.
-2. **Speculative Drafter (`dflash/*.gguf` or `MTP/dflash-*.gguf`)** in a dedicated subfolder (never at root with ambiguous quant names), alongside verbatim upstream `DFLASH_LICENSE` and `DFLASH_NOTICE`.
+1. **Vision Projector (`mmproj-*.gguf`) at repo root** (for all multimodal base models) so both `llama.cpp`'s `find_best_sibling()` and HF's OCI manifest automatically resolve `mmprojFile`.
+2. **Speculative Drafter (`dflash-*.gguf`) at repo root** alongside verbatim upstream `DFLASH_LICENSE` and `DFLASH_NOTICE`.
+   - **Why repo root (NOT a sibling subfolder like `dflash/` or `MTP/`):** Mainline `llama.cpp` (`common/download.cpp`, `find_best_sibling()`) requires a sidecar's directory path to be a **prefix** of the primary model's directory path (`std::mismatch` check). A sidecar in `dflash/` or `MTP/` is silently skipped by `llama-server -hf ... --spec-type draft-dflash2`, whereas a sidecar at repo root matches models both at root and inside tier subfolders (`Nagi-E27-*/`). Meanwhile, `gguf_filename_is_model()` and HF's OCI resolver explicitly exclude `dflash-*` sidecars so they never hijack `:Q4_K_M` or `:latest`.
 3. **Upstream Legal Files:** Verbatim `LICENSE` (+ `USAGE_POLICY.md` / `NOTICE` if upstream ships them).
 4. **`SHA256SUMS` at repo root:** Full 64-char SHA-256 checksums for every `.gguf` file (including `mmproj` and `dflash`), generated directly from HF LFS OIDs and verified for 100% parity.
 
