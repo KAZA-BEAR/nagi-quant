@@ -2,21 +2,61 @@
 
 # Nagi Quant
 
-**Low-bit GGUF models and quantization tools for stock llama.cpp**
+**How much can we compress a language model before its decisions change?**
 
-Run Muse-Glimmer 30B from a 7.72 GiB file or choose from three Qwen4 MoE builds.
+Nagi pairs Lean 4 proofs with experiments on six low-bit GGUF builds for stock llama.cpp.
 
-All six builds use standard GGUF formats and run without custom kernels.
-
-[Choose a model](#choose-a-model) · [Quickstart](#quickstart) · [Results](#results) · [Research](#research) · [Verify](#verify)
+[Math](#mathematics) · [Models](#choose-a-model) · [Quickstart](#quickstart) · [Results](#results) · [Papers](#papers) · [Verify](#verify)
 
 </div>
+
+## Mathematics
+
+The [24 Lean modules](formal/) cover six themes. Each number opens the corresponding proof source.
+
+| Theme | Mathematical tools | Lean modules |
+|:---|:---|:---|
+| **Bit allocation** | Rate–distortion, discrete descent, KKT conditions | [01](formal/Pillar1_RateDistortion_LUT.lean) · [04](formal/Pillar4_SOTA_Breakthrough_T1_T4.lean) · [05](formal/Pillar5_Polyak_Discrete_Descent.lean) · [06](formal/Pillar6_NagiApex_QEP_KKT.lean) · [07](formal/Pillar7_ParetoSOTA_Dominance.lean) |
+| **Calibration** | Shrinkage, prompt shifts, support gaps | [02](formal/Pillar2_Calibration_EBMoE.lean) · [08](formal/Pillar8_JinjaControlShift_Sprint.lean) · [09](formal/Pillar9_Nullspace_ForwardKL_Shrinkage.lean) · [10](formal/Pillar10_CalibrationSupport_DonorTradeoff.lean) |
+| **Weight updates** | Coordinate descent, Schur complements, symmetries | [03](formal/Pillar3_PostRCO_Horizon_Gauge.lean) · [11](formal/Pillar11_InversionFree_CDQuant_DualOracle.lean) · [13](formal/Pillar13_SchurCDQ_DeployedOracle_ZeroLeak.lean) · [17](formal/Pillar17_GaugeEquivalence_HazardLock_ScaleRLVR_Power99.lean) · [19](formal/Pillar19_WreathMonomial_MarginHessian_EIVFreeQEP_MinimaxRD.lean) · [20](formal/Pillar20_TrueStockGGUFLimit_ResidualPerm_HessianRayCDQ_QATBarrier.lean) |
+| **Prediction** | KL divergence, trajectory risk, proxy failures | [12](formal/Pillar12_MasterKL_Saturation_EIV.lean) · [14](formal/Pillar14_OODTail_Condorcet_PostNorm.lean) · [15](formal/Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean) · [16](formal/Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean) · [18](formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean) |
+| **VCQ** | Variance, bias absorption, block updates | [21](formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean) · [22](formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean) |
+| **ACT** | Router null spaces, correlation transport | [23](formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) · [24](formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean) |
+
+[Unified theory](theory/00_UNIFIED_THEORY.md) · [318 axiom checks](formal/receipts/) · [Experiment registry](experiments/INDEX.md) · [36 empirical findings](#empirical-findings)
+
+### When can lower mean KL hide higher risk?
+
+A small rounding error can flip the next token when the two leading scores are close. A larger error can leave a clear winner unchanged. [Theorem 18a](formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean#L816-L842) gives the exact condition for mean KL divergence and margin-weighted risk to rank two builds in opposite orders in a two-group model.
+
+<details>
+<summary>See the inequality and a worked example</summary>
+
+Compare two builds on the same tokens. Let $m_s > m_c > 0$ be the score margins for safe and close decisions. Suppose a new build reduces total KL on safe decisions by $s > 0$ and increases it on close decisions by $c > 0$. Mean KL falls while risk weighted by inverse squared margin rises exactly when
+
+$$
+\left(\frac{m_c}{m_s}\right)^2 s < c < s.
+$$
+
+For $m_s = 2$, $m_c = 1$ and $s = 4$, the rankings disagree whenever $1 < c < 4$.
+
+```text
+              1                         4
+   ───────────○━━━━━━━━━━━━━━━━━━━━━━━━━○───────────► c
+    both fall     rankings disagree       both rise
+```
+
+At $c = 2$, total KL falls by $4 - 2 = 2$, while weighted risk rises by $2/1^2 - 4/2^2 = 1$.
+
+The theorem compares two mathematical scores. [Task accuracy](#results) still requires measurement.
+
+</details>
 
 ## Choose a model
 
 ### Muse-Glimmer 1.5 30B
 
-Each build is a single file. Choose **VCQ** for the smallest download or **Omega** for the closest match to the original BF16 model on WikiText-2.
+Each build is a single GGUF file and runs without custom kernels. Choose **VCQ** for the smallest download or **Omega** for the closest match to the original BF16 model on WikiText-2.
 
 | GGUF file | Size | Bits per weight | WikiText-2 PPL ↓ |
 |:---|---:|---:|---:|
@@ -107,7 +147,7 @@ LiveCodeBench used 201 paired problems, IFEval used 539 paired prompts and EvalP
 
 > **Why we kept v2.** At 3.095 bits per weight, an experimental Omega build improved perplexity slightly but dropped from 85.41% to 83.61% on EvalPlus avg@3. We withheld that build. [Ablation results](docs/figures/omega45_3p095_ablation.png)
 
-## Research
+## Papers
 
 Nagi uses calibration data to estimate where rounding weights will change model outputs most. The compiler allocates bits across layers and adjusts quantized weights before export. Inference uses the standard llama.cpp kernels.
 
@@ -117,17 +157,14 @@ Nagi uses calibration data to estimate where rounding weights will change model 
 | [VCQ](theory/07_NAGI_SBDWR_VARIANCE_DECOMPOSITION_AND_TAIL_SAFETY.md) | Isolate channels with unusually large activations to limit their effect on neighboring weights. | [PDF](paper/vcq_virtual_constant_paper.pdf) | [DOI](https://doi.org/10.5281/zenodo.25777247) |
 | [ACT](theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md) | Combine activation importance and correlations to distribute a fixed bit budget across MoE layers. | [PDF](paper/nagi_act_moe_paper.pdf) | [DOI](https://doi.org/10.5281/zenodo.25834593) |
 
-The [24 Lean modules](formal/) check mathematical claims under explicit assumptions. The [experiment registry](experiments/INDEX.md) and [raw measurements](experiments/receipts/) document how the models perform in practice.
+[Raw measurements](experiments/receipts/) · [Compiler source](src/)
 
-<details>
-<summary>Explore the 36 empirical findings, proof details and earlier experiments</summary>
+### Empirical findings
 
 - [Findings 1–34](theory/01_EMPIRICAL_SYNTHESIS.md) and [35–36 on Qwen4](theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md)
 - [Unified theory](theory/00_UNIFIED_THEORY.md) and [when proxy metrics fail](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md)
 - [Lean verification logs](formal/receipts/) and [source code](src/)
 - [Archived tables for all 24 proof modules, 36 findings and historical benchmarks](https://github.com/nagisanzenin/nagi-quant/blob/a6e4781c6aebcc77b19066a9ec758024f6900564/README.md)
-
-</details>
 
 ## Verify
 
