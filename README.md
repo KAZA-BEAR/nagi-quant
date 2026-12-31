@@ -34,9 +34,7 @@ A small rounding error can flip the next token when the two leading scores are c
 
 Compare two builds on the same tokens. Let $m_s > m_c > 0$ be the score margins for safe and close decisions. Suppose a new build reduces total KL on safe decisions by $s > 0$ and increases it on close decisions by $c > 0$. Mean KL falls while risk weighted by inverse squared margin rises exactly when
 
-```math
-\left(\frac{m_c}{m_s}\right)^2 s \lt c \lt s
-```
+$\displaystyle \left(\frac{m_c}{m_s}\right)^2 s < c < s$.
 
 For $m_s = 2$, $m_c = 1$ and $s = 4$, the rankings disagree whenever $1 < c < 4$.
 
