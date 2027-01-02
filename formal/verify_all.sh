@@ -32,6 +32,7 @@ PILLARS=(
   "Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean:Pillar22_receipt.txt"
   "Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean:Pillar23_receipt.txt"
   "Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean:Pillar24_receipt.txt"
+  "Pillar25_V4_Frontier_Sim_Limits.lean:Pillar25_receipt.txt"
 )
 
 mkdir -p "$ROOT/formal/receipts"
@@ -66,4 +67,4 @@ for entry in "${PILLARS[@]}"; do
   echo "PASS: formal/$src -> formal/receipts/$rcpt"
 done
 
-echo "ALL 24 PILLARS VERIFIED CLEANLY (0 sorry, 0 custom axioms)."
+echo "ALL 25 PILLARS VERIFIED CLEANLY (0 sorry, 0 custom axioms)."

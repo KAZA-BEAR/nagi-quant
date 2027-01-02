@@ -45,3 +45,22 @@ Our 27-experiment arc (`E01–E25`, including `E18a/b/c`) systematically mapped 
 ### Track 3 — Beyond Stock-GGUF Ceilings (`Open Problems P7, P13, P14, P16`)
 1. **Online Non-Monomial Block-Local Transforms (`P7`):** Investigate online per-head / post-SiLU Hadamard/Givens transforms that preserve the FP32 `RMSNorm` outlier shield without triggering `Pillar III :: theorem6` or `Pillar XIV :: T14e`.
 2. **Long-Horizon (`4,096–8,192`-Token) Verifiable RLVR / QAT (`P13–P14`, `Pillar XX :: T20d`):** Where post-PTQ gains beyond `G_stock^eco` are required, use native `4K–8K` verifiable-reward scale/weight optimization (`T17d`) rather than `1024`-token teacher KL (which inverts via Laws #19, #22, and #23).
+
+---
+
+## 3. V4 Ready-to-Execute Queue (Audited 2027-01-02 by Carbon High Swarm + Lean 4 `Pillar 25`)
+
+Full derivations, LOEO backtest receipts, and Red-Team reconciliations are archived in [`theory/09_V4_FRONTIER_NAGISIM_AND_TRUE_LIMITS.md`](09_V4_FRONTIER_NAGISIM_AND_TRUE_LIMITS.md), [`formal/Pillar25_V4_Frontier_Sim_Limits.lean`](../formal/Pillar25_V4_Frontier_Sim_Limits.lean) (`15` public theorems: `T25a–T25d, T25g`, `0 sorry`, `0` custom axioms), and [`experiments/receipts/v4_sim_audit/`](../experiments/receipts/v4_sim_audit/).
+
+1. **Priority #1 — Package `src/nagi_sim/` (`$0.00` GPU, ~1 day CPU):**
+   - Implement the 3-tier hybrid pre-flight simulator verified via zero-leakage `E01–E27` LOEO backtest (`96.30%` / `26/27` overall, `100%` / `18/18` saturated frontier, `0` false kills, `Youden J = 0.944` at `$0` Tier 0+1; `100%` / `10/10` with `$1.50` Tier-2 Canary; cuts 12-candidate SOTA cycle GPU spend `$198.00 → $56.14` = `-71.65%` / `3.46×` leverage, wall-clock `28.2h → 7.8h`).
+   - **Tier 0 (`<1s` CPU):** HTTP-Range GGUF header + `Law #36` scaffold binary X-Ray + integer KKT DP (`<50 ms`) + `T24g` `η*(b)` + `T18c` `N_crit` power-floor kill switch.
+   - **Tier 1 (`~15–25s` CPU):** Cached `<150 MB` `.npz` 5-domain statistics + FP16 `X_guard` (`2048×d`, addressing `T21d` token-spike blindspot) running exact `nagi_quant` GGML packers + `T25b` minimax guard. *(Clean up any legacy clamp before porting draft script.)*
+   - **Tier 2 (`$1.50 / ~9m` 1× H200):** Mandatory whenever `|ΔS| <= 2ε_surr` (`T25c`) to catch the 4 `$0`-unsimulatable regimes (`T15d` loops, `Law #19` horizon cliffs, 52L residual `max_kl` interference, `Law #36` MoE router argmax discontinuities).
+2. **Priority #2 — Track A Glimmer 2-Bit `Nagi-VCQ v4` (`7.72 GiB`, SOLE Glimmer `GO`; `SKIP` Standalone 3-Bit & `HARD SKIP` 4-Bit):**
+   - **2-Bit (`7.72 GiB`):** Run `$1.50` Tier-2 Canary then compile (`~$8–$10`) combining `T25g` `P18` (`s_S* = M_R/M_S` + `Q3c-Sub32` centered-`Σ` Block-Schur, `-3.83%` unclamped OOD MSE on `W_O`), `+0 B` `token_embd.weight` `Q3_K → IQ3_S` (`577,857,280 B`, `-33.6%..-37%` MSE; drop full-tensor `Q2_K`), `2-pass CDQ`, `T24g` per-qtype `η(q)`, 418-tensor KKT DP (`-0.70 MiB`), and split tail guard (`p999_tol = 1.15` SWA-only; `<= 1.05` on all `13/13` Global NoPE). Target: **`WT2 PPL 8.505 → ~8.22–8.35`** (`3–5σ`), **`+0.8..+1.5 pp`** `EvalPlus/IFEval`. Optionally evaluate `P19` (`prune_2048`, `10.26%` uniform `256`-aligned FFN cut, `~8.20–8.32` PPL + `+5%–10%` `tok/s`) under a strict Tier-2 specialist/OOD recall gate.
+   - **3-Bit (`10.03 GiB`) & 4-Bit (`14.57 GiB`) Glimmer:** **SKIP standalone GPU compiles** (`3-bit`: `0/52` `attn_out` 2-bit, `98.92%` zero-donor KKT exhausted, `~7.09–7.12` PPL `< 1σ`, `< 1 SE` downstream; `4-bit`: `+0.0596` PPL from BF16, `SNR = 0.50`, `N_crit = 8,330`).
+3. **Priority #3 — Track A Multi-Arch / MoE (`Qwen4-35B-A3B 19.11G v2` `Law #36` Scaffold Graft):**
+   - Graft `Dec-28 UD 3.5` compensated non-MoE `output.weight` / `ssm_out` scaffold onto `19.11 GiB` `IQ4_XS` to break the `7.69` legacy ceiling below `7.50` WT2 PPL.
+4. **Priority #4 — Track B Minimal-PR Beyond-Stock Research (`P17` Hybrid `IQ2_VCQ4` Custom GGML Superblock):**
+   - Pure Zador lattice shape gain `E8 → Leech24` is only `-8.25%` (`-0.37 dB`, `E8 → ∞D = -18.32%` / `-0.88 dB`, `T25a`); `QTIP`/trellis requires online RHT (`0%` mainline Ollama/LM Studio adoption). By contrast, **`P17` (`IQ4_XS` 4-bit sink sub-block for `1/8` sub-blocks, `0` online RHT)** closes **`94.52%`** of the FP32 sink oracle gap at only **`+0.0278 bpw` (`+92.4 MiB`)** — the highest-ROI upstream `llama.cpp` PR and Paper #4 wedge.

@@ -1,0 +1,21 @@
+=== LEAN VERSION ===
+Lean (version 4.37.1, arm64-apple-darwin24.6.0, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)
+=== TARGET FILE ===
+formal/Pillar25_V4_Frontier_Sim_Limits.lean
+=== COMPILE & AXIOM AUDIT ===
+'Pillar25.theorem25a_five_channel_frontier_headroom_and_lattice_wall' does not depend on any axioms
+'Pillar25.theorem25b_minimax_multidomain_curvature_vs_waterbed' does not depend on any axioms
+'Pillar25.theorem25c_nagi_sim_rank_preservation_and_canary_gate' does not depend on any axioms
+'Pillar25.theorem25d_joint_rate_width_codec_v4_dominance' does not depend on any axioms
+'Pillar25.theorem25g_p18_centered_vo_range_homogenization' does not depend on any axioms
+'Pillar25.theorem25e_qfield_nonvacuity' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25a_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25b_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25c_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25d_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25g_qfield' depends on axioms: [propext, Quot.sound]
+'Pillar25.witness25f_glimmer_headroom_and_zador_wall' does not depend on any axioms
+'Pillar25.witness25f_e23_l0_l5_waterbed_and_minimax_cure' does not depend on any axioms
+'Pillar25.witness25f_nagi_sim_canary_identifiability' does not depend on any axioms
+'Pillar25.witness25f_p17_p19_equal_byte_crossovers' does not depend on any axioms
+=== EXIT CODE: 0 ===

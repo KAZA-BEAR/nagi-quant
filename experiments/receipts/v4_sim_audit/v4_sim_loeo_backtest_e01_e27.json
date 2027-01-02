@@ -1,0 +1,1711 @@
+{
+  "experiment": "v4_sim_loeo_backtest_e01_e27",
+  "cloud_spend_usd": 0.0,
+  "zero_repo_edits": true,
+  "summary_counts": {
+    "n_glimmer_multitier_checkpoints": 8,
+    "n_qwen4_tiers": 3,
+    "n_paired_transitions_e01_e27": 27,
+    "n_unique_experiment_campaigns_in_loeo": 18
+  },
+  "analytical_curves_and_ppl_bridge": {
+    "link_b_kld_to_wt2_ppl_glimmer": {
+      "n_checkpoints": 8,
+      "zero_param_exp_formula_r2": 0.756782,
+      "zero_param_rmse_ppl": 0.537657,
+      "wt2_kld_vs_ppl_spearman_rho": 0.928571,
+      "wt2_kld_vs_ppl_pairwise": {
+        "n_items": 8,
+        "n_untied_pairs": 28,
+        "concordant": 26,
+        "discordant": 2,
+        "tied_pred": 0,
+        "pairwise_acc": 0.928571,
+        "strict_pairwise_acc": 0.928571
+      },
+      "val128_kl_vs_ppl_spearman_rho": 1.0,
+      "val128_kl_vs_ppl_pairwise": {
+        "n_items": 8,
+        "n_untied_pairs": 28,
+        "concordant": 28,
+        "discordant": 0,
+        "tied_pred": 0,
+        "pairwise_acc": 1.0,
+        "strict_pairwise_acc": 1.0
+      },
+      "loeo_val128_to_logppl": {
+        "n_samples": 8,
+        "n_unique_experiments": 3,
+        "n_features": 1,
+        "ridge_lambda": 0.0001,
+        "loeo_rmse": 0.076329,
+        "null_loeo_rmse": 0.204323,
+        "loeo_r2_vs_null": 0.860444,
+        "loeo_r2_vs_global_mean": 0.672863,
+        "loeo_pearson_r": 0.936097,
+        "loeo_spearman_rho": 0.809524,
+        "pairwise": {
+          "n_items": 8,
+          "n_untied_pairs": 28,
+          "concordant": 24,
+          "discordant": 4,
+          "tied_pred": 0,
+          "pairwise_acc": 0.857143,
+          "strict_pairwise_acc": 0.857143
+        },
+        "predictions": [
+          0.580656,
+          0.30802,
+          0.191648,
+          0.076703,
+          0.069687,
+          0.091914,
+          0.090837,
+          0.063653
+        ],
+        "fold_details": [
+          {
+            "exp_group": "E22",
+            "row_idx": 3,
+            "y_true": 0.066344,
+            "y_pred_loeo": 0.076703,
+            "y_null_loeo": 0.16966,
+            "abs_err": 0.010359
+          },
+          {
+            "exp_group": "E22",
+            "row_idx": 4,
+            "y_true": 0.062529,
+            "y_pred_loeo": 0.069687,
+            "y_null_loeo": 0.16966,
+            "abs_err": 0.007158
+          },
+          {
+            "exp_group": "E23",
+            "row_idx": 5,
+            "y_true": 0.061688,
+            "y_pred_loeo": 0.091914,
+            "y_null_loeo": 0.209692,
+            "abs_err": 0.030225
+          },
+          {
+            "exp_group": "E23",
+            "row_idx": 6,
+            "y_true": 0.02784,
+            "y_pred_loeo": 0.090837,
+            "y_null_loeo": 0.209692,
+            "abs_err": 0.062997
+          },
+          {
+            "exp_group": "E23",
+            "row_idx": 7,
+            "y_true": 0.008844,
+            "y_pred_loeo": 0.063653,
+            "y_null_loeo": 0.209692,
+            "abs_err": 0.054808
+          },
+          {
+            "exp_group": "E25",
+            "row_idx": 0,
+            "y_true": 0.390316,
+            "y_pred_loeo": 0.580656,
+            "y_null_loeo": 0.045449,
+            "abs_err": 0.190339
+          },
+          {
+            "exp_group": "E25",
+            "row_idx": 1,
+            "y_true": 0.292018,
+            "y_pred_loeo": 0.30802,
+            "y_null_loeo": 0.045449,
+            "abs_err": 0.016002
+          },
+          {
+            "exp_group": "E25",
+            "row_idx": 2,
+            "y_true": 0.237251,
+            "y_pred_loeo": 0.191648,
+            "y_null_loeo": 0.045449,
+            "abs_err": 0.045604
+          }
+        ]
+      },
+      "loeo_ppl_r2": 0.486088,
+      "note_on_e23_3p095_vs_e22_s2": "Scalar val_128 overall_kl (0.06661 < 0.06856) correctly ranked E23 3.095 WT2 PPL (7.1359 < 7.1419), EVEN WHILE WT2 KLD (0.09819 > 0.09025) and downstream EvalPlus (-1.80 pp) degraded (Law #26)!"
+    },
+    "link_b_qwen4_law36_scaffold_audit": {
+      "naive_moe_only_pairwise_vs_wt2_ppl": {
+        "n_items": 3,
+        "n_untied_pairs": 3,
+        "concordant": 2,
+        "discordant": 1,
+        "tied_pred": 0,
+        "pairwise_acc": 0.666667,
+        "strict_pairwise_acc": 0.666667
+      },
+      "scaffold_aware_pairwise_vs_wt2_ppl": {
+        "n_items": 3,
+        "n_untied_pairs": 3,
+        "concordant": 3,
+        "discordant": 0,
+        "tied_pred": 0,
+        "pairwise_acc": 1.0,
+        "strict_pairwise_acc": 1.0
+      },
+      "scaffold_aware_r2": 0.904701,
+      "predicted_ppls": [
+        7.8484,
+        7.6143,
+        7.682
+      ],
+      "actual_ppls": [
+        7.8577,
+        7.5509,
+        7.7014
+      ]
+    },
+    "t22a_t22c_e24_e25_audit": {
+      "e24_glimmer_16_probes": {
+        "n_probes": 16,
+        "q3a_oracle_win_count": 15,
+        "t22c_algebraic_iff_exact_matches": 16,
+        "law30_gate_sign_accuracy": 0.8125,
+        "iq2_xxs_q3c_wins": 4,
+        "iq4_xs_q3c_wins": 1,
+        "rows": [
+          {
+            "layer": "L00",
+            "matrix": "attn_output",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.26649,
+            "corr_gt_0p25_frac": 0.96265,
+            "alpha_256": 176.31,
+            "t22a_gamma_star": 0.99436,
+            "q1_rel_mse": 0.000131,
+            "q3a_oracle_rel_mse": 0.000127,
+            "q3c_stock_rel_mse": 0.000134,
+            "q3a_vs_q1_ratio": 0.97505,
+            "q3c_vs_q1_ratio": 1.02442,
+            "G_center_schur": 3.3e-06,
+            "delta_S_req": 6.4e-06,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": 0.03397
+          },
+          {
+            "layer": "L00",
+            "matrix": "attn_output",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.26649,
+            "corr_gt_0p25_frac": 0.96265,
+            "alpha_256": 176.31,
+            "t22a_gamma_star": 0.99436,
+            "q1_rel_mse": 0.001995,
+            "q3a_oracle_rel_mse": 0.001913,
+            "q3c_stock_rel_mse": 0.001841,
+            "q3a_vs_q1_ratio": 0.95857,
+            "q3c_vs_q1_ratio": 0.92282,
+            "G_center_schur": 8.27e-05,
+            "delta_S_req": -7.13e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": true,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 0.05447
+          },
+          {
+            "layer": "L00",
+            "matrix": "ffn_down",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.02194,
+            "corr_gt_0p25_frac": 0.61914,
+            "alpha_256": 45.73,
+            "t22a_gamma_star": 0.9786,
+            "q1_rel_mse": 9.3e-05,
+            "q3a_oracle_rel_mse": 9.4e-05,
+            "q3c_stock_rel_mse": 9.2e-05,
+            "q3a_vs_q1_ratio": 1.00602,
+            "q3c_vs_q1_ratio": 0.99053,
+            "G_center_schur": -6e-07,
+            "delta_S_req": -1.4e-06,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": true,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.00227
+          },
+          {
+            "layer": "L00",
+            "matrix": "ffn_down",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.02194,
+            "corr_gt_0p25_frac": 0.61914,
+            "alpha_256": 45.73,
+            "t22a_gamma_star": 0.9786,
+            "q1_rel_mse": 0.001533,
+            "q3a_oracle_rel_mse": 0.001531,
+            "q3c_stock_rel_mse": 0.001381,
+            "q3a_vs_q1_ratio": 0.99866,
+            "q3c_vs_q1_ratio": 0.90087,
+            "G_center_schur": 2.1e-06,
+            "delta_S_req": -0.0001499,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": true,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 0.01823
+          },
+          {
+            "layer": "L12",
+            "matrix": "attn_output",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.47232,
+            "corr_gt_0p25_frac": 0.99805,
+            "alpha_256": 88.9,
+            "t22a_gamma_star": 0.98888,
+            "q1_rel_mse": 0.000541,
+            "q3a_oracle_rel_mse": 0.00053,
+            "q3c_stock_rel_mse": 0.000557,
+            "q3a_vs_q1_ratio": 0.97881,
+            "q3c_vs_q1_ratio": 1.02936,
+            "G_center_schur": 1.15e-05,
+            "delta_S_req": 2.74e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": 0.05306
+          },
+          {
+            "layer": "L12",
+            "matrix": "attn_output",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.47232,
+            "corr_gt_0p25_frac": 0.99805,
+            "alpha_256": 88.9,
+            "t22a_gamma_star": 0.98888,
+            "q1_rel_mse": 0.008456,
+            "q3a_oracle_rel_mse": 0.008079,
+            "q3c_stock_rel_mse": 0.007533,
+            "q3a_vs_q1_ratio": 0.9554,
+            "q3c_vs_q1_ratio": 0.8909,
+            "G_center_schur": 0.0003771,
+            "delta_S_req": -0.0005455,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": true,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 0.07356
+          },
+          {
+            "layer": "L12",
+            "matrix": "ffn_down",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.03027,
+            "corr_gt_0p25_frac": 0.07607,
+            "alpha_256": 58.2,
+            "t22a_gamma_star": 0.98311,
+            "q1_rel_mse": 0.000775,
+            "q3a_oracle_rel_mse": 0.000774,
+            "q3c_stock_rel_mse": 0.000776,
+            "q3a_vs_q1_ratio": 0.99868,
+            "q3c_vs_q1_ratio": 1.00223,
+            "G_center_schur": 1e-06,
+            "delta_S_req": 2.8e-06,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.026
+          },
+          {
+            "layer": "L12",
+            "matrix": "ffn_down",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.03027,
+            "corr_gt_0p25_frac": 0.07607,
+            "alpha_256": 58.2,
+            "t22a_gamma_star": 0.98311,
+            "q1_rel_mse": 0.011447,
+            "q3a_oracle_rel_mse": 0.011427,
+            "q3c_stock_rel_mse": 0.01156,
+            "q3a_vs_q1_ratio": 0.99823,
+            "q3c_vs_q1_ratio": 1.00987,
+            "G_center_schur": 2.02e-05,
+            "delta_S_req": 0.0001332,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.0055
+          },
+          {
+            "layer": "L27",
+            "matrix": "attn_output",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.30084,
+            "corr_gt_0p25_frac": 1.0,
+            "alpha_256": 209.44,
+            "t22a_gamma_star": 0.99525,
+            "q1_rel_mse": 0.001445,
+            "q3a_oracle_rel_mse": 0.001396,
+            "q3c_stock_rel_mse": 0.001658,
+            "q3a_vs_q1_ratio": 0.96609,
+            "q3c_vs_q1_ratio": 1.14697,
+            "G_center_schur": 4.9e-05,
+            "delta_S_req": 0.0002614,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": 0.03857
+          },
+          {
+            "layer": "L27",
+            "matrix": "attn_output",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.30084,
+            "corr_gt_0p25_frac": 1.0,
+            "alpha_256": 209.44,
+            "t22a_gamma_star": 0.99525,
+            "q1_rel_mse": 0.0222,
+            "q3a_oracle_rel_mse": 0.021017,
+            "q3c_stock_rel_mse": 0.022457,
+            "q3a_vs_q1_ratio": 0.94669,
+            "q3c_vs_q1_ratio": 1.01154,
+            "G_center_schur": 0.0011836,
+            "delta_S_req": 0.0014399,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 0.05907
+          },
+          {
+            "layer": "L27",
+            "matrix": "ffn_down",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.03275,
+            "corr_gt_0p25_frac": 0.04527,
+            "alpha_256": 50.4,
+            "t22a_gamma_star": 0.98054,
+            "q1_rel_mse": 0.002352,
+            "q3a_oracle_rel_mse": 0.002349,
+            "q3c_stock_rel_mse": 0.002411,
+            "q3a_vs_q1_ratio": 0.99902,
+            "q3c_vs_q1_ratio": 1.02544,
+            "G_center_schur": 2.3e-06,
+            "delta_S_req": 6.21e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.02718
+          },
+          {
+            "layer": "L27",
+            "matrix": "ffn_down",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.03275,
+            "corr_gt_0p25_frac": 0.04527,
+            "alpha_256": 50.4,
+            "t22a_gamma_star": 0.98054,
+            "q1_rel_mse": 0.037122,
+            "q3a_oracle_rel_mse": 0.037056,
+            "q3c_stock_rel_mse": 0.038037,
+            "q3a_vs_q1_ratio": 0.99821,
+            "q3c_vs_q1_ratio": 1.02465,
+            "G_center_schur": 6.65e-05,
+            "delta_S_req": 0.0009816,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.00668
+          },
+          {
+            "layer": "L39",
+            "matrix": "attn_output",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.36613,
+            "corr_gt_0p25_frac": 0.99805,
+            "alpha_256": 109.03,
+            "t22a_gamma_star": 0.99091,
+            "q1_rel_mse": 0.00081,
+            "q3a_oracle_rel_mse": 0.00079,
+            "q3c_stock_rel_mse": 0.000885,
+            "q3a_vs_q1_ratio": 0.97488,
+            "q3c_vs_q1_ratio": 1.09266,
+            "G_center_schur": 2.04e-05,
+            "delta_S_req": 9.54e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": 0.04403
+          },
+          {
+            "layer": "L39",
+            "matrix": "attn_output",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.36613,
+            "corr_gt_0p25_frac": 0.99805,
+            "alpha_256": 109.03,
+            "t22a_gamma_star": 0.99091,
+            "q1_rel_mse": 0.010676,
+            "q3a_oracle_rel_mse": 0.010241,
+            "q3c_stock_rel_mse": 0.010197,
+            "q3a_vs_q1_ratio": 0.9593,
+            "q3c_vs_q1_ratio": 0.95517,
+            "G_center_schur": 0.0004346,
+            "delta_S_req": -4.4e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": true,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 0.06453
+          },
+          {
+            "layer": "L39",
+            "matrix": "ffn_down",
+            "qtype": "IQ4_XS",
+            "bpw": 4.25,
+            "dc_trace_frac": 0.10071,
+            "corr_gt_0p25_frac": 0.06545,
+            "alpha_256": 101.23,
+            "t22a_gamma_star": 0.99022,
+            "q1_rel_mse": 0.00199,
+            "q3a_oracle_rel_mse": 0.001986,
+            "q3c_stock_rel_mse": 0.002028,
+            "q3a_vs_q1_ratio": 0.99809,
+            "q3c_vs_q1_ratio": 1.01917,
+            "G_center_schur": 3.8e-06,
+            "delta_S_req": 4.2e-05,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": false,
+            "pred_rel_gain": -0.02049
+          },
+          {
+            "layer": "L39",
+            "matrix": "ffn_down",
+            "qtype": "IQ2_XXS",
+            "bpw": 2.0625,
+            "dc_trace_frac": 0.10071,
+            "corr_gt_0p25_frac": 0.06545,
+            "alpha_256": 101.23,
+            "t22a_gamma_star": 0.99022,
+            "q1_rel_mse": 0.030945,
+            "q3a_oracle_rel_mse": 0.030758,
+            "q3c_stock_rel_mse": 0.031262,
+            "q3a_vs_q1_ratio": 0.99394,
+            "q3c_vs_q1_ratio": 1.01022,
+            "G_center_schur": 0.0001874,
+            "delta_S_req": 0.0005038,
+            "t22c_iff_verified": true,
+            "actual_q3c_win": false,
+            "law30_gate_pred_win": true,
+            "pred_rel_gain": 1e-05
+          }
+        ]
+      },
+      "e25_52layer_inloop_tail_audit": {
+        "attn_out_raw_mse_wins": "44/52 (84.6%)",
+        "attn_out_tail_guard_accepted": "35/52 (67.3%)",
+        "attn_out_mse_winners_blocked_by_tail": 9,
+        "attn_out_blocked_details": [
+          {
+            "il": 5,
+            "mse_ratio": 0.9744,
+            "reason": "l_max_spike_regress:0.481871>0.468507"
+          },
+          {
+            "il": 6,
+            "mse_ratio": 0.98113,
+            "reason": "l_max_spike_regress:0.309166>0.288639"
+          },
+          {
+            "il": 9,
+            "mse_ratio": 0.94368,
+            "reason": "p999_regress:0.031696>0.029965"
+          },
+          {
+            "il": 10,
+            "mse_ratio": 0.96515,
+            "reason": "l_max_spike_regress:0.320527>0.194403"
+          },
+          {
+            "il": 18,
+            "mse_ratio": 0.98842,
+            "reason": "l_max_spike_regress:0.129402>0.118986"
+          },
+          {
+            "il": 20,
+            "mse_ratio": 0.9781,
+            "reason": "l_max_spike_regress:0.189513>0.166397"
+          },
+          {
+            "il": 40,
+            "mse_ratio": 0.99044,
+            "reason": "p999_regress:0.104553>0.104436"
+          },
+          {
+            "il": 45,
+            "mse_ratio": 0.98803,
+            "reason": "l_max_spike_regress:0.372660>0.315928"
+          },
+          {
+            "il": 49,
+            "mse_ratio": 0.97961,
+            "reason": "l_max_spike_regress:0.419884>0.393183"
+          }
+        ],
+        "ffn_down_law30_triggered": "23/52",
+        "ffn_down_raw_mse_wins": "13/23 (56.5%)",
+        "ffn_down_tail_guard_accepted": "8/23 (34.8%)",
+        "ffn_down_mse_winners_blocked_by_p999": 5,
+        "ffn_down_blocked_details": [
+          {
+            "il": 0,
+            "dc_trace_frac": 0.02338,
+            "corr_gt_0p25_frac": 0.46935,
+            "mse_ratio": 0.96569,
+            "reason": "p999_regress:0.408428>0.391246"
+          },
+          {
+            "il": 1,
+            "dc_trace_frac": 0.02892,
+            "corr_gt_0p25_frac": 0.55639,
+            "mse_ratio": 0.94672,
+            "reason": "p999_regress:0.466598>0.438318"
+          },
+          {
+            "il": 2,
+            "dc_trace_frac": 0.05838,
+            "corr_gt_0p25_frac": 0.20548,
+            "mse_ratio": 0.99329,
+            "reason": "p999_regress:1.160628>1.122275"
+          },
+          {
+            "il": 3,
+            "dc_trace_frac": 0.0186,
+            "corr_gt_0p25_frac": 0.41707,
+            "mse_ratio": 0.93075,
+            "reason": "p999_regress:1.312246>1.087944"
+          },
+          {
+            "il": 4,
+            "dc_trace_frac": 0.03724,
+            "corr_gt_0p25_frac": 0.25516,
+            "mse_ratio": 0.92532,
+            "reason": "p999_regress:1.261423>1.141901"
+          }
+        ],
+        "honest_sim_takeaway": "Analytical T22c predicts mean MSE wins accurately, but 14/57 (24.6%) raw 2-bit VCQ MSE winners (9/44 attn_out + 5/13 ffn_down, incl. L04 -7.47%) were rejected ONLY by discrete 2-bit sink token-level p99.9/L_max spikes \u2014 impossible to know from mean trace(DeltaW H DeltaW^T) alone!"
+      }
+    },
+    "t13b_t24g_bitrate_shrinkage_audit": {
+      "n_campaigns": 10,
+      "ood_tail_safety_sign_accuracy": 1.0,
+      "spearman_rho_pred_vs_measured_gain": 0.942254,
+      "rows": [
+        {
+          "id": "E26_Canary_IQ2_XXS",
+          "exp_group": "E26",
+          "bpw": 2.0625,
+          "eta_used": 0.12,
+          "t24g_eta_star": 0.269,
+          "pred_ood_gain_pct_at_eta_used": 16.755,
+          "pred_ood_gain_pct_at_eta_star": 17.131,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 16.4,
+          "note": "3/3 layers beat Unsloth (-16.4% OOD MSE)"
+        },
+        {
+          "id": "E27_v1_IQ2_XXS",
+          "exp_group": "E27_v1",
+          "bpw": 2.0625,
+          "eta_used": 0.12,
+          "t24g_eta_star": 0.269,
+          "pred_ood_gain_pct_at_eta_used": 16.755,
+          "pred_ood_gain_pct_at_eta_star": 17.131,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 20.5,
+          "note": "30/30 domain wins at 2-bit (3 false p999 reverts at tol=1.03)"
+        },
+        {
+          "id": "E27_v1_Q2_K_XL",
+          "exp_group": "E27_v1",
+          "bpw": 3.56,
+          "eta_used": 0.12,
+          "t24g_eta_star": 0.4894,
+          "pred_ood_gain_pct_at_eta_used": 1.301,
+          "pred_ood_gain_pct_at_eta_star": 3.361,
+          "pred_ood_tail_safe": false,
+          "measured_ood_tail_safe": false,
+          "sign_match": true,
+          "measured_metric_pct": -2.5,
+          "note": "Law #35: 5/6 layers reverted on OOD agentic/fineweb at eta=0.12!"
+        },
+        {
+          "id": "E27_v1_IQ4_XS",
+          "exp_group": "E27_v1",
+          "bpw": 4.53,
+          "eta_used": 0.12,
+          "t24g_eta_star": 0.6606,
+          "pred_ood_gain_pct_at_eta_used": -2.319,
+          "pred_ood_gain_pct_at_eta_star": 0.968,
+          "pred_ood_tail_safe": false,
+          "measured_ood_tail_safe": false,
+          "sign_match": true,
+          "measured_metric_pct": -4.1,
+          "note": "Law #35: 5/6 layers reverted on OOD agentic/fineweb at eta=0.12!"
+        },
+        {
+          "id": "E27_v2_IQ2_XXS_40L",
+          "exp_group": "E27_v2",
+          "bpw": 2.0625,
+          "eta_used": 0.3,
+          "t24g_eta_star": 0.269,
+          "pred_ood_gain_pct_at_eta_used": 17.045,
+          "pred_ood_gain_pct_at_eta_star": 17.131,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 29.1,
+          "note": "39/40 (97.5%) accepted, -29.10% 40L guard loss"
+        },
+        {
+          "id": "E27_v2_Q2_K_XL_40L",
+          "exp_group": "E27_v2",
+          "bpw": 3.56,
+          "eta_used": 0.5,
+          "t24g_eta_star": 0.4894,
+          "pred_ood_gain_pct_at_eta_used": 3.365,
+          "pred_ood_gain_pct_at_eta_star": 3.361,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 12.62,
+          "note": "29/40 (72.5%) accepted, -12.62% 40L guard loss"
+        },
+        {
+          "id": "E27_v2_IQ4_XS_40L",
+          "exp_group": "E27_v2",
+          "bpw": 4.53,
+          "eta_used": 0.62,
+          "t24g_eta_star": 0.6606,
+          "pred_ood_gain_pct_at_eta_used": 0.927,
+          "pred_ood_gain_pct_at_eta_star": 0.968,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 13.35,
+          "note": "40/40 (100%) accepted, -13.35% 40L guard loss"
+        },
+        {
+          "id": "E25_VCQ_2p38_52L",
+          "exp_group": "E25",
+          "bpw": 2.3806,
+          "eta_used": 0.28,
+          "t24g_eta_star": 0.3065,
+          "pred_ood_gain_pct_at_eta_used": 12.463,
+          "pred_ood_gain_pct_at_eta_star": 12.454,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 19.5,
+          "note": "417/417 accepted, 1.57x-2.02x lower val_128 KL"
+        },
+        {
+          "id": "E22_S2_3p095_52L",
+          "exp_group": "E22",
+          "bpw": 3.0945,
+          "eta_used": 0.28,
+          "t24g_eta_star": 0.4103,
+          "pred_ood_gain_pct_at_eta_used": 5.48,
+          "pred_ood_gain_pct_at_eta_star": 5.786,
+          "pred_ood_tail_safe": true,
+          "measured_ood_tail_safe": true,
+          "sign_match": true,
+          "measured_metric_pct": 14.2,
+          "note": "57/57 CDQ accepted, -14.2% val_128 KL, +2.34pp OOD"
+        },
+        {
+          "id": "E23_Omega_4p492_OODCode",
+          "exp_group": "E23",
+          "bpw": 4.4917,
+          "eta_used": 0.28,
+          "t24g_eta_star": 0.6542,
+          "pred_ood_gain_pct_at_eta_used": -0.638,
+          "pred_ood_gain_pct_at_eta_star": 1.019,
+          "pred_ood_tail_safe": false,
+          "measured_ood_tail_safe": false,
+          "sign_match": true,
+          "measured_metric_pct": -3.13,
+          "note": "Mean KL won 3.42x, BUT eta=0.28 < eta*=0.61 spiked Code max_kl 14.36 & OOD Code -3.13pp!"
+        }
+      ]
+    }
+  },
+  "downstream_loeo_and_forensics": {
+    "all_pairs_e01_e27": {
+      "subset": "ALL_E01_E27_PAIRS",
+      "n_pairs": 27,
+      "n_experiments": 18,
+      "naive_physics_scalar_kl": {
+        "win_loss_sign_acc": 0.37037,
+        "pearson_r": 0.458357,
+        "spearman_rho": 0.461538,
+        "pairwise_ranking": {
+          "n_items": 27,
+          "n_untied_pairs": 351,
+          "concordant": 233,
+          "discordant": 118,
+          "tied_pred": 0,
+          "pairwise_acc": 0.663818,
+          "strict_pairwise_acc": 0.663818
+        },
+        "loeo_regression": {
+          "n_samples": 27,
+          "n_unique_experiments": 18,
+          "n_features": 1,
+          "ridge_lambda": 1.0,
+          "loeo_rmse": 3.661263,
+          "null_loeo_rmse": 3.588621,
+          "loeo_r2_vs_null": -0.040894,
+          "loeo_r2_vs_global_mean": -0.140703,
+          "loeo_pearson_r": 0.210108,
+          "loeo_spearman_rho": 0.336386,
+          "pairwise": {
+            "n_items": 27,
+            "n_untied_pairs": 351,
+            "concordant": 221,
+            "discordant": 130,
+            "tied_pred": 0,
+            "pairwise_acc": 0.62963,
+            "strict_pairwise_acc": 0.62963
+          },
+          "predictions": [
+            0.305416,
+            0.94724,
+            -1.24487,
+            -0.71191,
+            1.266946,
+            -0.23914,
+            -1.369131,
+            -0.646668,
+            -0.108479,
+            -0.428917,
+            -0.843118,
+            -0.054146,
+            1.029563,
+            0.32378,
+            -0.812042,
+            -0.769977,
+            0.753406,
+            1.129175,
+            -0.041019,
+            -1.177613,
+            10.118505,
+            -1.992193,
+            2.239136,
+            -1.748142,
+            -1.212511,
+            -0.582237,
+            -0.502456
+          ]
+        }
+      },
+      "stage_a_precompile_zero_gpu_cpu_tier01": {
+        "cost_label": "$0.00 Pre-Compile CPU (0 GPU compile, 0 GPU val_128)",
+        "zero_param_gate": {
+          "n": 27,
+          "tp_winners_kept": 9,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.962963,
+          "precision": 0.9,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.944444,
+          "youden_J": 0.944444
+        },
+        "zero_param_score_spearman_rho": 0.660328,
+        "zero_param_pairwise": {
+          "n_items": 27,
+          "n_untied_pairs": 351,
+          "concordant": 244,
+          "discordant": 84,
+          "tied_pred": 23,
+          "pairwise_acc": 0.72792,
+          "strict_pairwise_acc": 0.695157
+        },
+        "loeo_regression": {
+          "n_samples": 27,
+          "n_unique_experiments": 18,
+          "n_features": 4,
+          "ridge_lambda": 2.0,
+          "loeo_rmse": 3.016769,
+          "null_loeo_rmse": 3.588621,
+          "loeo_r2_vs_null": 0.29331,
+          "loeo_r2_vs_global_mean": 0.225547,
+          "loeo_pearson_r": 0.50117,
+          "loeo_spearman_rho": 0.496029,
+          "pairwise": {
+            "n_items": 27,
+            "n_untied_pairs": 351,
+            "concordant": 223,
+            "discordant": 124,
+            "tied_pred": 4,
+            "pairwise_acc": 0.641026,
+            "strict_pairwise_acc": 0.635328
+          },
+          "predictions": [
+            2.69021,
+            1.711124,
+            4.390321,
+            4.390321,
+            3.507064,
+            -1.238882,
+            -1.247323,
+            -0.83832,
+            -1.295155,
+            -1.570901,
+            -2.87943,
+            -2.87943,
+            -1.481504,
+            -1.408987,
+            -1.839717,
+            -1.889866,
+            -1.080988,
+            -1.080988,
+            -1.911631,
+            -1.030057,
+            2.873678,
+            -0.309816,
+            2.954534,
+            -1.035586,
+            2.804851,
+            2.804851,
+            -1.023696
+          ]
+        }
+      },
+      "stage_b_postcompile_val128_5domain_gate": {
+        "cost_label": "~$0.05-$0.25 GPU val_128 + In-Compile Guard (post $1.60-$5.40 compile)",
+        "zero_param_gate": {
+          "n": 27,
+          "tp_winners_kept": 9,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.962963,
+          "precision": 0.9,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.944444,
+          "youden_J": 0.944444
+        }
+      },
+      "stage_c_tier2_live_canary_strict_measured_only": {
+        "cost_label": "~$0.55-$1.50 Live Canary / Zero-Leak OOD (strictly measured rows ONLY, 0 leakage)",
+        "measured_subset_gate": {
+          "n": 10,
+          "tp_winners_kept": 3,
+          "tn_losers_blocked": 7,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        },
+        "full_cascade_passthrough_no_leakage": {
+          "n": 27,
+          "tp_winners_kept": 9,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.962963,
+          "precision": 0.9,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.944444,
+          "youden_J": 0.944444
+        }
+      }
+    },
+    "unsaturated_regime_pairs": {
+      "subset": "UNSATURATED_PAIRS",
+      "n_pairs": 9,
+      "n_experiments": 7,
+      "naive_physics_scalar_kl": {
+        "win_loss_sign_acc": 0.888889,
+        "pearson_r": 0.267942,
+        "spearman_rho": 0.416667,
+        "pairwise_ranking": {
+          "n_items": 9,
+          "n_untied_pairs": 36,
+          "concordant": 23,
+          "discordant": 13,
+          "tied_pred": 0,
+          "pairwise_acc": 0.638889,
+          "strict_pairwise_acc": 0.638889
+        },
+        "loeo_regression": {
+          "n_samples": 9,
+          "n_unique_experiments": 7,
+          "n_features": 1,
+          "ridge_lambda": 1.0,
+          "loeo_rmse": 5.498771,
+          "null_loeo_rmse": 4.504532,
+          "loeo_r2_vs_null": -0.490156,
+          "loeo_r2_vs_global_mean": -0.958973,
+          "loeo_pearson_r": -0.302239,
+          "loeo_spearman_rho": -0.683333,
+          "pairwise": {
+            "n_items": 9,
+            "n_untied_pairs": 36,
+            "concordant": 8,
+            "discordant": 28,
+            "tied_pred": 0,
+            "pairwise_acc": 0.222222,
+            "strict_pairwise_acc": 0.222222
+          },
+          "predictions": [
+            2.5043,
+            2.042345,
+            3.693676,
+            3.768131,
+            3.546992,
+            11.549738,
+            4.083712,
+            2.294111,
+            2.570357
+          ]
+        }
+      },
+      "stage_a_precompile_zero_gpu_cpu_tier01": {
+        "cost_label": "$0.00 Pre-Compile CPU (0 GPU compile, 0 GPU val_128)",
+        "zero_param_gate": {
+          "n": 9,
+          "tp_winners_kept": 8,
+          "tn_losers_blocked": 0,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.888889,
+          "precision": 0.888889,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.0,
+          "youden_J": 0.0
+        },
+        "zero_param_score_spearman_rho": 0.068465,
+        "zero_param_pairwise": {
+          "n_items": 9,
+          "n_untied_pairs": 36,
+          "concordant": 8,
+          "discordant": 7,
+          "tied_pred": 21,
+          "pairwise_acc": 0.513889,
+          "strict_pairwise_acc": 0.222222
+        },
+        "loeo_regression": {
+          "n_samples": 9,
+          "n_unique_experiments": 7,
+          "n_features": 4,
+          "ridge_lambda": 2.0,
+          "loeo_rmse": 4.964643,
+          "null_loeo_rmse": 4.504532,
+          "loeo_r2_vs_null": -0.214721,
+          "loeo_r2_vs_global_mean": -0.596884,
+          "loeo_pearson_r": -0.465029,
+          "loeo_spearman_rho": -0.663889,
+          "pairwise": {
+            "n_items": 9,
+            "n_untied_pairs": 36,
+            "concordant": 8,
+            "discordant": 26,
+            "tied_pred": 2,
+            "pairwise_acc": 0.25,
+            "strict_pairwise_acc": 0.222222
+          },
+          "predictions": [
+            3.415275,
+            2.002927,
+            6.28023,
+            6.28023,
+            4.5936,
+            2.2803,
+            2.462008,
+            1.967516,
+            1.967516
+          ]
+        }
+      },
+      "stage_b_postcompile_val128_5domain_gate": {
+        "cost_label": "~$0.05-$0.25 GPU val_128 + In-Compile Guard (post $1.60-$5.40 compile)",
+        "zero_param_gate": {
+          "n": 9,
+          "tp_winners_kept": 8,
+          "tn_losers_blocked": 0,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.888889,
+          "precision": 0.888889,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.0,
+          "youden_J": 0.0
+        }
+      },
+      "stage_c_tier2_live_canary_strict_measured_only": {
+        "cost_label": "~$0.55-$1.50 Live Canary / Zero-Leak OOD (strictly measured rows ONLY, 0 leakage)",
+        "measured_subset_gate": {
+          "n": 2,
+          "tp_winners_kept": 2,
+          "tn_losers_blocked": 0,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        },
+        "full_cascade_passthrough_no_leakage": {
+          "n": 9,
+          "tp_winners_kept": 8,
+          "tn_losers_blocked": 0,
+          "fp_false_promotes": 1,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 0.888889,
+          "precision": 0.888889,
+          "winner_recall": 1.0,
+          "loser_block_rate": 0.0,
+          "youden_J": 0.0
+        }
+      }
+    },
+    "saturated_frontier_pairs": {
+      "subset": "SATURATED_FRONTIER_PAIRS",
+      "n_pairs": 18,
+      "n_experiments": 13,
+      "naive_physics_scalar_kl": {
+        "win_loss_sign_acc": 0.111111,
+        "pearson_r": 0.07034,
+        "spearman_rho": 0.203302,
+        "pairwise_ranking": {
+          "n_items": 18,
+          "n_untied_pairs": 153,
+          "concordant": 88,
+          "discordant": 65,
+          "tied_pred": 0,
+          "pairwise_acc": 0.575163,
+          "strict_pairwise_acc": 0.575163
+        },
+        "loeo_regression": {
+          "n_samples": 18,
+          "n_unique_experiments": 13,
+          "n_features": 1,
+          "ridge_lambda": 1.0,
+          "loeo_rmse": 1.707191,
+          "null_loeo_rmse": 1.614323,
+          "loeo_r2_vs_null": -0.118365,
+          "loeo_r2_vs_global_mean": -0.211851,
+          "loeo_pearson_r": -0.433007,
+          "loeo_spearman_rho": -0.242518,
+          "pairwise": {
+            "n_items": 18,
+            "n_untied_pairs": 153,
+            "concordant": 62,
+            "discordant": 91,
+            "tied_pred": 0,
+            "pairwise_acc": 0.405229,
+            "strict_pairwise_acc": 0.405229
+          },
+          "predictions": [
+            -1.531087,
+            -1.725326,
+            -1.610268,
+            -1.539233,
+            -1.379216,
+            -1.663966,
+            -1.564347,
+            -1.447299,
+            -1.569802,
+            -1.656993,
+            -1.634991,
+            -0.838199,
+            -0.641656,
+            -1.559367,
+            -1.402956,
+            -1.64556,
+            -2.065619,
+            -1.607616
+          ]
+        }
+      },
+      "stage_a_precompile_zero_gpu_cpu_tier01": {
+        "cost_label": "$0.00 Pre-Compile CPU (0 GPU compile, 0 GPU val_128)",
+        "zero_param_gate": {
+          "n": 18,
+          "tp_winners_kept": 1,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        },
+        "zero_param_score_spearman_rho": 0.296488,
+        "zero_param_pairwise": {
+          "n_items": 18,
+          "n_untied_pairs": 153,
+          "concordant": 91,
+          "discordant": 60,
+          "tied_pred": 2,
+          "pairwise_acc": 0.601307,
+          "strict_pairwise_acc": 0.594771
+        },
+        "loeo_regression": {
+          "n_samples": 18,
+          "n_unique_experiments": 13,
+          "n_features": 4,
+          "ridge_lambda": 2.0,
+          "loeo_rmse": 1.712724,
+          "null_loeo_rmse": 1.614323,
+          "loeo_r2_vs_null": -0.125627,
+          "loeo_r2_vs_global_mean": -0.219719,
+          "loeo_pearson_r": -0.152581,
+          "loeo_spearman_rho": -0.088843,
+          "pairwise": {
+            "n_items": 18,
+            "n_untied_pairs": 153,
+            "concordant": 68,
+            "discordant": 83,
+            "tied_pred": 2,
+            "pairwise_acc": 0.45098,
+            "strict_pairwise_acc": 0.444444
+          },
+          "predictions": [
+            -1.888313,
+            -1.898149,
+            -2.21329,
+            -1.953884,
+            -1.098341,
+            -2.20218,
+            -2.20218,
+            -2.006821,
+            -2.039383,
+            -1.522345,
+            -1.539129,
+            -1.569423,
+            -1.569423,
+            -1.757245,
+            -1.583766,
+            -0.203147,
+            -0.904053,
+            -0.902404
+          ]
+        }
+      },
+      "stage_b_postcompile_val128_5domain_gate": {
+        "cost_label": "~$0.05-$0.25 GPU val_128 + In-Compile Guard (post $1.60-$5.40 compile)",
+        "zero_param_gate": {
+          "n": 18,
+          "tp_winners_kept": 1,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        }
+      },
+      "stage_c_tier2_live_canary_strict_measured_only": {
+        "cost_label": "~$0.55-$1.50 Live Canary / Zero-Leak OOD (strictly measured rows ONLY, 0 leakage)",
+        "measured_subset_gate": {
+          "n": 8,
+          "tp_winners_kept": 1,
+          "tn_losers_blocked": 7,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        },
+        "full_cascade_passthrough_no_leakage": {
+          "n": 18,
+          "tp_winners_kept": 1,
+          "tn_losers_blocked": 17,
+          "fp_false_promotes": 0,
+          "fn_false_kills": 0,
+          "win_loss_sign_acc": 1.0,
+          "precision": 1.0,
+          "winner_recall": 1.0,
+          "loser_block_rate": 1.0,
+          "youden_J": 1.0
+        }
+      }
+    },
+    "strict_loeo_glimmer_cohort_a": {
+      "gold_n3_math500_failclosed": {
+        "n_arms": 6,
+        "n_unique_experiments": 5,
+        "physics_sign_scalar_val128_spearman_rho": -0.942857,
+        "physics_sign_scalar_val128_pairwise": {
+          "n_items": 6,
+          "n_untied_pairs": 15,
+          "concordant": 1,
+          "discordant": 14,
+          "tied_pred": 0,
+          "pairwise_acc": 0.066667,
+          "strict_pairwise_acc": 0.066667
+        },
+        "loeo_scalar_val128_ols": {
+          "n_samples": 6,
+          "n_unique_experiments": 5,
+          "n_features": 1,
+          "ridge_lambda": 1e-06,
+          "loeo_rmse": 0.518124,
+          "null_loeo_rmse": 0.536545,
+          "loeo_r2_vs_null": 0.067488,
+          "loeo_r2_vs_global_mean": -0.434681,
+          "loeo_pearson_r": 0.678074,
+          "loeo_spearman_rho": 0.885714,
+          "pairwise": {
+            "n_items": 6,
+            "n_untied_pairs": 15,
+            "concordant": 13,
+            "discordant": 2,
+            "tied_pred": 0,
+            "pairwise_acc": 0.866667,
+            "strict_pairwise_acc": 0.866667
+          },
+          "predictions": [
+            98.533039,
+            96.519213,
+            96.802914,
+            96.676663,
+            96.852833,
+            96.764843
+          ],
+          "fold_details": [
+            {
+              "exp_group": "E19",
+              "row_idx": 1,
+              "y_true": 96.4667,
+              "y_pred_loeo": 96.519213,
+              "y_null_loeo": 96.98666,
+              "abs_err": 0.052513
+            },
+            {
+              "exp_group": "E20",
+              "row_idx": 2,
+              "y_true": 96.73,
+              "y_pred_loeo": 96.802914,
+              "y_null_loeo": 96.934,
+              "abs_err": 0.072914
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 3,
+              "y_true": 96.3333,
+              "y_pred_loeo": 96.676663,
+              "y_null_loeo": 97.01334,
+              "abs_err": 0.343363
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 4,
+              "y_true": 97.4,
+              "y_pred_loeo": 96.852833,
+              "y_null_loeo": 96.75,
+              "abs_err": 0.547167
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 5,
+              "y_true": 97.0,
+              "y_pred_loeo": 96.764843,
+              "y_null_loeo": 96.75,
+              "abs_err": 0.235157
+            },
+            {
+              "exp_group": "U_BASE",
+              "row_idx": 0,
+              "y_true": 97.47,
+              "y_pred_loeo": 98.533039,
+              "y_null_loeo": 96.786,
+              "abs_err": 1.063039
+            }
+          ]
+        },
+        "loeo_structural_zero_opkl_donor_count": {
+          "n_samples": 6,
+          "n_unique_experiments": 5,
+          "n_features": 2,
+          "ridge_lambda": 0.5,
+          "loeo_rmse": 0.099132,
+          "null_loeo_rmse": 0.536545,
+          "loeo_r2_vs_null": 0.965864,
+          "loeo_r2_vs_global_mean": 0.947481,
+          "loeo_pearson_r": 0.975461,
+          "loeo_spearman_rho": 0.885714,
+          "pairwise": {
+            "n_items": 6,
+            "n_untied_pairs": 15,
+            "concordant": 13,
+            "discordant": 2,
+            "tied_pred": 0,
+            "pairwise_acc": 0.866667,
+            "strict_pairwise_acc": 0.866667
+          },
+          "predictions": [
+            97.364935,
+            96.423685,
+            96.856727,
+            96.418547,
+            97.416868,
+            96.850125
+          ],
+          "fold_details": [
+            {
+              "exp_group": "E19",
+              "row_idx": 1,
+              "y_true": 96.4667,
+              "y_pred_loeo": 96.423685,
+              "y_null_loeo": 96.98666,
+              "abs_err": 0.043015
+            },
+            {
+              "exp_group": "E20",
+              "row_idx": 2,
+              "y_true": 96.73,
+              "y_pred_loeo": 96.856727,
+              "y_null_loeo": 96.934,
+              "abs_err": 0.126727
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 3,
+              "y_true": 96.3333,
+              "y_pred_loeo": 96.418547,
+              "y_null_loeo": 97.01334,
+              "abs_err": 0.085247
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 4,
+              "y_true": 97.4,
+              "y_pred_loeo": 97.416868,
+              "y_null_loeo": 96.75,
+              "abs_err": 0.016868
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 5,
+              "y_true": 97.0,
+              "y_pred_loeo": 96.850125,
+              "y_null_loeo": 96.75,
+              "abs_err": 0.149875
+            },
+            {
+              "exp_group": "U_BASE",
+              "row_idx": 0,
+              "y_true": 97.47,
+              "y_pred_loeo": 97.364935,
+              "y_null_loeo": 96.786,
+              "abs_err": 0.105065
+            }
+          ]
+        }
+      },
+      "zero_leak_ood_128": {
+        "n_arms": 7,
+        "n_unique_experiments": 3,
+        "physics_sign_scalar_val128_spearman_rho": -0.522544,
+        "physics_sign_scalar_val128_pairwise": {
+          "n_items": 7,
+          "n_untied_pairs": 20,
+          "concordant": 6,
+          "discordant": 14,
+          "tied_pred": 0,
+          "pairwise_acc": 0.3,
+          "strict_pairwise_acc": 0.3
+        },
+        "loeo_scalar_val128_ols": {
+          "n_samples": 7,
+          "n_unique_experiments": 3,
+          "n_features": 1,
+          "ridge_lambda": 1e-06,
+          "loeo_rmse": 3.29172,
+          "null_loeo_rmse": 3.188658,
+          "loeo_r2_vs_null": -0.065687,
+          "loeo_r2_vs_global_mean": -1.187572,
+          "loeo_pearson_r": -0.557044,
+          "loeo_spearman_rho": -0.630656,
+          "pairwise": {
+            "n_items": 7,
+            "n_untied_pairs": 20,
+            "concordant": 5,
+            "discordant": 15,
+            "tied_pred": 0,
+            "pairwise_acc": 0.25,
+            "strict_pairwise_acc": 0.25
+          },
+          "predictions": [
+            80.836724,
+            81.508096,
+            81.50823,
+            81.513068,
+            81.514262,
+            78.493292,
+            78.199215
+          ],
+          "fold_details": [
+            {
+              "exp_group": "E21",
+              "row_idx": 1,
+              "y_true": 78.91,
+              "y_pred_loeo": 81.508096,
+              "y_null_loeo": 81.51,
+              "abs_err": 2.598096
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 2,
+              "y_true": 80.47,
+              "y_pred_loeo": 81.50823,
+              "y_null_loeo": 81.51,
+              "abs_err": 1.03823
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 3,
+              "y_true": 75.78,
+              "y_pred_loeo": 81.513068,
+              "y_null_loeo": 81.51,
+              "abs_err": 5.733068
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 4,
+              "y_true": 78.91,
+              "y_pred_loeo": 81.514262,
+              "y_null_loeo": 81.51,
+              "abs_err": 2.604262
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 5,
+              "y_true": 83.59,
+              "y_pred_loeo": 78.493292,
+              "y_null_loeo": 79.064,
+              "abs_err": 5.096708
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 6,
+              "y_true": 79.69,
+              "y_pred_loeo": 78.199215,
+              "y_null_loeo": 79.064,
+              "abs_err": 1.490785
+            },
+            {
+              "exp_group": "U_BASE",
+              "row_idx": 0,
+              "y_true": 81.25,
+              "y_pred_loeo": 80.836724,
+              "y_null_loeo": 79.558333,
+              "abs_err": 0.413276
+            }
+          ]
+        },
+        "loeo_structural_zero_opkl_zero_donor": {
+          "n_samples": 7,
+          "n_unique_experiments": 3,
+          "n_features": 2,
+          "ridge_lambda": 0.5,
+          "loeo_rmse": 2.454456,
+          "null_loeo_rmse": 3.188658,
+          "loeo_r2_vs_null": 0.407491,
+          "loeo_r2_vs_global_mean": -0.216262,
+          "loeo_pearson_r": 0.388352,
+          "loeo_spearman_rho": 0.440386,
+          "pairwise": {
+            "n_items": 7,
+            "n_untied_pairs": 20,
+            "concordant": 12,
+            "discordant": 6,
+            "tied_pred": 2,
+            "pairwise_acc": 0.65,
+            "strict_pairwise_acc": 0.6
+          },
+          "predictions": [
+            82.80141,
+            82.29,
+            82.29,
+            79.95,
+            79.95,
+            81.129367,
+            78.981764
+          ],
+          "fold_details": [
+            {
+              "exp_group": "E21",
+              "row_idx": 1,
+              "y_true": 78.91,
+              "y_pred_loeo": 82.29,
+              "y_null_loeo": 81.51,
+              "abs_err": 3.38
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 2,
+              "y_true": 80.47,
+              "y_pred_loeo": 82.29,
+              "y_null_loeo": 81.51,
+              "abs_err": 1.82
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 3,
+              "y_true": 75.78,
+              "y_pred_loeo": 79.95,
+              "y_null_loeo": 81.51,
+              "abs_err": 4.17
+            },
+            {
+              "exp_group": "E21",
+              "row_idx": 4,
+              "y_true": 78.91,
+              "y_pred_loeo": 79.95,
+              "y_null_loeo": 81.51,
+              "abs_err": 1.04
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 5,
+              "y_true": 83.59,
+              "y_pred_loeo": 81.129367,
+              "y_null_loeo": 79.064,
+              "abs_err": 2.460633
+            },
+            {
+              "exp_group": "E22",
+              "row_idx": 6,
+              "y_true": 79.69,
+              "y_pred_loeo": 78.981764,
+              "y_null_loeo": 79.064,
+              "abs_err": 0.708236
+            },
+            {
+              "exp_group": "U_BASE",
+              "row_idx": 0,
+              "y_true": 81.25,
+              "y_pred_loeo": 82.80141,
+              "y_null_loeo": 79.558333,
+              "abs_err": 1.55141
+            }
+          ]
+        }
+      }
+    },
+    "hard_case_forensics": [
+      {
+        "case_id": "E18b (Law #13)",
+        "naive_proxy_claim": "val_64 KL 0.07637 (-19.05%), tied MATH 78.8% & HE 96.95%",
+        "live_outcome": "MMLU-Pro STEM plunged -4.00 pp (86.0% -> 82.0%)",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "matrix_win_rate = 357/417 (85.61% < 95.0% guard-fragmentation threshold) + 32 donors (6 NoPE)",
+        "requires_gpu_canary": false
+      },
+      {
+        "case_id": "E21-S2-L23 / 18SWA / C1 / C2 (Laws #21-#22)",
+        "naive_proxy_claim": "0 NoPE/FFN donors, 4/4 VO-gauge, val_128 KL -4.4% to -23.0%, best val_long_2048 (0.0877)",
+        "live_outcome": "OOD Math dropped -4.7 to -12.5 pp; E21-C2 MATH [2048,inf) collapsed -22.2 pp (55.6% vs 77.8%)",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "Strict Zero-Donor rule (12-18 SWA attn_q donors > 0) + Zero-OPKL rule blocks C1/C2; WITHOUT strict zero-donor, requires Tier-2 OOD rollout ($0.55-$1.15) for S2 and full 8192-tok eval for [2048,8192] cliff!",
+        "requires_gpu_canary": true
+      },
+      {
+        "case_id": "E22-3A Hazard-Lock OPKL (Law #23)",
+        "naive_proxy_claim": "0 donors, native delimiters, beat E22-S2 on val_128 (0.1259 vs 0.1289) & val_long_2048 (0.0850 vs 0.0886)",
+        "live_outcome": "OOD-128 dropped -3.90 pp (83.59% -> 79.69%, Code -7.81 pp) & Gold n=3 MATH -0.40 pp (97.40% -> 97.00%)",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "Saturated-regime OPKL ban (opkl_steps=96 > 0 on gauge-compiled substrate); empirically confirmed ONLY by Tier-2 Zero-Leak OOD rollout!",
+        "requires_gpu_canary": true
+      },
+      {
+        "case_id": "E23 Omega 3.095 bpw (Law #26)",
+        "naive_proxy_claim": "374/417 MSE wins, record 2-bit WT2 PPL 7.1359 (< 7.1419), val_128 overall 0.06661 (< 0.06856), Math KL -19.2%, IFEval 91.48%",
+        "live_outcome": "EvalPlus dropped -1.80 pp (85.41% -> 83.61%), LiveCodeBench -3.10 pp vs Unsloth",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "CAUGHT 100% BEFORE EVAL: Tier-0 matrix_win_rate = 89.69% < 95% (6/6 early L0..L5 attn rejected on domain_0 FineWeb!) + Tier-1 Multi-Channel Simplex regression (FineWeb +5.70%, STEM +11.10%, WT2 KLD +8.80%, C4 +5.47%)!",
+        "requires_gpu_canary": false
+      },
+      {
+        "case_id": "E23 Omega 4.492 bpw Code Tail & OOD Code (Law #35)",
+        "naive_proxy_claim": "WT2 PPL 6.7686, val_128 KL 0.01897 (-70.7%), 3/3 Crown sweep (+4.48pp LCB, +0.74pp IFEval, +0.37pp EvalPlus)",
+        "live_outcome": "Shipped SOTA winner, YET val_128 Code max_kl spiked +69.2% (14.36 vs 8.48) and OOD Code dipped 57/64 vs 59/64 (-3.13 pp)",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "T24g Bitrate-Shrinkage audit flags eta=0.28 << eta*(4.49b)=0.61 (off-diagonal overfitting onto 4-bit Code specialists)!",
+        "requires_gpu_canary": false
+      },
+      {
+        "case_id": "E25 Nagi-VCQ 14 Tail-Rejected Layers (Law #30)",
+        "naive_proxy_claim": "44/52 attn_out & 13/23 ffn_down beat incumbent mean quadratic MSE (up to -7.47% on L04)",
+        "live_outcome": "9/44 attn_out (7 l_max, 2 p999) and 5/13 ffn_down (5 p999) spiked worst-token error and were reverted in-loop",
+        "caught_by_tier0_cpu": false,
+        "tier0_1_mechanism": "UNPREDICTABLE from trace(DeltaW H DeltaW^T) alone: requires real-weight + real-token deployed-stream p99.9/L_max guard (or P17 4-bit sink lane)!",
+        "requires_gpu_canary": true
+      },
+      {
+        "case_id": "E27 canary_v1 (Law #35) & IQ4_XS 19.11G (Law #36)",
+        "naive_proxy_claim": "canary_v1: eta=0.12 won 2-bit; IQ4_XS: 40/40 layers accepted (-13.35% MoE guard loss) in +4.06 GiB more VRAM than Q2_K_XL",
+        "live_outcome": "canary_v1 reverted 5/6 layers at 3-4 bit; IQ4_XS WT2 PPL tied Unsloth (7.7014 vs 7.6934) and lost to 15.05G Q2_K_XL (7.5509)!",
+        "caught_by_tier0_cpu": true,
+        "tier0_1_mechanism": "CAUGHT AT $0.00 ON CPU: Tier-1 Real-GGML OOD Sim catches eta=0.12 3/4-bit reversal in 13s; Tier-0 GGUF Binary X-Ray catches Dec-07 legacy non-MoE Q8_0/Q6_K scaffold mismatch + tiny 0.0479 4-bit MoE headroom!",
+        "requires_gpu_canary": false
+      }
+    ],
+    "mathematically_unsimulable_without_gpu_weights": [
+      {
+        "failure_mode": "1. Autoregressive Markov Attractor / Repetition Loops (Law #16 / T15d)",
+        "example": "E19 he_145 ??? motif & he_39 +2 odd-integer spiral despite -40.1% Code p99 KL",
+        "math_reason": "A +0.06 self-transition shift (0.85 -> 0.91) amplifies 20-step trap probability by (0.91/0.85)^20 = 3.91x while changing single-step teacher KL by < 1e-5 nats.",
+        "minimum_detector": "Tier-2 32-to-64 prompt autoregressive stress canary (he_145/he_39/long-CoT, ~$0.35-$0.55 GPU)."
+      },
+      {
+        "failure_mode": "2. Non-Linear KV-Cache / RoPE-NoPE [2048, 8192] Multi-Step Horizon Cliffs (Laws #19, #22 / T16a, T16d)",
+        "example": "E20 MATH [1024,2048) -7.1 pp (-37.5% self-checks) & E21-C2 MATH [2048,inf) -22.2 pp",
+        "math_reason": "Any proxy or Hessian computed on <=1024-token windows has zero observability of K-step KV-cache phase drift and stopping-hazard accumulation across [2048, 8192] tokens.",
+        "minimum_detector": "Zero-OPKL + Zero-Donor defaults (b_G -> 0) + Tier-2 4096-8192 tok OOD Math rollout (~$0.80-$1.30 GPU)."
+      },
+      {
+        "failure_mode": "3. 52-Layer Cross-Layer Constructive Residual Interference & Full-30B Worst-Token L_max Collisions (Laws #30, #35 / T21d)",
+        "example": "E23 4.492 Code max_kl = 14.36 (+69.2%) despite -70.7% mean KL; E25 14/57 raw VCQ MSE winners spiked token p99.9/L_max",
+        "math_reason": "Single-layer X_guard screens individual probe matrices (T21d), but 52-layer non-linear SwiGLU/attention error phase-alignment along residual stream X_q^(l) requires full-stack weights.",
+        "minimum_detector": "In-compile deployed-stream 5-domain L_max + p99.9 guard (NoPE p999 <= 1.05) + Tier-2 5-domain max_kl check."
+      },
+      {
+        "failure_mode": "4. Sparse MoE Router Top-k Argmax Discontinuity Cascades (Laws #33, #36)",
+        "example": "Qwen4-35B-A3B 256-expert top-8 routing shifts under upstream Q8_0/Q6_K attention/DeltaNet scaffold perturbation",
+        "math_reason": "top_k(W_router x_t) is non-Lipschitz (0 gradient almost everywhere, discrete O(1) expert-bank jumps at argmax boundaries), invisible to fixed-routing per-layer Hessians.",
+        "minimum_detector": "Tier-0 non-MoE scaffold X-Ray (Law #36) + Tier-2 6-layer live-patched GPU forward canary (~$1.50)."
+      }
+    ]
+  }
+}

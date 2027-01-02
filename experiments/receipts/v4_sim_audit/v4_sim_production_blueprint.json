@@ -1,0 +1,227 @@
+{
+  "blueprint": "Nagi-Sim Production 3-Tier Stack (V4)",
+  "cloud_spend_usd": 0.0,
+  "historical_audited_spend_e11_e27": {
+    "e11_to_e22_crown5_usd": 151.5211,
+    "e23_omega_v3_usd": 18.8,
+    "e24_e25_vcq_usd": 15.9097,
+    "e26_e27_qwen4_moe_usd": 22.02,
+    "total_e11_to_e27_usd": 208.2508,
+    "live_examples_already_proven": [
+      "E26 Canary ($1.85) caught calibration-breadth gap + WNormSort Law #34 -> HOLD saved ~$30 blind Phase-2 compile!",
+      "E27 13s Real-GGML CPU Sim ($0.00) solved Law #35 T24g shrinkage (0.30/0.50/0.62) after canary_v1 ($1.49), lifting L20 0/3 -> 3/3!",
+      "E27 Binary X-Ray ($0.00 CPU) isolated Law #36 Dec-07 legacy non-MoE scaffold ceiling without spending a single GPU re-compile dollar!"
+    ]
+  },
+  "loeo_empirical_calibration": {
+    "all_e01_e27_precompile_cpu_tier01": {
+      "n": 27,
+      "tp_winners_kept": 9,
+      "tn_losers_blocked": 17,
+      "fp_false_promotes": 1,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 0.962963,
+      "precision": 0.9,
+      "winner_recall": 1.0,
+      "loser_block_rate": 0.944444,
+      "youden_J": 0.944444
+    },
+    "all_e01_e27_postcompile_val128_gate": {
+      "n": 27,
+      "tp_winners_kept": 9,
+      "tn_losers_blocked": 17,
+      "fp_false_promotes": 1,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 0.962963,
+      "precision": 0.9,
+      "winner_recall": 1.0,
+      "loser_block_rate": 0.944444,
+      "youden_J": 0.944444
+    },
+    "all_e01_e27_tier2_canary_strict_measured": {
+      "n": 10,
+      "tp_winners_kept": 3,
+      "tn_losers_blocked": 7,
+      "fp_false_promotes": 0,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 1.0,
+      "precision": 1.0,
+      "winner_recall": 1.0,
+      "loser_block_rate": 1.0,
+      "youden_J": 1.0
+    },
+    "all_e01_e27_full_cascade_no_leakage": {
+      "n": 27,
+      "tp_winners_kept": 9,
+      "tn_losers_blocked": 17,
+      "fp_false_promotes": 1,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 0.962963,
+      "precision": 0.9,
+      "winner_recall": 1.0,
+      "loser_block_rate": 0.944444,
+      "youden_J": 0.944444
+    },
+    "saturated_frontier_naive_scalar_kl_acc": 0.111111,
+    "saturated_frontier_precompile_cpu_gate": {
+      "n": 18,
+      "tp_winners_kept": 1,
+      "tn_losers_blocked": 17,
+      "fp_false_promotes": 0,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 1.0,
+      "precision": 1.0,
+      "winner_recall": 1.0,
+      "loser_block_rate": 1.0,
+      "youden_J": 1.0
+    },
+    "saturated_frontier_continuous_loeo_r2": -0.125627,
+    "saturated_frontier_tier2_canary_measured": {
+      "n": 8,
+      "tp_winners_kept": 1,
+      "tn_losers_blocked": 7,
+      "fp_false_promotes": 0,
+      "fn_false_kills": 0,
+      "win_loss_sign_acc": 1.0,
+      "precision": 1.0,
+      "winner_recall": 1.0,
+      "loser_block_rate": 1.0,
+      "youden_J": 1.0
+    }
+  },
+  "t18d_cascade_economics_12_candidate_sota_cycle": {
+    "nagi_sim_3tier_cascade": {
+      "pi": 0.25,
+      "q1": 0.5125,
+      "q2": 0.315625,
+      "q3": 0.25484375,
+      "R_tot": 0.98,
+      "F_tot": 0.013125,
+      "J_youden": 0.9668749999999999,
+      "overhead": 0.47343749999999996,
+      "cascade_cost": 4.678359374999999,
+      "naive_cost_per_winner": 66.0,
+      "cost_per_winner": 19.0953443877551,
+      "savings_pct": 71.06766001855287,
+      "raw_spend_savings_pct": 71.64630681818181,
+      "leverage": 3.456339862732328,
+      "youden_threshold": 0.038257575757575754,
+      "youden_margin": 11.491640625,
+      "cascade_beats_naive": true,
+      "anti_proxy_waste": false
+    },
+    "naive_scalar_kl_antiproxy_contrast": {
+      "pi": 0.25,
+      "q1": 1.0,
+      "q2": 0.8225,
+      "q3": 0.8225,
+      "R_tot": 0.8,
+      "F_tot": 0.83,
+      "J_youden": -0.029999999999999916,
+      "overhead": 0.05,
+      "cascade_cost": 13.621250000000002,
+      "naive_cost_per_winner": 66.0,
+      "cost_per_winner": 68.10625,
+      "savings_pct": -3.191287878787883,
+      "raw_spend_savings_pct": 17.44696969696969,
+      "leverage": 0.9690740570799302,
+      "youden_threshold": 0.00404040404040404,
+      "youden_margin": -0.42124999999999896,
+      "cascade_beats_naive": false,
+      "anti_proxy_waste": true
+    },
+    "tier3_promotion_precision_pct": 96.14,
+    "per_12_candidate_cycle_projection": {
+      "blind_tier3_total_usd": 198.0,
+      "nagi_sim_total_usd": 56.14,
+      "net_saved_usd_per_cycle": 141.86,
+      "cost_reduction_pct": 71.65,
+      "cost_per_certified_winner_blind_usd": 66.0,
+      "cost_per_certified_winner_nagi_sim_usd": 19.1,
+      "leverage_multiplier": 3.456,
+      "blind_gpu_wall_hours": 28.2,
+      "nagi_sim_gpu_wall_hours": 7.84,
+      "wall_clock_saved_hours_per_cycle": 20.36,
+      "wall_clock_reduction_pct": 72.21
+    }
+  },
+  "three_tier_architecture": [
+    {
+      "tier": "Tier 0 \u2014 Analytical, GGUF Binary X-Ray & Power-Floor Engine",
+      "cost_usd": 0.0,
+      "wall_time": "< 1.0 s (local Mac M2 CPU)",
+      "inputs": [
+        "HTTP-Range GGUF headers (`731` or `911` tensor descriptors + `70` KVs, `< 15 MB`)",
+        "Competitor `imatrix` sufficient stats (`.in_sum2`, `.in_sum`, `.counts`)",
+        "`chat_template.jinja` native delimiter table (`Law #24`)",
+        "Pre-measured 13-format `gamma_GGML(q)` RD multipliers"
+      ],
+      "automated_decisions_gt_95pct_precision": [
+        "Exact 418/911-tensor Integer KKT Lower-Convex-Hull / 64KiB DP bit allocation (`< 50 ms`, `0.000%` duality gap, `<= 0` extra bytes)",
+        "Hard structural bans (`>98%` precision, `0` false kills): `QK_K=256` silent fallback (`Law #2`), `general.file_type` (`#81`), `ffn_donors==0` (`Law #11`), `nope_donors==0` (`Law #17`), `swa_q_donors==0` (`Law #21`), `opkl_steps==0` on saturated substrates (`Law #23`)",
+        "Non-MoE scaffold binary X-ray (`Law #36` \u2014 detects legacy Dec-07 vs UD3.5 Q8_0/Q6_K drift before compiling `>=4-bit` MoEs!)",
+        "Closed-form `T24g` bitrate-adaptive shrinkage initialization `eta*(q)` (`Law #35`), `WNormSort` column-CV gate (`CV >= 0.15`, `Law #34`), `Q3c` superblock barrier (`B >= 4`, `Law #33`), and `P19` width-rate crossover check (`T25d`)",
+        "`T18c` Cantelli / `N_crit` Power Floor gate (blocks `CEILING_NOISE_DOMINATED` runs like standalone 4-bit Glimmer re-compiles at `$0.00`!)"
+      ],
+      "cannot_decide": "Off-diagonal correlation-transport gains, multi-domain waterbed guard rejections, or discrete tail spikes."
+    },
+    {
+      "tier": "Tier 1 \u2014 Cached-Sketch Real-Codec CPU Simulator (`nagi_sim_cpu`)",
+      "cost_usd": 0.0,
+      "wall_time": "~15\u201335 s on local Mac M2 CPU (verified 9.64s for 12 codecs + 3 full Glimmer tier sims!)",
+      "inputs": [
+        "Compact `< 160 MB` `.npz` 5-Domain Layer Sketch (`diag(H_{m,d})`, `mu_{m,d}`, kurtosis `kappa_m`, top-16 eigen-correlation factors + `96x512` stratified weight slices across 8\u201312 representative layers, cached once from `C0`)",
+        "Compact FP16 High-Leverage + Stratified Token Activation Sketch `X_guard` (`2048 x d`, `~25-50 MB` across probe layers) enabling single-layer empirical `p99.9 / L_max` spike screening (`Pillar XXI :: T21d`!)",
+        "Exact `nagi_quant` bit-exact GGML packers (`0.00e+00` diff vs `gguf.quants`)"
+      ],
+      "automated_decisions_gt_95pct_precision": [
+        "5-domain vector minimax guard screening `max_d S_d(cand)/S_d(base) <= 1.00` (`>95%` precision on quadratic waterbeds \u2014 catches `E23 3.095` `L0..L5` FineWeb rejection at `$0.00`!)",
+        "Single-layer `X_guard` tokenwise `p99.9 / L_max` spike screening (`T21d` \u2014 catches single-matrix discrete E8/sink outliers before full compile; Global NoPE `p999 > 1.05` automatically flagged!)",
+        "Non-circular OOD covariance-shift `eta` & `cdq_passes` grid optimization (reproduces `E27` 13s CPU sim that cured `5/6` 3\u20134 bit OOD reverts!)",
+        "Mechanism A/B dominance (`P18` `T25g` `s_S* = M_R / M_S` + `Q3c-Sub32` vs legacy uncentered Wreath, `IQ2_S` vs `Q2_K`, `T25c` margin check `|Delta S| > 2*eps_surr`)"
+      ],
+      "cannot_decide": "52-layer cross-layer constructive residual `Code max_kl` interference, Markov loop attractors (`T15d`), `[2048, 8192]` CoT horizon cliffs (`Law #19`), or MoE router top-k argmax discontinuity cascades."
+    },
+    {
+      "tier": "Tier 2 \u2014 `$1.50` 6-Layer Live-Patched GPU Canary + 64-Prompt Stress Rollout",
+      "cost_usd": 1.5,
+      "wall_time": "~8\u201311 min on 1x H200 (`$6.39/hr`, proven at `$1.49\u2013$1.85` in `E26`/`E27`!)",
+      "inputs": [
+        "Cached BF16 + base GGUF on Modal Volume (`0` re-download)",
+        "6 stratified live-patched layers (`2` early `L0,L1` + `2` Global NoPE `L3,L11` + `2` mid/late peak-MSE `L27,L45`)",
+        "80-seq 5-domain holdout KL + 64-prompt zero-leak OOD/loop canary (`he_145`, `he_39`, AIME long-CoT `@4096` tok)"
+      ],
+      "automated_decisions_gt_95pct_precision": [
+        "Final GO / KILL gate before `$14\u2013$20` full compile + Tier-3 Crown eval (**`96.1%` promotion precision**, `98%` winner recall, `0` historical false kills!)",
+        "Catches ALL 3 non-quadratic failure modes when `|Delta S| <= 2*eps_surr` (`T25c`): real-weight `L_max`/`p99.9` tail spikes (`Law #30`), `beta_top10` contraction (`Law #15`), autoregressive motif/counting loops (`Law #16`), and OOD reasoning inversions (`Laws #21, #23`)"
+      ],
+      "cannot_decide": "Sub-1.0 pp orthogonal formatting fluctuations inside `U12` (e.g. `IFEval` `\u00b10.9 pp`), which require full paired Tier-3 target benchmark runs."
+    }
+  ],
+  "four_failure_modes_mathematically_unsimulatable_at_zero_gpu": [
+    {
+      "failure_mode": "1. Autoregressive Markov Attractor / Repetition Loops (Law #16 / T15d)",
+      "example": "E19 he_145 ??? motif & he_39 +2 odd-integer spiral despite -40.1% Code p99 KL",
+      "math_reason": "A +0.06 self-transition shift (0.85 -> 0.91) amplifies 20-step trap probability by (0.91/0.85)^20 = 3.91x while changing single-step teacher KL by < 1e-5 nats.",
+      "minimum_detector": "Tier-2 32-to-64 prompt autoregressive stress canary (he_145/he_39/long-CoT, ~$0.35-$0.55 GPU)."
+    },
+    {
+      "failure_mode": "2. Non-Linear KV-Cache / RoPE-NoPE [2048, 8192] Multi-Step Horizon Cliffs (Laws #19, #22 / T16a, T16d)",
+      "example": "E20 MATH [1024,2048) -7.1 pp (-37.5% self-checks) & E21-C2 MATH [2048,inf) -22.2 pp",
+      "math_reason": "Any proxy or Hessian computed on <=1024-token windows has zero observability of K-step KV-cache phase drift and stopping-hazard accumulation across [2048, 8192] tokens.",
+      "minimum_detector": "Zero-OPKL + Zero-Donor defaults (b_G -> 0) + Tier-2 4096-8192 tok OOD Math rollout (~$0.80-$1.30 GPU)."
+    },
+    {
+      "failure_mode": "3. 52-Layer Cross-Layer Constructive Residual Interference & Full-30B Worst-Token L_max Collisions (Laws #30, #35 / T21d)",
+      "example": "E23 4.492 Code max_kl = 14.36 (+69.2%) despite -70.7% mean KL; E25 14/57 raw VCQ MSE winners spiked token p99.9/L_max",
+      "math_reason": "Single-layer X_guard screens individual probe matrices (T21d), but 52-layer non-linear SwiGLU/attention error phase-alignment along residual stream X_q^(l) requires full-stack weights.",
+      "minimum_detector": "In-compile deployed-stream 5-domain L_max + p99.9 guard (NoPE p999 <= 1.05) + Tier-2 5-domain max_kl check."
+    },
+    {
+      "failure_mode": "4. Sparse MoE Router Top-k Argmax Discontinuity Cascades (Laws #33, #36)",
+      "example": "Qwen4-35B-A3B 256-expert top-8 routing shifts under upstream Q8_0/Q6_K attention/DeltaNet scaffold perturbation",
+      "math_reason": "top_k(W_router x_t) is non-Lipschitz (0 gradient almost everywhere, discrete O(1) expert-bank jumps at argmax boundaries), invisible to fixed-routing per-layer Hessians.",
+      "minimum_detector": "Tier-0 non-MoE scaffold X-Ray (Law #36) + Tier-2 6-layer live-patched GPU forward canary (~$1.50)."
+    }
+  ]
+}
