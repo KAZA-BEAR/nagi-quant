@@ -10,7 +10,7 @@ EvalPlus,HumanEval+ pass@2 (n=162 paired),91.98%,91.98%,0.00,pp
 EvalPlus,Overall Base pass@2 (n=519 paired),97.11%,97.88%,-0.77,pp
 Language modeling,IQ2_XXS · 11.55 GiB WT2 PPL,7.8577,8.2221,-4.43,%
 Language modeling,Q2_K_XL · 15.05 GiB WT2 PPL,7.5509,7.6569,-1.38,%
-Language modeling,IQ4_XS · 19.11 GiB WT2 PPL,7.7014,7.6934,0.10,%
+Language modeling,IQ4_XS · 19.11 GiB WT2 PPL,7.4748,7.6934,-2.84,%
 Canary 6L KL,Overall 5-domain mean KL (5/40L),0.04008,0.04303,-6.85,%
 Canary 6L KL,Code domain KL,0.01619,0.02047,-20.89,%
 Canary 6L KL,IFEval domain KL,0.04173,0.04559,-8.47,%

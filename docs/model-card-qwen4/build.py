@@ -130,13 +130,13 @@ def cover():
         (30, "−4.43%", "WT2 PPL (IQ2_XXS)"),
         (218, "+6.43 pp", "IFEval (p = .029)"),
         (415, "−26.2%", "IFEval Tokens"),
-        (606, "7.5509", "15.05G < 19.1G"),
+        (606, "7.4748", "19.11G Best PPL"),
     ]:
         a += ser(x, 385, n, 44, blue) + t(x, 417, k, 17.5, fg)
     a += t(
         30,
         457,
-        "Zero custom kernels · 0 OPKL · Lean 4 Pillar XXIV (318 theorems) · Boundary Law #35 bitrate-adaptive shrinkage",
+        "Zero custom kernels · 0 OPKL · 25 Lean 4 pillars (333 theorems) · Boundary Laws #35 & #36 · 3/3 sweep",
         14.8,
         mut,
         400,
@@ -186,26 +186,26 @@ def lineup():
                 ("40L guard loss", "−12.62%", fg),
             ],
             "vs": "vs Unsloth UD-Q2_K_XL (−1 MiB)",
-            "win": "Best PPL · beats 19.1G IQ4_XS",
+            "win": "Beats Unsloth 19.1G IQ4_XS",
             "tag": "Saves 4.06 GiB VRAM vs IQ4",
         },
         {
-            "accent": ochre,
-            "kicker": "TIER 3 · 4-BIT ARCHIVAL",
+            "accent": blue,
+            "kicker": "TIER 3 · 4-BIT FLAGSHIP",
             "name": "Nagi-E27-IQ4_XS",
             "size": "19.11 GiB",
             "bpw": "4.53 bpw core",
             "hw1": "24 GB VRAM (+ RAM PLE)",
             "hw2": "32+ GB unified memory",
             "rows": [
-                ("WT2 PPL (vs 7.6934)", "7.7014", ochre),
-                ("PPL delta (tie)", "+0.10%", mut),
-                ("hc_up → Q8_0", "80 / 80", fg),
+                ("WT2 PPL (vs 7.6934)", "7.4748", blue),
+                ("PPL delta (>4σ win)", "−2.84%", blue),
+                ("C4 Val PPL (250 ch.)", "10.8550", fg),
                 ("40L layers accepted", "40 / 40", blue),
             ],
             "vs": "vs Unsloth UD-IQ4_XS (−1.25 MiB)",
-            "win": "100% layers · −13.35% guard",
-            "tag": "Recommend 15.05G for PPL",
+            "win": "Best overall PPL · Law #36 fix",
+            "tag": "3/3 sweep · −13.35% guard",
         },
     ]
     for idx, c in enumerate(cards):
@@ -249,7 +249,7 @@ def lineup():
         ),
         (
             418, 678, "Full WikiText-2 PPL ↓ (lower is better)", 9.0,
-            [("7.8577", 7.8577, blue), ("7.5509", 7.5509, fg), ("7.7014", 7.7014, ochre)],
+            [("7.8577", 7.8577, blue), ("7.5509", 7.5509, fg), ("7.4748", 7.4748, ochre)],
         ),
         (
             26, 786, "40L Deployed Guard Loss Reduction vs Unsloth ↑", 35.0,
@@ -277,7 +277,7 @@ def lineup():
         (28, "Architecture", "911 tensors · 35B-A3B"),
         (232, "Distillation", "0 OPKL · 0 kernels"),
         (424, "Shrinkage law", "Boundary Law #35"),
-        (606, "Formal proofs", "24 Lean 4 · 318 thm"),
+        (606, "Formal proofs", "25 Lean 4 · 333 thm"),
     ]:
         a += t(x, 922, k, 13, "#abcbff", 600) + t(x, 951, v, 17, bg, 600)
 
@@ -477,8 +477,8 @@ bar_panel(
     "Full WikiText-2 perplexity across all tiers",
     "Stock /app/llama-perplexity (-c 512 -ngl 99 -fa on -b 512) · Shared 10.73G Q4 PLE",
     groups["Language modeling"],
-    "Zero-based scale. Q2_K_XL (15.05G, 7.5509) beats Unsloth 19.11G IQ4_XS (7.6934) by −0.1425 PPL (−4.06G VRAM).",
-    "IQ2_XXS (11.55G, 7.8577) closes 64.5% of the gap to 15.05G Unsloth (−3.50G VRAM). IQ4_XS ties (0.1σ).",
+    "Zero-based scale. Sweeps 3/3 tiers: IQ2_XXS −4.43% (7.8577), Q2_K_XL −1.38% (7.5509), IQ4_XS v2 −2.84% (7.4748, >4σ).",
+    "Law #36 zero-downgrade UD 3.5 non-MoE graft cuts IQ4_XS PPL from 7.7014 → 7.4748 (−0.2266, 4.34σ) at +0 B.",
     higher=False,
     labels=[(28, "Nagi-E27 (Ours)", blue), (252, "Unsloth (Same Size)", slate)],
 )
@@ -489,7 +489,7 @@ alt_map = {
     "{{iq2xxs_ifeval}}": "![Google IFEval 249 paired prompts: Nagi-E27-IQ2_XXS vs Unsloth UD-IQ2_XXS. Prompt strict 81.93% vs 76.31% (+5.62 pp), Prompt loose 87.15% vs 80.72% (+6.43 pp, p=.029), Inst strict 90.03% vs 88.02%, Inst loose 92.77% vs 90.29%](assets/iq2xxs_ifeval.png)",
     "{{iq2xxs_evalplus}}": "![EvalPlus 519 paired problems: Nagi-E27-IQ2_XXS vs Unsloth UD-IQ2_XXS. Overall+ pass@2 87.28% vs 86.90%, MBPP+ 85.15% vs 84.59%, HumanEval+ 91.98% vs 91.98%, Base 97.11% vs 97.88%, −22.7% fewer tokens](assets/iq2xxs_evalplus.png)",
     "{{iq2xxs_canary_kl}}": "![6-layer 5-domain BF16 KL canary: Nagi-E27-IQ2_XXS cuts overall KL −6.85%, Code −20.89%, IFEval −8.47%, FineWeb −5.01%, OOD Agentic −4.34%, Math −3.68%, p99 −11.33%](assets/iq2xxs_canary_kl.png)",
-    "{{ppl_ladder_all3}}": "![Full WikiText-2 PPL across all 3 tiers: IQ2_XXS 7.8577 vs 8.2221 (−4.43%), Q2_K_XL 7.5509 vs 7.6569 (−1.38%, beating 19.11G Unsloth IQ4_XS 7.6934), IQ4_XS 7.7014 vs 7.6934 tie](assets/ppl_ladder_all3.png)",
+    "{{ppl_ladder_all3}}": "![Full WikiText-2 PPL across all 3 tiers: IQ2_XXS 7.8577 vs 8.2221 (−4.43%), Q2_K_XL 7.5509 vs 7.6569 (−1.38%), IQ4_XS v2 7.4748 vs 7.6934 (−2.84%, >4σ sweep)](assets/ppl_ladder_all3.png)",
     "{{law35_ablation}}": "![Boundary Law #35 ablation: Tier-adaptive shrinkage η_floor=0.30/0.50/0.62 flips L20 from 0/3 to 3/3 and raises 40L acceptance to 97.5% IQ2_XXS and 100% IQ4_XS](assets/law35_ablation.png)",
 }
 

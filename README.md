@@ -12,7 +12,7 @@ Nagi pairs Lean 4 proofs with experiments on six low-bit GGUF builds for stock l
 
 ## Mathematics
 
-The [24 Lean modules](formal/) cover six themes. Each number opens the corresponding proof source.
+The [25 Lean modules](formal/) cover seven themes. Each number opens the corresponding proof source.
 
 | Theme | Mathematical tools | Lean modules |
 |:---|:---|:---|
@@ -22,8 +22,9 @@ The [24 Lean modules](formal/) cover six themes. Each number opens the correspon
 | **Prediction** | KL divergence, trajectory risk, proxy failures | [12](formal/Pillar12_MasterKL_Saturation_EIV.lean) · [14](formal/Pillar14_OODTail_Condorcet_PostNorm.lean) · [15](formal/Pillar15_ScaleBypass_ExposureBifurcation_Censoring.lean) · [16](formal/Pillar16_HorizonAntiProxy_AttnQRouting_SaturationLimit.lean) · [18](formal/Pillar18_PredictiveBridge_SurrogateIdentifiability.lean) |
 | **VCQ** | Variance, bias absorption, block updates | [21](formal/Pillar21_SBDWR_VarianceDecomposition_BiasAbsorption_TailSafety.lean) · [22](formal/Pillar22_SBDWR_ShermanMorrison_BlockSchur_InPlace_Quant.lean) |
 | **ACT** | Router null spaces, correlation transport | [23](formal/Pillar23_NagiMoE_RouterNullspace_RowCoupledCDQ.lean) · [24](formal/Pillar24_ImatrixAnchored_CorrelationTransport_KKTAllocation.lean) |
+| **V4 Limits & Sim** | Five-channel floor, minimax waterbed, rank envelope, width-rate crossover | [25](formal/Pillar25_V4_Frontier_Sim_Limits.lean) |
 
-[Unified theory](theory/00_UNIFIED_THEORY.md) · [318 axiom checks](formal/receipts/) · [Experiment registry](experiments/INDEX.md) · [36 empirical findings](#empirical-findings)
+[Unified theory](theory/00_UNIFIED_THEORY.md) · [333 axiom checks](formal/receipts/) · [Experiment registry](experiments/INDEX.md) · [38 empirical findings](#empirical-findings)
 
 ### When can lower mean KL hide higher risk?
 
@@ -66,13 +67,13 @@ Each build is a single GGUF file and runs without custom kernels. Choose **VCQ**
 
 ### Qwen4 35B-A3B · Mixture of experts
 
-Download **both files** in one tier folder. Each tier includes a 10.73 GiB embedding shard that can stay in CPU RAM. **Q2_K_XL** had the lowest perplexity of the three builds.
+Download **both files** in one tier folder. Each tier includes a 10.73 GiB embedding shard that can stay in CPU RAM. All three tiers sweep Unsloth monotonically after the `Boundary Law #36` non-MoE scaffold fix on **IQ4_XS v2** (`7.4748` PPL, `>4σ`).
 
 | Tier folder | Core | Both files | WikiText-2 PPL ↓ |
 |:---|---:|---:|---:|
 | [ACT IQ2_XXS](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-IQ2_XXS) | 11.55 GiB | 22.27 GiB | 7.8577 |
 | [ACT Q2_K_XL](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-Q2_K_XL) | 15.05 GiB | 25.78 GiB | 7.5509 |
-| [ACT IQ4_XS](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-IQ4_XS) | 19.11 GiB | 29.84 GiB | 7.7014 |
+| [ACT IQ4_XS (v2)](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/tree/main/Nagi-E27-IQ4_XS) | 19.11 GiB | 29.84 GiB | **7.4748** |
 
 [Model card and offload options](https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF) · [Qwen3 8B companion](https://huggingface.co/nagisanzeninz/Qwen3-8B-Nagi-GGUF)
 
@@ -141,7 +142,8 @@ LiveCodeBench used 201 paired problems, IFEval used 539 paired prompts and EvalP
 
 - **Muse-Glimmer v2** outscored Unsloth UD-IQ2_XXS on LiveCodeBench (77.54% vs 76.09%) and trailed on IFEval strict prompts (90.17% vs 91.12%). [Five-suite comparison](docs/figures/crown5_nagi_v2_benchmark.png)
 - **Muse-Glimmer VCQ** reached 88.37% EvalPlus pass@3 against 87.13% for AtomicChat GSQ-RCO-7950M. The comparison covers the full compiler pipeline. [VCQ results](experiments/receipts/e25_nagi_vcq_2p38/)
-- **Qwen4 ACT** reduced WikiText-2 perplexity by 4.43% at IQ2_XXS and 1.38% at Q2_K_XL against the corresponding Unsloth builds. IQ4_XS was effectively tied (7.7014 vs 7.6934). [All three comparisons](experiments/receipts/e27_qwen4_3tier/)
+- **Qwen4 ACT** sweeps **3/3 tiers** against Unsloth on stock WikiText-2 perplexity: `−4.43%` at `IQ2_XXS` (`7.8577 vs 8.2221`), `−1.38%` at `Q2_K_XL` (`7.5509 vs 7.6569`), and **`−2.84%` (`>4σ`) at `IQ4_XS v2` (`7.4748 vs 7.6934`, C4 `10.8550`)** via coherent zero-downgrade `UD 3.5` scaffold alignment (`Boundary Law #36`). [All three comparisons](experiments/receipts/e27_qwen4_3tier/) · [V4 campaign receipts](experiments/receipts/v4_campaign/)
+- **Nagi-Sim & V4 Canary (`src/nagi_sim/`):** Production Tier-0/Tier-1 zero-GPU pre-flight simulator (`22/22` pytest) plus Tier-2 6-layer Glimmer-30B V4 canary (`glimmer_v4_canary6_v1`) falsified GQA-16 group-shared `P18` (`0/6` layers, **Law #37**) and unweighted isotropic `IQ3_S` embeddings (`+4.57%` chat KL, **Law #38**), confirming `E25 Nagi-VCQ` (`7.72 GiB`) sits on the practical stock-GGUF `P_res=I` frontier while saving `~$12` in blind full-compile GPU spend.
 
 > **Why we kept v2.** At 3.095 bits per weight, an experimental Omega build improved perplexity slightly but dropped from 85.41% to 83.61% on EvalPlus avg@3. We withheld that build. [Ablation results](docs/figures/omega45_3p095_ablation.png)
 
@@ -159,10 +161,10 @@ Nagi uses calibration data to estimate where rounding weights will change model 
 
 ### Empirical findings
 
-- [Findings 1–34](theory/01_EMPIRICAL_SYNTHESIS.md) and [35–36 on Qwen4](theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md)
+- [Findings 1–38](theory/01_EMPIRICAL_SYNTHESIS.md), [Qwen4 Laws #35–#36](theory/08_NAGI_MOE_QWEN4_ROUTER_NULLSPACE_AND_PLAN.md), and [V4 Limits & `Nagi-Sim`](theory/09_V4_FRONTIER_NAGISIM_AND_TRUE_LIMITS.md)
 - [Unified theory](theory/00_UNIFIED_THEORY.md) and [when proxy metrics fail](theory/04_PREDICTIVE_BRIDGE_AND_IDENTIFIABILITY.md)
-- [Lean verification logs](formal/receipts/) and [source code](src/)
-- [Archived tables for all 24 proof modules, 36 findings and historical benchmarks](https://github.com/nagisanzenin/nagi-quant/blob/a6e4781c6aebcc77b19066a9ec758024f6900564/README.md)
+- [Lean verification logs](formal/receipts/) and [source code](src/) (`src/nagi_quant/`, `src/nagi_sim/`)
+- [Archived tables for earlier 24 proof modules, 36 findings and historical benchmarks](https://github.com/nagisanzenin/nagi-quant/blob/a6e4781c6aebcc77b19066a9ec758024f6900564/README.md)
 
 ## Verify
 
@@ -172,7 +174,7 @@ From the repository root, run the Python tests with [uv](https://docs.astral.sh/
 PYTHONPATH=src uv run --with torch --with numpy --with gguf --with jsonschema --with pytest pytest -v tests/
 ```
 
-With Lean 4.37.1 installed, recompile the 24 modules and refresh the logs for 318 axiom checks.
+With Lean 4.37.1 installed, recompile all 25 modules and refresh the logs for 333 axiom checks.
 
 ```bash
 ./formal/verify_all.sh

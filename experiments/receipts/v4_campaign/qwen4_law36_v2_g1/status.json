@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "winner_mode": "g1_cache_only",
+  "wt2_ppl": 7.4748,
+  "wt2_ppl_se": 0.05225,
+  "sha256": "de03f3ea7b9dd2aaab11c5578278d61d8979ecf75bdacfa3767edb5b1a09f3d7",
+  "bytes": 20514971744,
+  "persisted_gguf_path": "/results/qwen4_law36_v2_g1/ggufs/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
+  "report_path": "/results/qwen4_law36_v2_g1/law36_v2_report.json"
+}

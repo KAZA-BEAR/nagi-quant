@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "stage": "canary6",
+  "job": "glimmer_v4_canary6_v1",
+  "report_file": "canary6_report.json",
+  "kill_gate_passed": false,
+  "recommended_arm": "hold_failed_gate",
+  "wall_s": 983.55
+}

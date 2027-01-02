@@ -1,0 +1,29 @@
+{
+  "status": "ok",
+  "repo_id": "nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF",
+  "graft_job": "qwen4_law36_v2_g1",
+  "commit_url": "https://huggingface.co/nagisanzeninz/Qwen4-35B-A3B-Nagi-GGUF/commit/cdeaf7925a5c65f4d6ecc57d8d9c914e86bd7f4f",
+  "commit_oid": "cdeaf7925a5c65f4d6ecc57d8d9c914e86bd7f4f",
+  "commit_message": "Release Qwen4-35B-A3B Nagi-E27-IQ4_XS v2 (Boundary Law #36 fix: WT2 PPL 7.7014 -> 7.4748, -2.84% >4sigma vs Unsloth, 3/3 tier sweep)",
+  "uploaded_shard1": {
+    "vol_path": "/results/qwen4_law36_v2_g1/ggufs/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
+    "path_in_repo": "Nagi-E27-IQ4_XS/Qwen4-35B-A3B-Nagi-E27-IQ4_XS-00001-of-00002.gguf",
+    "bytes": 20514971744,
+    "gib": 19.106056,
+    "sha256": "de03f3ea7b9dd2aaab11c5578278d61d8979ecf75bdacfa3767edb5b1a09f3d7"
+  },
+  "sha256sums_updated": true,
+  "sha256sums_lines": 8,
+  "uploaded_readme": true,
+  "uploaded_assets": [
+    "assets/cover.png",
+    "assets/iq2xxs_canary_kl.png",
+    "assets/iq2xxs_evalplus.png",
+    "assets/iq2xxs_ifeval.png",
+    "assets/iq2xxs_paired.png",
+    "assets/law35_ablation.png",
+    "assets/lineup.png",
+    "assets/ppl_ladder_all3.png"
+  ],
+  "wall_s": 89.06
+}
